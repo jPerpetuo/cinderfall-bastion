@@ -1,0 +1,221 @@
+import {architecture} from 'architecture';
+import {pointer} from 'pointer';
+import {settings} from 'settings';
+import {storm} from 'storm';
+import {clarity} from 'clarity';
+import * as T from 'three';
+import {makeWeapons} from 'weapons';
+import {makeFoundry} from 'foundry';
+import {makeFiend} from 'fiends';
+import {terrain,boxes} from 'terrain';
+import {worldLights,composite,finishes} from 'graphics';
+import {makeEffects} from 'effects';
+import {makeSound} from 'sound';
+import {battle} from 'battle';
+import {interfaceLayer,timer} from 'screen';
+const $=id=>document.getElementById(id),canvas=$('frame'),V=T.Vector3;
+const menu=$('menu'),modal=$('modal'),sub=$('sub'),label=$('start').firstElementChild;
+let r=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',alpha:false});
+const sc=new T.Scene(),view=new T.Scene(),cam=new T.PerspectiveCamera(69,1,.05,160),gunCam=new T.PerspectiveCamera(62,1,.01,10);
+const progress=async phase=>{
+  $('phase').textContent=phase;
+  await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))
+};
+const snd=makeSound(boxes);
+await progress('FORGING STEEL');
+const m=await finishes(r);sc.userData.field=m.field;
+await progress("BUILDING THE FOUNDRY");
+const lights=worldLights(r,sc,view,m),startOfFoundry=sc.children.length,foundry=makeFoundry(sc,m);
+const district=new T.Group();
+district.add(...sc.children.slice(startOfFoundry));sc.add(district);
+const terrainPass=terrain(sc,m),facilities=architecture(sc,m,cam);
+function map(t,k){
+ const door=state==='play'||state==='pause'?s.gate:null,wing=door?.side||(k===null?s.wing:0);
+ terrainPass(t,k,wing,door);facilities(t,door?null:k,wing)
+}
+await progress("ASSEMBLING THE ARMORY");
+const hardware=await clarity(canvas);
+const weather=storm(sc,m,cam);
+const gun=makeWeapons(view,gunCam),post=composite(r,sc,cam,view,gunCam,hardware),fx=makeEffects(sc,m);
+view.traverse(o=>{if(o.isMesh&&o.material?.isMeshStandardMaterial&&!o.material.transparent){o.castShadow=true;o.receiveShadow=true}});
+const ui=interfaceLayer($('hud'),cam),hero=makeFiend('titan');sc.add(hero.root);
+const contact=new T.Mesh(new T.PlaneGeometry(5.8,3.82),m.shadow);
+contact.rotation.x=-Math.PI/2;sc.add(contact);
+let state='title',time=0,prev=performance.now(),hard=1,locked=false,muted=false,released=0,fps=0,windowStart=prev,frames=0;
+const game=battle(sc,cam,gun,lights,fx,m,snd,finish),s=game.s,opts={};
+function save(){try{localStorage.setItem('cinderfall-settings',JSON.stringify({...opts,hard,muted}))}catch{}}
+let prefs={};try{prefs=JSON.parse(localStorage.getItem('cinderfall-settings'))||{}}catch{}
+hard=prefs.hard??1;muted=prefs.muted??false;
+// Start large displays at a playable scale, but make 100% mean native
+// pixels. The size readout includes the allocation cap for ultrawide panels.
+const resolutionLimit=3840*2160;
+function volume(){
+ muted=opts.silence;snd.mix(opts.sfx*.01,opts.ambience*.01);
+ $('muter').classList.toggle('off',muted||!opts.volume);
+ $('muter').title=muted?'Enable audio':'Mute audio';
+ $('waves').setAttribute('d',muted||!opts.volume?'M16 9L22 15M16 15L22 9':'M15 8Q19 12 15 16M18 5Q25 12 18 19');
+ snd.volume(muted?0:opts.volume*.01)
+}
+function resize(){
+ let aspect=innerWidth/innerHeight;
+ for(let c of [cam,gunCam]){c.aspect=aspect;c.updateProjectionMatrix()}
+ const limit=Math.min(r.capabilities.maxTextureSize,8192);
+ let scale=Math.min(devicePixelRatio*opts.quality/100,Math.sqrt(resolutionLimit/innerWidth/innerHeight),limit/Math.max(innerWidth,innerHeight));
+ const width=Math.max(2,Math.round(innerWidth*scale)),height=Math.max(2,Math.round(innerHeight*scale));
+ post.resize(width,height);ui.resize();
+ $('pixels').textContent=width+' × '+height
+}
+settings($,opts,prefs,hardware,post,resize,save,volume,snd);
+const look=pointer(canvas,(x,y)=>{
+ const k=.0021*opts.sens/100;
+ game.mouse(x*k,y*k*(opts.invert?-1:1))
+},()=>state==='play');
+function setLevel(i){hard=(i+3)%3;$('level').lastElementChild.textContent=['RECRUIT','VETERAN','INFERNO'][hard]}
+setLevel(hard);
+$('down').onclick=()=>{setLevel(hard-1);save()};$('up').onclick=()=>{setLevel(hard+1);save()};
+$('muter').onclick=()=>{opts.silence=$('silence').checked=!!opts.volume&&!muted;if(!opts.silence&&!opts.volume){opts.volume=72;$('volume').value=72;$('volume').nextElementSibling.value='72%'}volume();save()};
+$('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{$('full').title='Press F11 for fullscreen'}};
+function popup(controls){
+ $('heading').textContent=controls?'CONTROLS':'SETTINGS';$('guide').hidden=!controls;$('prefs').hidden=controls;modal.hidden=false;$('close').focus()
+}
+$('controls').onclick=()=>popup(true);$('settings').onclick=()=>popup(false);$('close').onclick=()=>modal.hidden=true;
+modal.onclick=e=>{if(e.target===modal)modal.hidden=true};
+function scar(){
+ let d='',seed=31,rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+ for(let i=0;i<2200;i++){
+  let x=rand()*647|0,y=rand()*115|0,sz=(rand()**4*2.7+.25).toFixed(1);d+='M'+x+' '+y+'l'+sz+' -.4v'+sz+'z'
+ }
+ for(let i=0;i<90;i++){d+='M'+(rand()*661|0)+' '+(rand()*112|0)+'l'+(rand()*13|0)+' -4 -2 1.8z'}
+ $('scratches').setAttribute('d',d)
+}
+scar();
+function showMenu(which){
+ look.reset();state=which;game.clearInputs();ui.clear();
+ let title=which==='title',pause=which==='pause',dead=which==='dead',win=which==='win';
+ $('shade').hidden=menu.hidden=false;$('shade').style.opacity=title?'1':'.93';
+ $('title').style.display=title?'':'none';$('result').hidden=title;$('difficulty').hidden=!title;$('quit').hidden=title;
+ $('flag').textContent=title?'Bastion':pause?'ENCOUNTER 0'+(s.stage+1):win?'All sectors clear':'Encounter 0'+(s.stage+1);
+ $('result').textContent=pause?'Paused':dead?'Signal lost':'Breach sealed';
+ sub.textContent=title?'Ares Foundry    /    05 encounters':pause?timer(s.elapsed)+'   /   '+s.score.toLocaleString('en-US')+' points':s.kills+' kills   /   '+s.score.toLocaleString('en-US')+' points   /   '+timer(s.elapsed);
+ label.textContent=title?'Start run':pause?'Resume':dead?'Retry encounter':'Play again';
+ canvas.style.cursor='default';
+ if(document.pointerLockElement)document.exitPointerLock();
+ if(pause||title)snd.pause(true)
+}
+function lock(){look.lock()}
+function start(){
+ if(state==='play'||!modal.hidden)return;
+ let prevState=state;finale=0;nextDue=0;state='play';lock();snd.start();snd.pause(false);volume();
+ hero.root.visible=contact.visible=false;
+ if(prevState!=='pause')game.reset(prevState==='dead',hard);
+ menu.hidden=$('shade').hidden=true;document.activeElement?.blur();canvas.style.cursor='crosshair';
+ cam.fov=opts.fovy;cam.updateProjectionMatrix();prev=performance.now();windowStart=prev;frames=0
+}
+let finale=0;
+function finish(win){finale=0;showMenu(win?'win':'dead')}
+$('start').onclick=start;$('quit').onclick=()=>{game.cleanup();showMenu('title')};
+document.addEventListener('pointerlockchange',()=>{
+ const was=locked;locked=document.pointerLockElement===canvas;
+ if(was&&!locked&&state==='play'){released=performance.now();showMenu('pause')}
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='play')showMenu('pause')});
+window.addEventListener('blur',()=>{if(state==='play')showMenu('pause')});
+window.addEventListener('contextmenu',e=>e.preventDefault());
+window.addEventListener('keydown',e=>{
+ if(e.repeat)return;
+ let k=e.code;
+ if(!modal.hidden){if(k==='Escape')modal.hidden=true;return}
+ if(state!=='play'){
+   if(k==='Enter'&&!e.target.closest('button')||k==='KeyP'&&state==='pause')start();
+   return
+ }
+ if(k==='KeyP'||k==='Escape'){if(performance.now()-released>100)showMenu('pause');return}
+ if(k==='KeyM'){$('muter').click();return}
+ if(k==='Space'||k.startsWith('Arrow'))e.preventDefault();
+ game.press(k)
+});
+window.addEventListener('keyup',e=>{game.keys[e.code]=false});
+window.addEventListener('mousedown',e=>{if(state!=='play')return;if(!locked)lock();if(e.button===0)game.trigger(true);if(e.button===2)game.press('ShiftLeft')});
+window.addEventListener('mouseup',e=>{if(e.button===0)game.trigger(false)});
+window.addEventListener('wheel',e=>{if(state==='play'&&e.deltaY)game.press('KeyQ')},{passive:true});
+let previousDraw=0,nextDue=0;
+function loop(now){
+ requestAnimationFrame(loop);
+ if(document.hidden)return;
+ if(state!=='play'&&now-previousDraw<30)return;
+ if(state==='play'&&opts.cap){
+   const period=1000/opts.cap;
+   if(now+.85<nextDue)return;
+   nextDue=nextDue&&now-nextDue<period?nextDue+period:now+period
+ }else nextDue=0;
+ previousDraw=now;
+ const dt=Math.min(.065,Math.max(.0001,(now-prev)*.001));prev=now;
+ frames++;if(now-windowStart>650){fps=Math.round(frames*1000/(now-windowStart));windowStart=now;frames=0}
+ const intro=state==='title';
+ district.visible=intro||state==='win'||!s.lock||!!s.gate;
+ let exposure=.754*opts.light/100;
+ if(intro){
+  time+=dt;hero.root.visible=contact.visible=true;
+  const aspect=cam.aspect;
+  cam.position.set(-2.3+.13*Math.sin(time*.19),1.28+.065*Math.sin(time*.34),15);
+  cam.rotation.set(.183,.31+.014*Math.sin(time*.21),0,'YXZ');
+  cam.fov=51+Math.max(0,1.56-aspect)*18;cam.updateProjectionMatrix();
+  hero.root.position.set(-2.3+Math.max(-.58,(aspect-1.32)*1.95),0,8.13);hero.root.rotation.y=-.35+.12*Math.sin(time*.63);
+  contact.position.copy(hero.root.position);contact.position.y=.028;
+  hero.update(dt,{time,speed:0,seed:4,hurt:0,attack:0,dead:0});
+  fx.update(dt,time);map(time,0);foundry(time);lights.update(time,cam.position);exposure*=.84
+ }else if(state==='win'){
+  finale+=dt;let close=T.MathUtils.smootherstep(finale,0,1.93);
+  cam.position.set(0,2.64,-7+close*4);cam.rotation.set(.206,.34,0,'YXZ');cam.fov=51;cam.updateProjectionMatrix();
+  if(finale<1.65)fx.burst(new V(0,8.3,-31.6),close<.5?'fire':'plasma',13);
+  fx.update(dt,s.t+finale);map(s.t+finale,0);foundry(s.t+finale,close);lights.update(s.t+finale,cam.position,close);lights.flash.intensity=0;
+  exposure*=.73+Math.exp(-((finale-.87)**2)*72);
+ }else{
+  if(state==='play'){
+    let k=game.keys;game.mouse(((k.ArrowRight?1:0)-(k.ArrowLeft?1:0))*dt*2.26,((k.ArrowDown?1:0)-(k.ArrowUp?1:0))*dt*1.8);
+    game.advance(dt);
+    if(state==='play')ui.draw(s,game.enemies,opts.stats?fps:0,!locked);
+    const want=opts.fovy+Math.min(s.dash*85,10);
+    cam.fov+=(want-cam.fov)*(1-Math.exp(-dt*22));cam.updateProjectionMatrix()
+  }else exposure*=.51;
+  foundry(s.t);map(s.t,s.lock);lights.update(s.t,cam.position)
+ }
+ const bolt=weather(intro?time:s.t+finale,opts)||0;
+ sc.userData.bolt=bolt;sc.userData.fxDensity=opts.particles*.01;
+ lights.adjust(opts,bolt,cam.position);
+ snd.weather(opts.rain*.01,bolt);
+ post.draw(intro?time:s.t+finale,intro?0:s.hurt,intro?0:s.dash*6.3,!intro&&state!=='win',exposure,opts,state);
+ if(!$('loading').hidden)$('loading').hidden=true
+}
+await progress('IGNITING THE BREACH');
+// Allocate motion buffers, compile the skinned/instanced variants and upload
+// both first-person rigs behind the loader. No audio or simulation advances.
+cam.position.set(0,1.64,15);cam.fov=opts.fovy;cam.updateProjectionMatrix();
+map(0,0);foundry(0);weather(0,opts);lights.update(0,cam.position);lights.adjust(opts,0,cam.position);
+const releaseEffects=game.prepareEffects();
+{
+ // A new skin can enter view at any distance. Upload all three resolutions
+ // under the loader to avoid buffer creation at attack range. On reduced
+ // presets prepare only the base strains to limit resident geometry.
+ const warm=[];
+ for(const kind of ['reaper','seer','titan'])for(const strain of (opts.preset==='low'||opts.preset==='medium'?[0]:[0,1,2])){
+   const actor=makeFiend(kind,strain);
+   actor.root.position.set(.31*warm.length-1.24,0,1+.21*warm.length);
+   sc.add(actor.root);warm.push(actor)
+ }
+ for(const distance of [48,10,2]){
+   const weapon=distance===48?1:0;
+   gun.update(.205,{weapon,charge:.75});gun.fire(weapon);gun.update(.002,{weapon,charge:.75});
+   for(const actor of warm)actor.update(.001,{distance:distance*actor.height/2.84});
+   post.draw(0,0,0,true,.754,opts,'preload');
+   // Rasterize the rare ground, directional and kill cues behind the loading screen.
+   ui.draw({...s,hp:95,armor:50,dashes:2,ammo:18,charge:68,hit:.11,kill:true,
+            danger:distance===2?.94:.54,weapon,damageDir:.32,hurt:.48,
+            speed:0,kick:0,cool:.55,travel:false},[],0);
+   await new Promise(done=>requestAnimationFrame(done))
+ }
+ for(const actor of warm){sc.remove(actor.root);actor.dispose()}
+}
+ui.clear();releaseEffects();gun.reset();post.invalidate();
+prev=performance.now();
+showMenu('title');requestAnimationFrame(loop);

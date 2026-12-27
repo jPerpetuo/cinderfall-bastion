@@ -1,0 +1,11 @@
+{
+  "name": "cinderfall",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "node build.cjs"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  }
+}

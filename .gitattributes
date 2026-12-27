@@ -1,0 +1,6 @@
+* -text
+docs/index.html -diff
+bestiary.js -diff
+bastion.js -diff
+blight.js -diff
+vessel.json -diff

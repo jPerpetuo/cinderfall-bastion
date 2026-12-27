@@ -1,0 +1,7 @@
+node_modules/
+work/
+outputs/
+*.blend*
+__pycache__/
+*.log
+.env*

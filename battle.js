@@ -1,0 +1,546 @@
+import * as T from 'three';
+import {makeBreakage} from 'breakage';
+import {makeFiend} from 'fiends';
+import {floor,move,solid,stations,underpass,aperture} from 'terrain';
+import {route,sight,groundEffects} from 'tactics';
+const V=T.Vector3,UP=new V(0,1,0),R=Math.random,{min,max,abs,sin,cos,hypot,PI}=Math;
+const waves=['ms','smm','msm','smsm','tsm'];
+const intervals=[[4.8],[3.8,4.4],[3.6,4.1],[3.2,3.4,4.3],[5.3,6.2]];
+const initial=()=>({p:new V(0,0,15),v:new V(),yaw:0,pitch:.016,grounded:true,jumps:0,dashes:2,boost:new V(),dash:0,weapon:0,ammo:18,charge:100,hp:100,armor:50,spray:0,inv:0,hurt:0,kick:0,bend:0,shake:0,cool:0,switching:0,flash:0,hit:0,crit:false,kill:false,combo:0,chain:0,kills:0,score:0,t:0,bob:0,elapsed:0,step:0,speed:0,travel:false,lock:0,stage:0,alive:true,cleared:0,damageDir:0,danger:0,coyote:.1,autoAim:false});
+export function battle(scene,cam,gun,lights,fx,mat,snd,end){
+ const s=initial(),enemies=[],bolts=[],supplies=[],keys={},shadowGeo=new T.PlaneGeometry(1,1),aim=new V(),ray=new T.Ray(),sphere=new T.Sphere(),ix=new V();
+ const zones=groundEffects(scene,mat,damage,fx,snd);
+ const prints=scene.userData.footfalls, sole=new V();
+ function wetContact(p,strength){
+   if(prints&&abs(p.x)<29.85&&p.y<4.36){
+      const y=floor(p.x,p.z,p.y);
+      if(abs(y-p.y)<.32&&!underpass(p.x,p.z))prints.push(p.x,y,p.z,s.t,strength)
+   }
+ }
+ const vessels=makeBreakage(scene,mat),missileRay=new T.Ray(),vel=new V();
+ function detonate(o,dir){
+   if(!o.hp)return;
+   vessels.breakTank(o,dir);
+   const p=o.p.clone();p.y+=.9;
+   fx.explode(p);snd.play('break',p);snd.play('boom',p);
+   const dist=p.distanceTo(s.p);
+   if(dist<11)s.shake=max(s.shake,.08*(1-dist/11));
+   if(dist<4.3)damage(34*(1-dist/4.3),p);
+   for(const e of enemies){
+      if(e.dead)continue;
+      let d=e.center.distanceTo(p);
+      if(d<7.3&&sight(p,e.center,s.lock)){
+        const force=e.center.clone().sub(p);force.y+=1.25;
+        hit(e,455*(1-d/7.3),e.center,false,force.normalize(),true);
+        if(!e.dead)stagger(e,.81)
+      }
+   }
+ }
+ const quake=new T.Group(),ring=new T.Mesh(new T.RingGeometry(.945,1,128),new T.MeshBasicMaterial({color:new T.Color(6,.51,.038),side:T.DoubleSide,depthWrite:false,transparent:true,blending:T.AdditiveBlending}));
+ ring.rotation.x=-PI/2;quake.add(ring);
+ const crest=new T.Mesh(new T.CylinderGeometry(1,.951,.25,128,1,true),new T.MeshBasicMaterial({color:new T.Color(3,.17,.006),side:T.DoubleSide,depthWrite:false,transparent:true,blending:T.AdditiveBlending}));
+ quake.add(crest);scene.add(quake);quake.visible=false;
+ let radius=0;
+ function shock(pos){
+   quake.visible=true;quake.position.set(pos.x,pos.y+.12,pos.z);radius=.4;
+   snd.play('boom',pos);fx.burst(pos,'fire',69);
+ }
+ function expand(dt){
+   if(!quake.visible)return;
+   radius+=dt*12.3;quake.scale.set(radius,1,radius);let fade=min(1,(29-radius)/7);
+   ring.material.opacity=max(0,fade);crest.material.opacity=max(0,fade*.68);
+   if(radius>=29){quake.visible=false;return}
+   if(abs(s.p.y-quake.position.y)<.67&&abs(hypot(s.p.x-quake.position.x,s.p.z-quake.position.z)-radius*.975)<.52&&sight(quake.position,s.p,s.lock,.18,.34))damage(25,quake.position);
+ }
+ let spawnAt=0,spawned=0,clock=0,checkpoint={},dx=0,dy=0,slow=0,fire=false,skill=1;
+ function clearInputs(){for(let k in keys)keys[k]=false;fire=false;dx=dy=0}
+ function destroy(a,i){let e=a[i];if(e.rig){scene.remove(e.rig.root,e.shade);e.rig.dispose()}else scene.remove(e.mesh);a.splice(i,1)}
+ function cleanup(){for(let a of [enemies,bolts,supplies])while(a.length)destroy(a,0);fx.clear();zones.clear();vessels.reset();clearInputs();gun.reset();lights.muzzle.intensity=lights.flash.intensity=0;quake.visible=false}
+ function drop(type,x,z,y){
+   const h=y??floor(x,z,3.5);
+   let mesh=fx.supply(type,new V(x,h+.39,z));supplies.push({type,mesh,h})
+ }
+ function gateEvent(side,open){
+   const x=s.lock?45.99:30.01,lane=16*T.MathUtils.clamp(Math.round(s.p.z/16),-1,1);
+   const point=new V(side*x,1.83,lane);
+   s.gate={x,side,t:s.t,open,point,brake:false};
+   snd.play(open?'valve':'chain',point)
+ }
+ function begin(num){
+  s.stage=num;s.travel=false;s.wing=0;s.routeZ=null;s.lock=stations[num];s.cleared=0;s.total=waves[num].length;
+  checkpoint={kills:s.kills,score:s.score,elapsed:s.elapsed};
+  clock=spawned=0;spawnAt=.05;
+  snd.play('wave');let a=stations[num];s.inv=1.31;
+  for(let t of [-1,1]){
+    drop('health',a+t*(a?7:13),a?10:18);
+    drop('shield',a+t*(a?5:18),a?-11:-7);
+    drop('ammo',a+t*(a?5:9),a?2:-15)
+  }
+ }
+ function reset(retry=false,level=1){
+   cleanup();let num=retry?s.stage:0;
+   prints?.clear();s.gate=null;
+   if(!retry)skill=level;
+   Object.assign(s,initial(),retry?checkpoint:{});
+   const x=stations[num];if(x){s.p.set(x-Math.sign(x)*6,0,0);s.yaw=-Math.sign(x)*PI/2}
+   slow=0;begin(num);look(0)
+ }
+ function spawn(code){
+  let flying=code==='s',boss=code==='t',kind=boss?'titan':flying?'seer':'reaper',rig=makeFiend(kind,(spawned-1+s.stage)%3),pos=rig.root.position,center=s.lock;
+  // Prefer sightlines with a distant fallback so no unit spawns inside a tank or bay.
+  if(spawned===1&&!s.stage)pos.set(-.53,0,4.5);
+  else {
+   let best=-Infinity;
+   for(let j=0;j<52;j++){
+    const x=center+(R()-.5)*(center?23:35),z=(R()-.5)*(center?23:44);
+    const d=hypot(x-s.p.x,z-s.p.z);
+    if(floor(x,z)>0||solid(x-1,.1,z)||solid(x+1,.1,z)||solid(x,.1,z-1)||solid(x,.1,z+1))continue;
+    if(enemies.some(e=>!e.dead&&hypot(e.pos.x-x,e.pos.z-z)<3.4)||vessels.targets.some(v=>v.hp&&hypot(v.p.x-x,v.p.z-z)<2.5))continue;
+    const look=(-(x-s.p.x)*sin(s.yaw)-(z-s.p.z)*cos(s.yaw))/max(.1,d);
+    let rating=-abs(d-(boss?18:center?12:16))+(boss?11:5)*look+R()*3;
+    if(d<(center?7:10))rating-=43;
+    if(!sight({x,y:1.5,z},s.p,s.lock,0,1.35))rating-=14;
+    if(rating>best){pos.set(x,0,z);best=rating}
+   }
+   if(best===-Infinity)pos.set(center,0,-5)
+  }
+  rig.root.rotation.y=Math.atan2(s.p.x-pos.x,s.p.z-pos.z);
+  if(flying)pos.y=2.5;
+  let shade=new T.Mesh(shadowGeo,mat.shadow);shade.rotation.x=-PI/2;scene.add(rig.root,shade);
+  const hp=(boss?3320:flying?480:670)*([.82,1,1.16][skill]);
+  let e={rig,shade,pos,kind,guard:false,open:false,stagger:0,poise:0,recovery:0,armorDelay:0,action:'',turns:0,foot:1.27,breath:2.2,pain:0,nav:0,
+    head:new V(),origin:new V(),target:new V(),waypoint:new V(),flying,boss,hp,max:hp,seed:R()*9,attack:0,stun:0,vy:0,age:0,hurt:0,dead:0,speed:0,delay:flying?1.21:boss?.88:.81,side:R()<.5?-1:1,jump:0,center:new V(),weak:new V(),wind:.86};
+  e.head.copy(rig.head).add(pos);e.weak.copy(rig.weak).applyAxisAngle(UP,rig.root.rotation.y).add(pos);e.center.copy(pos);e.center.y+=rig.height*.54;
+  enemies.push(e);fx.burst(pos.clone().add(new V(0,.45,0)),'fire',35);voice(e,'spawn');
+ }
+ function damage(n,p){
+   if(s.inv>0||s.dash>0||!s.alive)return;
+   let a=Math.round(n*[.59,1,1.36][skill]),block=min(s.armor,Math.ceil(a*.68));s.armor-=block;s.hp=max(0,s.hp-a+block);
+   s.inv=.34;s.hurt=1;s.shake=.038;s.damageDir=Math.atan2(p.x-s.p.x,s.p.z-p.z);
+   snd.play('hurt');
+   if(!s.hp){s.alive=false;clearInputs();snd.play('death');end(false)}
+ }
+ function hit(e,dmg,point,weak,dir,force=false){
+   if(e.dead)return;
+   const front=dir.x*sin(e.rig.root.rotation.y)+dir.z*cos(e.rig.root.rotation.y)<-.28;
+   const block=e.guard&&front&&!force;
+   const plated=front&&!e.open&&!weak&&!force;
+   const plasma=s.weapon===1;
+   if(block||plated&&e.action==='charge'){
+     dmg*=plasma?.85:.26;
+     if(!force&&e.pain<=0)fx.burst(point,'plasma',7,dir)
+   }else if(e.open&&weak)dmg*=plasma?1.21:1.47;
+   else if(plated)dmg*=plasma?.97:.84;
+   e.rig.wound(point,dmg,weak&&point.distanceToSquared(e.weak)<point.distanceToSquared(e.head));e.hp-=dmg;e.hurt=1;
+   if(!e.stagger&&e.armorDelay<=0&&!force&&e.hp>0){
+     e.poise+=dmg*(block&&plasma?3.5:plasma?1.25:weak?1:.79);
+     if(e.poise>(e.boss?554:e.flying?204:244))stagger(e,e.boss?.84:.94)
+   }
+   if(e.hp>0&&e.pain<=0&&!e.stagger){voice(e,block?'guard':'pain');e.pain=.41+R()*.34}
+   if(!s.hit||weak)s.crit=weak;
+   s.hit=.16;
+   if(e.hp<=0){
+     if(e.center.distanceTo(s.p)<5.5)s.spray++;
+     e.dead=.00001;e.deathTime=0;e.impulse=dir.clone().normalize();e.groundY=floor(e.pos.x,e.pos.z,e.pos.y);e.fallDelay=Math.sqrt((.7+Math.max(0,e.pos.y-e.groundY))/11.5);s.cleared++;s.kills++;s.combo++;s.chain=7.5;s.kill=true;
+     if(e.boss){quake.visible=false;fx.burst(e.weak,'fire',110);snd.play('boom',e.pos);s.shake=.07}
+     s.score+=(e.boss?2000:e.flying?175:100)*min(5,s.combo)+(weak?50:0);
+     voice(e,'death');snd.play('gib',e.pos);fx.burst(e.center,'gib',63,dir);fx.splat(e.pos,1.25,dir);fx.plume(point,'gore',.93);slow=.046;
+     if(spawned<s.total&&enemies.every(k=>k.dead))spawnAt=min(spawnAt,clock+1.32);
+     if(s.kills%2===0||s.hp<48||s.ammo<5)drop(s.hp<62?'health':s.ammo<10?'ammo':'shield',e.pos.x,e.pos.z,floor(e.pos.x,e.pos.z,e.pos.y));
+   }else fx.burst(point,'flesh',weak?9:5,dir);
+  if(weak)fx.burst(point,'fire',6);
+  if(e.boss&&!e.dead&&((spawned===1&&e.hp<e.max*.79)||(spawned===2&&e.hp<e.max*.48)))spawnAt=min(spawnAt,clock+.48);
+  if(e.boss&&!e.enraged&&!e.dead&&e.hp<e.max*.54){
+    e.enraged=true;e.turns=2;e.delay=min(.54,e.delay);voice(e,'spawn');
+  }
+ }
+ function change(i){
+   if(s.weapon===i||s.switching>0)return;
+   s.weapon=i;s.switching=.21;s.cool=.14;s.kick=s.bend=0;snd.play('switch')
+ }
+ function shoot(){
+   const plasma=s.weapon===1;
+   if(!plasma&&s.ammo<=0){change(1);return}
+   if(plasma&&s.charge<3){if(s.ammo)change(0);return}
+   if(plasma)s.charge-=3;else s.ammo--;
+   s.cool=plasma?.092:.82;s.flash=plasma?.077:.118;
+   gun.fire(s.weapon);snd.play(plasma?'plasma':'shotgun');
+   s.kick+=plasma?.007:.046;s.bend=plasma?.77:5.15;s.shake=plasma?.006:.034;
+   const origin=cam.position,from=new V(.15,-.12,-.74).applyQuaternion(cam.quaternion).add(origin),jitter=new V();
+   s.crit=false;s.kill=false;
+   let hits=0;
+   const plume=origin.clone().addScaledVector(aim,1.23).add(new V(.085,-.147,0).applyQuaternion(cam.quaternion));
+   fx.plume(plume,plasma?'ion':'gun',plasma?.31:.81,aim);
+   if(!plasma)fx.burst(plume,'fire',22,aim);
+   for(let i=0;i<(plasma?1:16);i++){
+     let spread=.073*Math.sqrt(i/16),ang=i*2.4+s.t;
+     jitter.set(cos(ang)*spread,sin(ang)*spread,-1).normalize().applyQuaternion(cam.quaternion);
+     ray.set(origin,jitter);let closest=75,target=null,crit=false;
+     for(let e of enemies){
+       if(e.dead)continue;
+       const rig=e.rig;
+       sphere.set(e.weak,rig.coreRadius+(plasma?.057:.023));
+       if(ray.intersectSphere(sphere,ix)&&origin.distanceTo(ix)<closest+.08){
+         target=e;closest=origin.distanceTo(ix);crit=true;continue
+       }
+       sphere.set(e.head,rig.headRadius+.035);
+       if(ray.intersectSphere(sphere,ix)&&origin.distanceTo(ix)<closest){
+         target=e;closest=origin.distanceTo(ix);crit=true;continue
+       }
+       for(let j=e.flying?1:0;j<3;j++){
+         sphere.center.copy(e.pos);sphere.center.y+=rig.height*[.245,.482,.716][j];sphere.radius=rig.radius*[.9,.89,1.08][j];
+         if(ray.intersectSphere(sphere,ix)&&origin.distanceTo(ix)<closest){closest=origin.distanceTo(ix);target=e;crit=false}
+       }
+     }
+     for(let l=.2;l<closest;l+=.245){
+       ray.at(l,ix);if(ix.y<0||solid(ix.x,ix.y,ix.z,s.lock)){target=null;closest=l;break}
+     }
+     const tank=vessels.probe(ray,closest);
+     if(tank){target=null;closest=tank.d}
+     const impact=ray.at(closest,new V());
+     if(plasma||i%5===0)fx.trace(from,impact,plasma);
+     if(tank){detonate(tank.o,jitter)}
+     else if(target){
+       hits++;hit(target,(plasma?16.75:13.75)*(crit?1.94:1)*(plasma?1:max(.35,min(1,1.43-closest*.04))),impact,crit,jitter)
+     }else if(closest<70){
+      impact.addScaledVector(jitter,-.19);
+      fx.burst(impact,plasma?'plasma':'fire',plasma?13:5);
+      if(plasma||i%4===0)fx.plume(impact,plasma?'ion':'impact',plasma?.41:.55)
+     }
+   }
+   if(hits)snd.play(s.crit?'crit':'hit');
+ }
+ function launch(e,angle){
+   let p=e.weak.clone(),dir=s.p.clone().add(new V(0,1,0)).addScaledVector(s.v,.115).sub(p).normalize().applyAxisAngle(UP,angle);
+   const mesh=fx.orb(p);bolts.push({mesh,v:dir.multiplyScalar(e.boss?17.5:14),t:5,boss:e.boss});snd.play('bolt',mesh.position)
+ }
+ const actions={
+    sweep:[.5,.55],charge:[.78,.55],leap:[.90,.55],slam:[1.12,.55],
+    volley:[.65,.55],hex:[1,.55],guard:[.61,.55]
+ };
+ function voice(e,cue){snd.creature(e.kind,cue,e.pos,e.action)}
+ function stagger(e,time){
+    if(e.dead||e.stagger>0)return;
+    e.guard=false;e.open=true;e.stagger=e.stun=e.stunLength=time;e.action='stagger';
+    e.attack=0;e.delay=time+.36;e.poise=0;e.armorDelay=2.2;e.recovery=.2;voice(e,'stagger')
+ }
+ function beginMove(e,name,heading,d){
+    let [lead,fraction]=actions[name];e.action=name;e.attack=.0001;e.turns++;e.wind=lead/fraction;
+    e.lockAngle=heading;e.guard=name==='guard';e.didStrike=false;e.origin.copy(e.pos);
+    voice(e,e.guard?'guard':'wind');
+    // Commit the feet short of the victim. The claws and chest lead the
+    // landing, so the view stays outside the skull even at point blank range.
+    const distance=name==='leap'?min(12,max(0,d-(e.boss?3.43:2.37))):min(23,d);
+    e.target.set(e.pos.x+sin(heading)*distance,s.p.y,e.pos.z+cos(heading)*distance);
+    e.target.y=floor(e.target.x,e.target.z,s.p.y);
+    if(name==='hex')zones.add(e,e.target,3.65,lead,3.25);
+    if(name==='leap'){
+      // Scale the parabola to the actual travel. Enough rise to clear cover
+      // on long bounds, with a flatter, more readable arc for short pounces.
+      const dy=e.target.y-e.origin.y;
+      e.apex=min(e.boss?3.25:3.56,(e.boss?1.03:1.27)+.176*distance+.1*abs(dy));
+      zones.add(e,e.target,e.boss?5.45:3.78,lead)
+    }
+    if(name==='slam')zones.add(e,e.pos,5.4,lead)
+ }
+ function choose(e,d,Y){
+   if(e.flying)return e.turns%3===1?'hex':'volley';
+   if(e.boss){
+      if(d<5.1)return e.turns%2?'sweep':'slam';
+      if(underpass(s.p.x,s.p.z))return e.turns%2?'slam':'volley';
+      return ['volley','charge','slam','leap'][e.turns%4]
+   }
+   if(d<3.24&&abs(Y)<2.62)return e.turns%4===3?'guard':'sweep';
+   if(d<12.5&&!underpass(e.pos.x,e.pos.z)&&!underpass(s.p.x,s.p.z)&&(Y>1.38||e.turns%3===1))return 'leap';
+   if(d>=6&&d<19.5)return 'charge';
+   return ''
+ }
+ function resolve(e,d,Y,angle){
+   const name=e.action,a=e.attack,delta=e.lockAngle-angle;
+   const inRange=(r,h,cone)=>d<r&&abs(Y)<h&&cos(delta)>cone&&sight(e.pos,s.p,s.lock,1.3,1.1);
+   const reaches=n=>e.before<n&&a>=n;
+   if(reaches(.55)){
+     if(name!=='guard')voice(e,'strike');
+     if(name==='sweep'&&inRange(e.boss?4.85:3.43,e.boss?3.4:1.94,-.12))damage(e.boss?38:20,e.pos);
+     if(name==='volley'){
+       const k=e.boss?2:1;
+       for(let i=-k;i<=k;i++)launch(e,i*(e.boss?.155:.125))
+     }
+     if(name==='leap'||name==='slam'){
+       fx.burst(e.pos,'fire',30);snd.play('thud',e.pos);
+       wetContact(e.pos,e.boss?2.8:1.97);
+       if(d<9)s.shake=max(s.shake,.056*(1-d/10));
+       if(inRange(e.boss?5.45:3.78,1.56,-1.1))damage(e.boss?39:26,e.pos);
+       if(e.boss)shock(e.pos)
+     }
+   }
+   if(name==='volley'&&(reaches(.729)||e.enraged&&reaches(.853)))launch(e,0);
+   if(name==='sweep'&&reaches(.953)){
+     voice(e,'strike');if(inRange(e.boss?5.38:3.75,e.boss?2.9:1.61,.11))damage(e.boss?29:16,e.pos)
+   }
+   if(name==='charge'&&a>=.54&&a<.886&&!e.didStrike&&inRange(e.boss?3.39:2.19,2.17,.04)){
+      damage(e.boss?42:29,e.pos);e.didStrike=true
+   }
+   if(a>=1){
+     e.attack=0;e.action='';e.guard=false;
+     e.recovery=name==='guard'?.32:name==='sweep'?.48:.81;
+     e.delay=e.recovery+(e.flying?.68:e.enraged?.04:.27)
+   }
+ }
+ function stepAI(e,dt,d,Y,angle){
+   const {pos,flying,boss,rig}=e;
+   e.stagger=max(0,e.stagger-dt);e.armorDelay-=dt;e.recovery-=dt;e.nav-=dt;e.breath-=dt;
+   if(!e.stagger&&e.action==='stagger')e.action='';
+   if(!e.stagger&&e.stun<=0&&e.breath<0&&!e.action){
+     voice(e,'idle');e.breath=3.7+R()*4.6
+   }
+   if(e.nav<=0){
+      e.nav=.097+R()*.044;e.clear=sight(pos,s.p,s.lock,rig.height*.61,1.3);
+      e.pathing=!flying&&pos.y<.36&&(!e.clear||d>5&&!sight(pos,s.p,s.lock,.38,.38));
+      if(e.pathing)route(pos,s.p,e.waypoint)
+   }
+   let heading=e.pathing?Math.atan2(e.waypoint.x-pos.x,e.waypoint.z-pos.z):angle;
+   if(!e.action&&e.delay<=0&&e.stun<=0&&e.clear&&(flying||!e.vy)&&d<(flying||boss?43:20)){
+     let choice=choose(e,d,Y);
+     if(choice==='charge'&&e.pathing)choice=d<12&&!underpass(s.p.x,s.p.z)?'leap':'';
+     if(choice)beginMove(e,choice,angle,d)
+   }
+   if(e.attack){
+      e.before=e.attack;e.attack+=dt/e.wind;
+      if((e.action==='sweep'||e.action==='volley')&&e.attack<.36)e.lockAngle=angle;
+      heading=e.lockAngle
+   }
+   const turn=T.MathUtils.clamp(Math.atan2(sin(heading-rig.root.rotation.y),cos(heading-rig.root.rotation.y)),-dt*(boss?3.25:5.8),dt*(boss?3.25:5.8));
+   if(e.stun<=0)rig.root.rotation.y+=turn;
+   const a=e.attack,act=e.action;
+   let sp=(flying?4.72:boss?4.35:4.96+s.stage*.26)*[.89,1,1.1][skill];
+   let toward=flying&&e.clear?T.MathUtils.clamp((d-13)*.23,-.9,1):e.pathing?1:T.MathUtils.clamp((d-(boss?3.4:2.15))*1.64,-.38,1);
+   let side=flying?.76*e.side:e.pathing?0:d>6?.22*sin(s.t*1.3+e.seed):0;
+   if(a){
+      toward=0;side=0;
+      if(act==='charge'&&a>.51&&a<.87&&!e.didStrike)toward=(boss?27:23)/sp;
+      if(act==='sweep'&&a>.385&&a<.56)toward=min(1.37,max(0,d-(boss?3:1.8)));
+      if(act==='sweep'&&a>.81&&a<.935)toward=.8;
+      if(act==='guard')toward=.25;
+      if(flying)side=.18*e.side
+   }else if(e.recovery>0)toward*=.18;
+   if(e.stun>0)toward=side=0;
+   let vx=(sin(heading)*toward+cos(heading)*side)*sp,vz=(cos(heading)*toward-sin(heading)*side)*sp;
+   for(const other of enemies)if(other!==e&&!other.dead&&abs(other.pos.y-pos.y)<2.05){
+     const x=pos.x-other.pos.x,z=pos.z-other.pos.z,l=hypot(x,z);
+     if(l>0&&l<(other.boss||boss?3.12:1.84)){vx+=x/l*3.6;vz+=z/l*3.6}
+   }
+   const x0=pos.x,z0=pos.z;
+   const leap=act==='leap'&&a>=.19&&a<=.558;
+   if(leap){
+     const q=min(1,(a-.19)/.36),before=T.MathUtils.clamp((e.before-.19)/.36,0,1);
+     pos.y=(1-q)*e.origin.y+q*e.target.y+(e.apex??2.47)*4*q*(1-q);
+     vx=(e.target.x-e.origin.x)*(q-before)/dt;vz=(e.target.z-e.origin.z)*(q-before)/dt
+   }
+   const radius=boss?.83:.49;
+   // Only the smaller ground units fit below the lateral bridge.
+   if(boss&&pos.y<3.62&&abs(pos.x+vx*dt)>19.97&&underpass(Math.sign(pos.x||vx)*22,pos.z)){
+      if((pos.x+vx*dt)*vx>0)vx=0;
+   }
+   move(pos,vx*dt,vz*dt,radius,s.lock);
+   if(!s.dash&&Y<rig.height-.42&&Y> -1.83){
+     const gap=boss?2.81:flying?1.48:1.69,px=pos.x-s.p.x,pz=pos.z-s.p.z,len=hypot(px,pz);
+     if(len>1e-5&&len<gap){
+       const k=min(.19,gap-len)/len;
+       move(pos,px*k,pz*k,radius,s.lock)
+     }
+   }
+   const walked=hypot(pos.x-x0,pos.z-z0);
+   e.speed=min(1.18,walked/dt/sp);
+   if(flying){
+     const targetHeight=2.25+max(s.p.y*.63,floor(pos.x,pos.z,5))+.38*sin(s.t*1.83+e.seed);
+     pos.y+=(targetHeight-pos.y)*min(1,dt*3.4);
+     if(!a&&e.speed<.15&&e.jump<0){e.side=-e.side;e.jump=.72}
+   }else if(!leap){
+     if(!a&&!underpass(pos.x,pos.z)&&e.jump<=0&&d>1.45&&!e.vy&&e.stun<=0&&(e.speed<.26&&toward>.5||Y>1.8&&d<6)){
+       e.vy=16.84;e.jump=1.48
+     }
+     e.vy-=dt*30;pos.y+=dt*e.vy;
+     const h=floor(pos.x,pos.z,pos.y);
+     if(pos.y<=h){pos.y=h;if(e.vy< -6)wetContact(pos,boss?2.2:1.5);e.vy=0}
+     if(!e.vy&&(e.foot-=walked)<=0){
+       voice(e,'step');e.contact=true;e.foot=(boss?2.44:1.78)*(act==='charge'?1.84:1)
+     }
+   }
+   if(a)resolve(e,d,Y,angle);
+   if(act==='charge'&&a>.54&&a<.83&&!e.didStrike&&walked<dt*1.5&&d>2.47){
+      snd.play('thud',pos);fx.burst(pos,'fire',17);stagger(e,1.07)
+   }
+   e.open=!!(e.stagger||e.recovery>0||e.attack>.27&&e.attack<.55&&!e.guard);
+   if(s.dash>0&&d<(boss?2.12:1.63)&&abs(Y)<2&&e.ram!==s.ram){
+      e.ram=s.ram;hit(e,91,e.center,false,s.boost,true);
+      if(!e.dead&&!boss)stagger(e,.52)
+   }
+ }
+ function enemy(e,dt){
+  const {rig,pos,boss,flying}=e;
+  e.hurt=max(0,e.hurt-dt*4.8);e.stun-=dt;e.age+=dt;e.delay-=dt;e.jump-=dt;e.pain-=dt;
+  const dx=s.p.x-pos.x,dz=s.p.z-pos.z,d=hypot(dx,dz)||.01,angle=Math.atan2(dx,dz),Y=s.p.y-pos.y;
+  if(e.dead){
+    e.deathTime+=dt;
+    e.dead=min(1,e.deathTime/3.18);
+    if(!e.thud&&e.deathTime>e.fallDelay){
+      e.thud=true;const spot=pos.clone().addScaledVector(e.impulse,.71);spot.y=e.groundY;
+      snd.play('thud',spot);fx.burst(spot,'flesh',12);fx.splat(spot,.8,e.impulse);wetContact(spot,boss?2.4:1.45)
+    }
+  }else stepAI(e,dt,d,Y,angle);
+  e.shade.position.set(pos.x,floor(pos.x,pos.z,pos.y)+.027,pos.z);e.shade.scale.setScalar((boss?5.5:2.82)*(1-.36*e.dead));
+  rig.update(dt,{distance:d,time:s.t,speed:e.speed,seed:e.seed,attack:e.attack,action:e.action,stagger:e.stagger/(e.stunLength||1),guard:e.guard,open:e.open,
+    floor,vy:e.vy,targetY:s.p.y+1.42,targetYaw:angle,foot:e.foot,enraged:e.enraged,
+    stepLength:(boss?2.44:1.78)*(e.action==='charge'?1.84:1),
+    dead:e.dead,hurt:e.hurt,impulse:e.impulse,deathTime:e.deathTime,groundY:e.groundY});
+  if(e.contact){
+    e.contact=false;
+    const f=rig.feet?.[rig.plantedIndex];
+    wetContact(f?sole.copy(f).applyAxisAngle(UP,rig.root.rotation.y).add(pos):pos,(boss?1.21:.76)*(e.action==='charge'?1.42:1))
+  }
+  e.weak.copy(rig.weak).applyAxisAngle(UP,rig.root.rotation.y).add(pos);
+  e.head.copy(rig.head||rig.weak).applyAxisAngle(UP,rig.root.rotation.y).add(pos);
+  e.center.copy(pos);e.center.y+=rig.height*.54;
+ }
+
+ function direction(){
+  let fw=+!!keys.KeyW-+!!keys.KeyS,side=+!!keys.KeyD-+!!keys.KeyA;
+  return new V(side,0,-fw).applyAxisAngle(UP,s.yaw).normalize()
+ }
+ function press(k){
+   keys[k]=true;
+   if(k==='Space'&&(s.grounded||s.jumps<2)){
+     s.v.y=10.65;s.grounded=false;s.jumps++;s.coyote=0;snd.play('jump')
+   }
+   if((k==='ShiftLeft'||k==='ShiftRight')&&s.dashes>=1&&s.dash<=0){
+    s.boost.copy(direction());if(!s.boost.lengthSq())s.boost.set(-sin(s.yaw),0,-cos(s.yaw));
+    s.dash=.155;s.dashes-=1;s.ram=s.t;s.v.y=max(0,s.v.y*.4);snd.play('dash')
+   }
+   if(k==='Digit1')change(0);if(k==='Digit2')change(1);if(k==='KeyQ')change(1-s.weapon);
+ }
+ function look(dt){
+  let {p,yaw,pitch}=s,b=s.bob;
+  const strafe=(s.v.x*cos(yaw)-s.v.z*sin(yaw))/9.35;
+  s.strafe=T.MathUtils.clamp(strafe,-1,1);
+  cam.position.set(p.x+s.shake*.66*sin(s.t*168),p.y+1.64+sin(b)*.037*s.speed+s.shake*.78*sin(s.t*135),p.z+s.shake*.58*cos(s.t*141));
+  cam.rotation.set(pitch+s.kick,yaw,-.019*s.strafe+s.shake*.4*sin(s.t*124),'YXZ');
+  cam.updateMatrixWorld();cam.getWorldDirection(aim);
+ }
+ function tick(dt){
+   s.t+=dt;s.elapsed+=dt;clock+=dt;
+   for(let k of ['inv','cool','flash','hit','switching','chain','dash'])s[k]=max(0,s[k]-dt);
+   if(!s.chain)s.combo=0;
+   s.dashes=min(2,s.dashes+dt*.83);s.hurt=max(0,s.hurt-dt*1.72);
+   if(!s.weapon||!fire||s.charge<3)s.charge=min(100,s.charge+dt*12);
+   const k=32;
+   s.bend=(s.bend||0)+dt*(-2*.84*k*(s.bend||0)-k*k*s.kick);
+   s.kick+=s.bend*dt;s.shake*=Math.exp(-dt*14);
+   const goal=direction().multiplyScalar(9.35);
+   if(s.dash>0)goal.copy(s.boost).multiplyScalar(33);
+   let ease=s.dash>0?1:1-Math.exp(-dt*(s.grounded?25:11));
+   let {v,p}=s;
+   v.x+=(goal.x-v.x)*ease;v.z+=(goal.z-v.z)*ease;
+   const door=s.gate;
+   let stop=s.lock;
+   if(door){
+     const age=s.t-door.t;
+     if(!door.brake&&age>(door.open?.57:.18)){door.brake=true;snd.play('hammer',door.point)}
+     if(door.open&&abs(abs(p.x)-door.x)<1.7){
+       const lane=16*T.MathUtils.clamp(Math.round(p.z/16),-1,1);
+       if(abs(p.z+v.z*dt-lane)+.45>aperture(door,s.t)&&
+         (door.x<38?1:-1)*(p.x*door.side-door.x)<0)stop=door.x<38?0:62*door.side
+     }
+     if(age>(door.open?1.03:.705))s.gate=null
+   }
+   move(p,v.x*dt,v.z*dt,.396,stop);
+   if(s.travel&&s.wing&&p.x*s.wing< -29.29){p.x=-s.wing*29.29;v.x=0}
+   vessels.tick(dt);
+   vessels.collide(p,.345,s.dash>0,o=>detonate(o,s.boost));
+   let ground=floor(p.x,p.z,p.y);
+   v.y-=dt*(s.dash>0?1.6:27);p.y+=v.y*dt;
+   if(underpass(p.x,p.z)&&p.y>1.835&&p.y<3.62){p.y=1.835;v.y=min(0,v.y)}
+   if(p.y<=ground){
+    if(!s.grounded&&v.y< -6){s.shake=.026;snd.play('land');wetContact(sole.set(p.x,ground,p.z),min(1.65,-v.y*.094))}
+    s.jumps=0;s.grounded=true;s.coyote=.085;p.y=ground;v.y=0
+   }else {s.grounded=false;s.coyote-=dt;if(s.coyote<0&&s.jumps===0)s.jumps=1}
+   s.speed=min(1,hypot(v.x,v.z)/9.35);
+   if(s.grounded){
+    s.bob+=s.speed*dt*14;s.step-=dt*s.speed;
+    if(s.step<=0&&s.speed>.15){
+      snd.play('step');s.step=.31;s.boot=-(s.boot||1);
+      wetContact(sole.set(p.x+s.boot*.145*cos(s.yaw),ground,p.z-s.boot*.145*sin(s.yaw)),s.dash?.9:.48)
+    }
+   }
+   look(dt);
+   expand(dt);zones.tick(s,dt);
+   if(fire&&s.cool===0&&s.switching===0)shoot();
+   for(let i=bolts.length-1;i>=0;i--){
+    let b=bolts[i],o=b.mesh.position;
+    missileRay.set(o,vel.copy(b.v).normalize());
+    const touch=vessels.probe(missileRay,b.v.length()*dt);
+    if(touch){detonate(touch.o,vel);destroy(bolts,i);continue}
+    o.addScaledVector(b.v,dt);b.t-=dt;
+    let contact=hypot(p.x-o.x,p.z-o.z)<.835&&o.y>p.y-.18&&o.y<p.y+2.04;
+    if(contact||solid(o.x,o.y,o.z,s.lock)||o.y<0||b.t<0){
+      if(contact)damage(b.boss?24:18,o);
+      fx.burst(o,'fire',15);destroy(bolts,i)
+    }else if(R()<dt*37)fx.burst(o,'fire',2)
+   }
+   for(let i=enemies.length-1;i>=0;i--){
+    let e=enemies[i];enemy(e,dt);if(e.dead>=1)destroy(enemies,i)
+   }
+   for(let i=supplies.length-1;i>=0;i--){
+    let a=supplies[i],o=a.mesh.position;
+    o.y=a.h+.395+.032*sin(s.t*2.75+o.x);a.mesh.rotation.y+=dt*.79;
+    if(hypot(o.x-p.x,o.z-p.z)<1.68&&abs(o.y-p.y-.82)<1.88){
+     if(a.type==='health'&&s.hp<100){s.hp=min(100,s.hp+32)}
+     else if(a.type==='shield'&&s.armor<75){s.armor=min(75,s.armor+25)}
+     else if(a.type==='ammo'&&(s.ammo<24||s.charge<80)){s.ammo=min(24,s.ammo+8);s.charge=100}
+     else continue;
+     snd.play('pickup');destroy(supplies,i)
+    }
+   }
+   if(!s.alive)return;
+   if(s.travel){
+    let target=stations[s.stage+1],x=abs(p.x);
+    if(x<30||x>46||x>35&&x<41)s.routeZ=16*T.MathUtils.clamp(Math.round(p.z/16),-1,1);
+    if(target===0?x<18.4:Math.sign(p.x)===Math.sign(target)&&x>50.1){
+      const side=s.wing;while(supplies.length)destroy(supplies,0);begin(s.stage+1);gateEvent(side,false)
+    }
+   }else if(spawned<s.total){
+    if(clock>=spawnAt&&enemies.filter(e=>!e.dead).length<(s.stage>=3?3:2)){
+      spawn(waves[s.stage][spawned++]);spawnAt=clock+(intervals[s.stage][spawned-1]||4.1)
+    }
+   }else if(enemies.every(e=>e.dead&&e.deathTime>(s.stage===4?1.6:.49))){
+    while(bolts.length)destroy(bolts,0);
+    if(s.stage===4){s.alive=false;snd.play('victory');end(true);return}
+    s.travel=true;s.danger=0;s.wing=Math.sign(stations[s.stage+1]||stations[s.stage]);gateEvent(s.wing,true);s.lock=null;s.ammo=min(24,s.ammo+8);s.hp=min(100,s.hp+25);s.charge=100;
+    zones.clear();quake.visible=false;snd.play('pickup')
+   }
+ }
+ function advance(dt){
+  if(slow>0){slow-=dt;dt*=.3}
+  let n=Math.max(1,Math.ceil(dt*120));for(let i=0;i<n&&s.alive;i++)tick(dt/n);
+  gun.update(dt,{time:s.t,weapon:s.weapon,charge:s.charge/100,speed:s.speed,grounded:s.grounded,vy:s.v.y,dash:s.dash/.155,lookX:dx,lookY:dy,worldCam:cam,strafe:s.strafe,spray:s.spray,
+    step:s.step,forward:(-s.v.x*sin(s.yaw)-s.v.z*cos(s.yaw))/9.35,hurt:s.hurt,impactYaw:s.damageDir+s.yaw,hp:s.hp,held:fire});
+  dx=dy=0;
+  let flash=s.flash/(s.weapon?.077:.118);
+  lights.muzzle.color.set(s.weapon?0x30dfff:0xff9a35);lights.flash.color.copy(lights.muzzle.color);
+  flash*=flash;
+  lights.muzzle.intensity=flash*(s.weapon?1.18:3.47);lights.flash.intensity=flash*(s.weapon?86:330);
+  lights.flash.position.copy(cam.position).addScaledVector(aim,1.46);
+  snd.listener(cam,dt);fx.update(dt,s.t,bolts)
+ }
+ // First-use projectiles and transparent effects have their own shader variants.
+ // Submit them once during weapon warmup without advancing any combat clock.
+ function prepareEffects(){
+   const bolt=fx.orb(new V(-1.3,1.3,9));
+   const kit=['ammo','health','shield'].map((type,i)=>fx.supply(type,new V(i-1,.4,6)));
+   zones.add({},new V(0,0,8),2.75,1);zones.add({},new V(2,0,8),1,1);zones.tick(s,.22);
+   quake.position.set(0,.08,7);quake.scale.set(2,1,2);quake.visible=true;
+   return ()=>{quake.visible=false;zones.clear();s.danger=0;scene.remove(bolt,...kit)}
+ }
+ return {s,keys,enemies,bolts,supplies,vessels,prepareEffects,reset,cleanup,advance,press,clearInputs,trigger(x){fire=x},
+  mouse(x,y){dx+=x;dy+=y;s.yaw-=x;s.pitch=T.MathUtils.clamp(s.pitch-y,-1.47,1.47)}}
+}

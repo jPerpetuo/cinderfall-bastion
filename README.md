@@ -1,2 +1,161 @@
-# cinderfall-bastion
-Cinderfall Bastion · A single-player browser FPS set in a Martian foundry. Three.js, WebGPU temporal anti-aliasing, articulated creatures and offline play.
+# CINDERFALL / BASTION
+
+An original, single-player first-person shooter set in the Ares Foundry on Mars. The game runs locally in a desktop browser. Everything needed to play is embedded in the HTML file.
+
+## Play
+
+For web playtests, open the site in a desktop browser. It takes a few seconds to compile the shaders on first load. Use headphones for directional cues. The game has no server-side saves or analytics. When reporting a problem, include your browser, graphics card, render resolution and the AA mode shown in Settings.
+
+### Motion update
+
+- The Reaper and Warden plant their feet using a two-bone solve driven by distance travelled. Landings compress the body and disturb the wet deck. Short leaps follow a lower arc with clearance for the camera.
+- Head tracking, banked turns and delayed motion in the Seer's tail and wings follow the direction and speed of each action. The Warden braces before the slam. Each volley produces a separate recoil.
+- The shotgun unlocks, opens, ejects the spent pair and seats new rounds. The plasma rifle alternates actuators and cools through moving vents. The arms react to the stock, breathing, footfalls, dashes and damage direction.
+- The overhead inspection cranes reach a sequence of stops, move their hydraulic rods and sweep light across the steel. Pressure doors retract into wall pockets as you clear each arena.
+
+### Controls
+
+Open **Cinderfall-Bastion.html** directly in a current version of Chrome or Edge with hardware acceleration enabled. Use a keyboard and mouse. Click **Start run** to capture the pointer and activate audio. If a preview window blocks mouse capture, save the HTML and open it as a local file.
+
+A run takes you through five encounters with 15 total enemies. You start in the Foundry, fight through the Slag Vault, return to the Foundry, clear the Cryo Vault and face the Warden back in the central court. The amber diamond marks your next passage. Look below the raised gallery. Three routes through each lock connect to a shared cross aisle.
+
+| Action | Input |
+| --- | --- |
+| Move | W A S D |
+| Look and fire | Mouse and left button. Hold to keep firing. |
+| Jump and double-jump | Space, then Space again in the air |
+| Dash or air-dash | Shift or right mouse button |
+| Equip the twin shotgun | 1 |
+| Equip the plasma rifle | 2 |
+| Swap weapons | Q or mouse wheel |
+| Pause and release the pointer | Esc or P |
+| Mute | M |
+| Aim without pointer capture | Arrow keys or drag with the mouse |
+
+Red pressure vessels appear in all three arenas. Fire at one from a safe distance to catch nearby attackers in the explosion. Within 4.3 meters the blast can hurt you. A direct dash breaks the vessel while your dash protection is active. Enemy projectiles also detonate tanks.
+
+## Reading the fight
+
+- The bottom left shows health and armor. The right shows shells or plasma charge. Two pairs of blue chevrons indicate available dashes. Bars beneath them show recharge progress.
+- Edge chevrons mark unseen threats. They brighten during attacks. A red arc points toward the source of incoming damage. Two upward chevrons below the crosshair warn of a ground attack at your feet. Jump, dash or leave the marked area.
+- A white hit mark becomes amber on a critical hit and red on a kill. The shield on an enemy signals a frontal guard. Use plasma to interrupt that stance, then close for a shotgun blast while the chest is exposed.
+- Red supplies restore health, blue supplies repair armor and gold supplies replenish shells and plasma. The rifle also recharges while holstered or when you release fire. Chain kills within 7.5 seconds to build score. The pause menu shows your score and time.
+
+| Enemy | Veteran health | What to watch | Counter |
+| --- | ---: | --- | --- |
+| Reaper | 670 | Crossed guard, shoulder charge, leap and two-part sweep | Dodge across the locked charge line. A collision can stagger the attacker. Wait for the second swing before closing. |
+| Seer | 480 | Forked salvos, delayed aimed bolt and a burning ground circle | Break line of sight with machinery, then move off the burning floor. |
+| Warden | 3,320 | Wide volleys, heavy charges, leaps and a raised-arm slam | Jump the expanding shock front. Use the elevated side decks and fire into the core during recovery. |
+
+Recruit, Veteran and Inferno change health, speed and incoming damage. Death offers a checkpoint restart at the beginning of the current encounter. Progress lasts for the current session. Preferences persist when browser storage is available.
+
+## First run
+
+The opening screen builds materials, prepares the weapon rigs and warms up the renderer. High and Ultra also upload the different enemy mesh resolutions during loading. The build works offline. Use a current desktop browser with WebGL 2. The game contains gore, strong screen movement and bright flashes. Turn off lightning and motion blur in **Settings → Atmosphere** if preferred. Weapon flashes remain part of combat.
+
+## Settings
+
+Settings apply immediately. Press **P** to change them during a run. The footer lists the active renderer, sampling mode and actual internal resolution. Settings persist in local browser storage where available. A different browser profile or moving the file may give the game a new storage location.
+
+| Preset | Render scale | Anti-aliasing | World shadows | Reflection | Fog | Rain | Particles |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Low | 65% | SMAA | 512 | Environment | Low | 30% | 30% |
+| Medium | 85% | Camera TAA | 1024 | Environment | Medium | 60% | 55% |
+| High | 100% | Hybrid | 1024 | Screen space and environment | Medium | 80% | 75% |
+| Ultra | 100% | Hybrid | 2048 | Screen space and environment | High | 100% | 100% |
+
+- **Graphics** defaults to High and a 60 FPS cap on a 1080p display. Choose Display sync to remove the game cap. The browser still schedules presentation, so actual refresh depends on the monitor and system. The render scale adjusts each dimension from 50% to 100%. Very large displays start at a lower scale to limit GPU load. Internal targets are capped at 8.3 million pixels and 8192 on the longest side. The HUD is separate.
+- **Hybrid** combines 4× MSAA and temporal reconstruction on supported hardware. The other choices are Off, SMAA, TAA, and MSAA 4×. The active readout shows sampling supported by the driver. Detail sharpening is independent. For more headroom, turn off WebGPU motion vectors to use camera reprojection, then try Medium. The game keeps the chosen scale during combat.
+- **Atmosphere** controls shadow size, contact shadows, wet reflections, fog, rain, embers, lightning, bloom and camera motion blur. Rain falls in the main foundry. The covered vaults have ash, runoff and sheltered sound. Presets leave the lightning preference and motion blur switch alone.
+- **Audio** offers three independent levels. Adjusting a slider in the menu plays a brief sample. M toggles mute in combat.
+- **Aim** controls sensitivity, vertical inversion and field of view. The game requests raw movement when possible. It consumes each report once without multiplying by frame time. The filter checks both axes, discards recentering jumps and looks for a second report to confirm unusually fast swipes. An extreme isolated movement can be filtered even when intentional.
+- **Reset all** restores the controls in the settings panel. Difficulty is selected separately at the main menu.
+
+## Build from source
+
+For a Git checkout, install Node.js and run `npm install --ignore-scripts` once to get the pinned Three.js dependency. Run `node build.cjs --pages` to rebuild the offline game and the web version in `docs/index.html`. Publish the `docs` directory on GitHub Pages from the `main` branch. The generated HTML is self-contained and also works from a subdirectory. No server or credentials are needed at runtime.
+
+
+The separate offline source archive includes the game modules, all baked game data and Three.js r180 with its MIT license. Run `node build.cjs` inside the extracted source directory to create `outputs/Cinderfall-Bastion.html`. The build uses a recent Node.js installation and needs no package downloads. The builder links the engine and the game into one inline script. Opening the result directly avoids web server, import map and module resolution dependencies.
+
+### Optional asset regeneration
+
+Blender 5.3.1 generated the four editable scenes. Run these commands from a copy of the source folder to regenerate the scenes and their matching packed game files. They overwrite the generated data.
+
+```sh
+blender --background --factory-startup --python-exit-code 1 --python bastion.py -- --blend
+blender --background --factory-startup --python-exit-code 1 --python bestiary.py
+blender --background --factory-startup --python-exit-code 1 --python blight.py
+blender --background --factory-startup --python-exit-code 1 --python vessel.py -- --blend
+node build.cjs
+```
+
+The HTML builder reads the packed exports. To change procedural geometry, edit the Python generators and run the corresponding export before rebuilding. Saving a Blender scene by itself does not change the runtime geometry.
+
+| Editable scene | Contents |
+| --- | --- |
+| Bastion.blend | Linked structural castings, galleries, access locks, furnace, machinery, towers, four inspection cameras, lights and deck layout |
+| Bestiary.blend | Reaper, Seer and Warden with armatures, skin weights, three geometry levels and separate radiant tissue |
+| Blight.blend | Organic growths, suspended chains, severed limbs and broken bones with distance meshes |
+| vessel.blend | Pressure vessel with eleven fracture groups |
+
+The central court measures 60 by 68 metres. The two 32 by 44 metre vaults connect through 16 metre transfer locks. The overall span is 156 metres. Each gallery rises 4.2 metres over three usable underpasses. The side platforms rise 3.45 metres.
+
+Bastion exports 320 linked placements and 978,944 triangles across the architecture kit, including the additive detail layers. This is a scene inventory. The visible triangle count changes with position, visibility, effects, enemies and weapons. The renderer groups immutable instances by sector, casting and detail band. Distance checks with hysteresis suppress distant fasteners. Closed bulkheads hide the rooms and corridors beyond. The static Blender stage includes the walking surfaces and a reference pose for the furnace. The runtime builds the contact surfaces, working gates, moving cranes, flow shaders, decals and iris animation separately.
+
+The enemy rigs use 20, 18 and 22 bones respectively. Blender bakes local occlusion into the skin pigment. The runtime animates jaw movement, breath, strikes, stagger, exposed organs, claws, wings, grafts and constrained collapse. The three skin levels use 94,600, 24,300 and 7,500 triangles per character. The radiant organ mesh retains its geometry at all distances. Damage uses joint-following head and core spheres and a stack of body volumes. The hit silhouette is approximate.
+
+## Architecture
+
+| File | Responsibility |
+| --- | --- |
+| game.js, screen.js, shell.html, settings.js, pointer.js | Browser input, menus, settings, overlay, status indicators and frame scheduling |
+| battle.js, tactics.js | Substepped movement, cover and route selection, telegraphs, weapon hits, hazards, supplies, encounters, scoring and retries |
+| terrain.js, foundry.js | Collision surfaces, geometry batching, architecture, articulated cranes, reactor, ventilation machinery and animated molten metal |
+| weapons.js, fiends.js | Generated meshes, bone weights, skinned enemy rigs, constrained ragdolls, inverse kinematics, spring recoil, mechanical reloads and shell ejection |
+| bastion.py, bastion.js, architecture.js | Linked Blender stage, local occlusion, packed meshes, sector visibility, surface shaders and detail bands |
+| bestiary.py, bestiary.js, fiends.js | Blender body generation, compact geometry, rigs, deformation and reactive wounds |
+| blight.py, blight.js, storm.js | Environmental damage, instanced precipitation, splash crowns, ripples, lightning and ash |
+| webgpu-visibility.js, clarity.js, temporal-gl.js, smaa.js | Multisampled visibility, motion, temporal reconstruction and contrast-adaptive sharpening |
+| graphics.js, compression.js | WGSL compute texture synthesis, PBR materials and environment, shadow maps, GLSL lighting passes, deck reflections, atmospheric scattering, bloom and tone mapping |
+| effects.js, equipment.js, sound.js | Pooled impact geometry, embers, projectiles, stains, pickups, Web Audio synthesis, spatial panning and room response |
+| vessel.py, vessel.json, breakage.js | Fractured pressure-vessel mesh, instance batches, ray contacts, detonation and spinning debris |
+
+Three.js shades the arena and the viewmodel with WebGL 2. The renderer requests 4x MSAA on both color targets when supported. Mipmapped PBR textures use up to 16x anisotropy, with separate sampling bias for base color, normals and material response. Cutout materials use alpha-to-coverage on multisampled targets. The arena uses one texel-stabilized PCF shadow map at 512, 1024 or 2048 pixels and a separate 512 or 1024 map for the weapon. Sector culling skips sealed rooms. The camera transform is shared across immutable batches. Steel roughness and metallic response share mipmapped BC1 blocks on supported drivers. Uncompressed fallback textures retain the same channels. The custom SMAA path uses luminance edge detection, line-end searches, analytical coverage estimates and a neighborhood blend.
+
+On WebGPU, a 4x multisampled geometry pass uses the current and previous transforms of rigid, instanced and skinned geometry. It writes motion and signed depth, with a separate depth range for the weapon. Both cameras use a 16-step Halton sequence. After tone mapping, the GPU copies the shaded frame into the temporal pass. WGSL reconstructs history with a compact Catmull-Rom filter, clips color against a 3 by 3 YCoCg neighborhood, and reduces feedback during disocclusion, rapid turns, dashes and flashes. A separate contrast-adaptive sharpening pass presents the result. The HUD never enters the history buffer.
+
+WebGPU also creates a 1,024 by 1,024 material field and a 64-cubed volume used for ray-marched smoke. Without WebGPU the CPU generates these at startup and GLSL derives temporal motion from depth and the previous camera transforms. Transparent effects can still shimmer. Screen-space reflections cannot show every offscreen surface.
+
+Enemy limbs use blended skin weights and joint constraints. Death motion uses a local contact plane and a finite number of collision samples. Small horns, fingers or flying fragments can occasionally intersect nearby surfaces. The floor treatment and metal reflections are approximations. This is an original browser production with a stylized visual treatment. All artwork and sound effects are generated by the project. Three.js and its included rounded-box utility provide engine code.
+
+## Sound
+
+A synthesis worker prepares 150 distinct creature sounds. Each species has four takes for each of nine cues covering arrival, breathing, footfalls, preparation, attack, pain, stagger, death and guard. Seven attacks have three extra accents at both windup and release. The mixer shuffles each bank and varies playback, vocal tract and chest resonances. A local fallback prepares the same sounds when a worker is unavailable. Head-relative ear delays, high-frequency absorption, distance-dependent reverb sends and portal and cover occlusion follow the listener and active creatures.
+
+Stereo playback is recommended. The browser activates audio on Start run. Weapon movement, mechanical clicks, ejected brass, footsteps, vocalizations and machinery use synthesized buffers. The mixer tracks moving sources and crossfades between two generated room responses near the tunnels. Wind-driven rain, metallic runoff and delayed thunder share the weather bus. The mixer filters the rain when moving under cover. Master, combat and ambient levels use short gain ramps to suppress clicks.
+
+## Test tools
+
+Optional browser tests require Playwright and locally installed Chrome. They are not used by the game. After building, run `node qa.cjs live 1440 810` for an input and rendering check or `node qa.cjs cpu 1280 720` for the CPU path. Run `node qa.cjs sim 1920 1080` for an instrumented campaign and two real-time frame-time samples. One sample keeps the player still as enemies close in. The second uses strafing, jumping and automatic fire. The accelerated wave simulation is excluded from the measurements. The campaign simulation uses automated aiming, evasion, normal damage and movement through the passages. Use SIM_SEED for a different simulation seed. A different encounter can defeat the test player. Use `node qa.cjs preview` to simulate a preview without import maps or ES modules. The test logs progress and captures frames under `work/`. The instrumented copy is separate from the release HTML. Set QA_BROWSER to msedge to run the same test in Edge.
+
+Run `node impact-test.cjs` to check first-shot damage, recoil, ragdoll transforms, vessel fragmentation, reset, dash protection and pickup values. Run `node audio-test.cjs` for a 21-second offline stereo mix in `work/foley.wav` with direction and low-frequency checks. These optional scripts require Playwright to be resolvable by Node.
+
+
+Run `node aa-test.cjs default noaa cpu` for deterministic camera positions, metal grating, small pans, fast turns, firing, recoil and recovery. Set AA_WIDTH to 1920 for a 1080p run. The script records browser screenshots and JSON with region luminance changes and edge contrast. Ash, lights and other animation contribute to these changes. The control disables the new temporal, multisample and sharpening stages. Rain, grading and lighting remain active. Run `node qa.cjs simFast 1920 1080` to compare the same campaign with **WebGPU motion vectors** switched off in Settings.
+
+### Reproducible checks
+
+| Command | Check |
+| --- | --- |
+| `node motion-test.cjs` | 1080p Ultra checks of weapon timing, foot spray, camera clearance, attacks, gates and crane movement |
+| `node bastion-test.cjs` | Gallery and lock traversal, viewpoints, attack selection, hazard timing, line of sight, routing and stagger |
+| `node enemy-audio-test.cjs` | 33-second offline stereo render, clip variety, panning, occlusion and gain. Add `--fallback` to disable the background worker. |
+| `node pointer-test.cjs --browser` | Synthetic input rates, browser pointer capture, warp rejection and fallback behavior |
+| `node options-test.cjs` | All graphics and audio controls, presets, filter switching, mouse counts, 30 FPS cap, local storage and reset |
+| `node bestiary-test.cjs` | All three enemy rigs, near and distant meshes, attack poses, finite bone transforms and lightning |
+| `node profile.cjs Bastion` | Uncapped 1080p CPU submission and, if available, WebGL disjoint timer queries for the color passes. The WebGL timer excludes WebGPU work. |
+| `node stress.cjs ultra` | One real-time Warden encounter at 1920 by 1080 with a 60 FPS cap, then another with display sync. The harness grants damage protection and scripts combat inputs. It excludes warm-up and reports frame percentiles, longest frame and frames over 25 ms. Set STRESS_RUNS to repeat the capped sample. |
+| `node qa.cjs simUncapped 1920 1080` | Full accelerated campaign verification, then two display-synced real-time samples |
+
+All benchmarks measure browser animation timing. System load, power settings, refresh rate and shader compilation can affect results. Hardware tests do not guarantee a fixed frame rate on another PC.
