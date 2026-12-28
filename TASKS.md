@@ -2,11 +2,11 @@
 
 Ponto de partida jogável em [6a7a922](https://github.com/jPerpetuo/cinderfall-bastion/commit/6a7a922c1d7a3620e6cda895cc98347074233dce). A configuração das branches e ferramentas não muda a jogabilidade. Consulte a ponta atual de cada branch antes de começar.
 
-| ID | Responsável | Estado inicial | Entrega verificável |
+| ID | Responsável | Estado | Entrega verificável |
 | --- | --- | --- | --- |
 | 3D-01 | Claude · `claude/3d-assets` | Pronta para começar | Reaper. Melhorar a modelagem e a deformação em ombros, cotovelos e mandíbula. Entregar gerador e pacote validados conforme [CLAUDE.md](CLAUDE.md). |
-| OPT-01 | Codex · `codex/optimization` | Pronta para começar | Registrar a linha de base do motor com a geometria atual. Identificar o primeiro gargalo reproduzível e justificar uma otimização isolada. |
-| INT-01 | Codex · `integration` | Aguarda as entregas | Revisar cada frente separadamente, testar a combinação e gerar a versão jogável. |
+| OPT-01 | Codex · `codex/optimization` | Concluída | [HUD, carregamento, renderização e medições](PERFORMANCE.md) em 1080p. |
+| INT-01 | Codex · `integration` | Motor integrado | Verificar a entrega 3D-01 separadamente e repetir o teste com a nova geometria. |
 | 3D-02 | Arte e integração | Após a revisão de 3D-01 | Decidir quais melhorias devem passar para Seer e Warden. Tratar Hound e Weaver separadamente. |
 
 ## 3D-01 · critérios de aceite

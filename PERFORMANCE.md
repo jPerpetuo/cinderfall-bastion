@@ -1,0 +1,56 @@
+# Cinderfall Bastion · HUD e desempenho em 1080p
+
+Comparação entre a base `9c7e968` e o motor `1e92422`. Os modelos exportados são os mesmos. A versão do Reaper em desenvolvimento pelo artista deve ser medida separadamente quando chegar à integração.
+
+## Resultados locais
+
+Chrome instalado em modo headless, RTX 5060 Ti, WebGPU ativo, High a 1920 × 1080 com escala de 100%. O High anterior usava Hybrid. O atual usa TAA com nitidez adaptativa. A carga da GPU variou durante as medições. As durações abaixo são observações em uma máquina, sem garantia de tempo de quadro em outro sistema.
+
+| Medida | Base | Versão final |
+| --- | ---: | ---: |
+| HTML inicial da web sem compressão | 12.634.343 B | 23.040 B |
+| Transferência na primeira navegação local | 5.998.244 B | 5.976.587 B |
+| Transferência na segunda navegação local | 5.998.244 B | 8.547 B |
+| Primeira abertura até o menu | 10,53 a 14,11 s | 6,59 s |
+| Segunda abertura até o menu | 5,08 a 7,49 s | 4,01 s |
+| Memória externa de buffers após coleta | 180,65 MB | 156,96 MB |
+| Heap JavaScript após coleta | 13,17 MB | 13,32 MB |
+| Chamadas WebGL médias por quadro no perfil | 322,6 | 263,7 |
+
+O teste de carregamento usa HTTP local, gzip para HTML e JavaScript, cache de 10 minutos para assets e HTML sem cache. Simula a revalidação da página com assets inalterados. O GitHub Pages e a conexão do jogador podem produzir outros tempos e volumes transferidos. A redução de bytes no primeiro acesso é pequena. A economia principal vem do cache entre revisões de código. Os buffers externos vêm de `Runtime.getHeapUsage`. Essa medida não inclui toda a memória do processo nem a VRAM. As chamadas de desenho vêm de `renderer.info.render.calls` e não contam os comandos WebGPU.
+
+## Combate contra o Warden
+
+O teste usa proteção contra dano, alterna armas, salta e usa dash. Cada amostra cobre cerca de 15,2 segundos após aquecimento. O percentil 95 indica em quanto tempo 95% dos quadros foram apresentados ou atualizados pelo relógio do jogo.
+
+| Execução com limite de 60 FPS | FPS médios | P95 | Pior quadro | Acima de 25 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Base inicial | 59,59 | 16,8 ms | 120,9 ms | 1 |
+| Base repetida antes da candidata | 56,80 | 26,6 ms | 139,6 ms | 59 |
+| Base repetida com ordem invertida | 59,31 | 17,0 ms | 154,2 ms | 9 |
+| Versão final, 911 quadros | 60,00 | 16,9 ms | 20,8 ms | 0 |
+
+Com o limite do jogo desativado, a base variou entre 65,41 e 107,57 FPS. A execução final registrou 118,85 FPS. Uma das versões intermediárias só alcançou 55,31 FPS com a GPU sob carga. Mesmo no teste final houve quadros acima de 16,67 ms. A média de 60 FPS não equivale a um limite rígido por quadro.
+
+## Decisões da implementação
+
+- Munição, dash e armadura ficam no canto inferior direito. A mira, o aviso de ataques no chão e as marcas direcionais continuam ativos. A remoção do indicador do gancho permite verificar o alvo apenas ao disparar.
+- O carregador baixa quatro pacotes independentes. O teste de ida e volta verifica os nomes, as referências e todos os dados descompactados contra os originais. O HTML offline segue autocontido. As texturas e os sons são sintetizados em execução.
+- O modo High usa TAA e nitidez adaptativa. O modo Ultra e a seleção manual Hybrid mantêm a multiamostragem. SMAA e o TAA de contingência em GLSL são alternativas. Preservamos a troca de qualidade e os ajustes personalizados.
+- O mundo usa uma única luz com sombra. A arma ganha seu próprio mapa no nível máximo de sombras. Os flashes, projéteis e explosões reutilizam luzes sem sombra. A munição usa dois lotes transparentes. A carcaça dos tanques é desenhada em conjunto até haver fragmentos em movimento.
+- Pilares, passarelas, chuva e detritos já usavam lotes, instâncias ou partículas. Uma fusão global tornaria a seleção por setor e distância menos eficaz. O gerador do cenário e as malhas dos personagens permanecem intactos.
+- As variantes do Reaper compartilham atributos fixos. Materiais representativos mantêm os programas de pele compilados. Os efeitos reutilizam dados de partículas e fumaça. Os sons continuam usando buffers de áudio em cache, com limite de 48 vozes posicionais e até 56 disparos sonoros simultâneos no total, além das camadas contínuas. Cada reprodução ainda exige uma fonte de áudio descartável.
+- O teste de campanha separa o sorteio de IDs dos objetos gráficos do sorteio de combate e usa movimento lateral no último encontro. Alterar lotes deixava o bot estacionário exposto a uma sequência diferente de ataques. Os critérios de 15 eliminações e cinco encontros foram mantidos. O balanceamento do jogo permanece inalterado.
+
+## Reprodução
+
+Com as dependências de desenvolvimento disponíveis, rode `npm test`, `npm run test:pages` e `npm run rig:check`. A integração usa `npm run build:pages`. Os comandos abaixo exigem Playwright e Chrome instalados e devem ser executados um de cada vez.
+
+```sh
+node tools/startup.cjs work/site
+node profile.cjs Bastion
+node stress.cjs high
+node options-test.cjs
+```
+
+Para repetir a base, copie o HTML offline da revisão anterior para `outputs/Cinderfall-Base.html` e use `node profile.cjs Base` e `node stress.cjs high Base`. O teste de abertura da base aceita o diretório HTTP anterior como argumento. A comparação de chamadas usa a mesma instrumentação nos dois arquivos.
