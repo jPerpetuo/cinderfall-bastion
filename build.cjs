@@ -53,11 +53,12 @@ const vessel=read('vessel.json');JSON.parse(vessel);
 modules.push('__bundle.vessel={default:'+vessel+'};\n');
 declared.add('vessel');
 link('bestiary',read('bestiary.js'));
+link('motion',read('motion.js'));
 link('bastion',read('bastion.js'));
 link('blight',read('blight.js'));
 const assetEnd=modules.length;
 link('packed',read('packed.js'));
-for(const f of ['architecture','collision','terrain','tether','tactics','pointer','settings','storm','smaa','compression','fiends','beasts','weapons','foundry','webgpu-visibility','clarity','temporal-gl','graphics','sound','equipment','effects','breakage','battle','screen','game']){
+for(const f of ['architecture','collision','terrain','tether','tactics','pointer','settings','storm','smaa','compression','reaper','fiends','beasts','weapons','foundry','webgpu-visibility','clarity','temporal-gl','graphics','sound','equipment','effects','breakage','battle','screen','game']){
  link(f,read(f+'.js'))
 }
 const wrap=chunks=>'(async function launchCinderfall(){\n"use strict";\nconst __bundle=Object.create(null);\n'+chunks.join('\n')+
@@ -100,7 +101,7 @@ if(process.argv.includes('--pages')||process.argv.includes('--preview')){
    return gzipSync(Buffer.concat([header,meta,Buffer.alloc((-meta.length)&3),...parts]),{level:9})
  }
  const manifest={};
- for(const name of ['bestiary','bastion','blight','vessel']){
+ for(const name of ['bestiary','bastion','blight','motion','vessel']){
    const obj=name==='vessel'?JSON.parse(vessel):JSON.parse(read(name+'.js').split('export const '+name+'=')[1].trim().slice(0,-1));
    manifest[name]=emit(name,pack(obj),'bin')
  }

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {bow,sections,width} from 'reaper';
 import {fieldKits} from 'equipment';
 import {floor} from 'terrain';
 const V=T.Vector3,R=Math.random;
@@ -294,8 +295,49 @@ export function makeEffects(scene,m,camera){
  const sear=boltFinish(1,[1.95,.046,.013],[3.33,.71,.023]);
  const tyrant=boltFinish(1.27,[1.72,.218,.022],[3.7,1.53,.074]);
  const ichor=boltFinish(.96,[.74,.041,1.11],[2.45,.367,3.21]);
+ // Two crossed ribbons keep the cut readable head-on and edge-on. The
+ // bright ridge and the collision sweep use the same bowed centerline.
+ const gold=boltFinish(1,[2.24,1.05,.012],[3.7,3.14,.15]);
+ const ribbon=new T.BufferGeometry(),points=[],coords=[],indices=[];
+ for(let sheet=0;sheet<2;sheet++){
+   for(let j=0;j<=sections;j++){
+     const u=2*j/sections-1,k=points.length/3;
+     for(const side of [-1,1]){
+       points.push(u,side*(sheet?.045:.25),bow(u)+(sheet?side*.52-.43:0));
+       coords.push(u,side+sheet*4)
+     }
+     if(j)indices.push(k-2,k-1,k,k,k-1,k+1)
+   }
+ }
+ ribbon.setAttribute('position',new T.Float32BufferAttribute(points,3));
+ ribbon.setAttribute('uv',new T.Float32BufferAttribute(coords,2));ribbon.setIndex(indices);
+ const edge=new T.ShaderMaterial({
+   transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
+   blending:T.AdditiveBlending,uniforms:gold.uniforms,
+   vertexShader:`varying vec2 st;
+     void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+   fragmentShader:`varying vec2 st;
+     uniform vec3 fire,light;uniform float time;
+     void main(){
+       float u=st.x,v=st.y,tip=1.-smoothstep(.8,1.,abs(u));
+       float torn=sin(53.*u+time*22.)*.15+cos(89.*u-time*33.)*.09;
+       float trailing=step(2.,v);
+       float d=mix(abs(v),abs(v-4.8)*.68,trailing);
+       float heat=exp(-d*11.),halo=exp(-d*3.4)*(1.-smoothstep(.56+torn,1.2,d));
+       vec3 color=fire*halo+light*heat+vec3(8.,6.7,5.4)*heat*heat;
+       gl_FragColor=vec4(color,tip*mix(1.,.49,trailing));
+     }`
+ });
+ function arc(p,forward,spec){
+   const mesh=new T.Mesh(ribbon,edge);
+   const long=new V(spec.axis[0]*forward.z,spec.axis[1],-spec.axis[0]*forward.x).normalize();
+   mesh.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(long,new V().crossVectors(forward,long),forward));
+   mesh.name='Reaper / claw wave';mesh.position.copy(p);
+   mesh.scale.x=width(spec,0);mesh.renderOrder=8;
+   scene.add(mesh);return mesh
+ }
  function orb(p,kind='seer'){
-   const mat=kind==='weaver'?ichor:kind==='titan'?tyrant:sear;
+   const mat=kind==='reaper'?gold:kind==='weaver'?ichor:kind==='titan'?tyrant:sear;
    const mesh=new T.Mesh(shotGeo,mat);
    mesh.name='Projectile / '+kind;mesh.position.copy(p);mesh.userData.start=p.clone();
    mesh.scale.z=.001;mesh.frustumCulled=false;mesh.renderOrder=8;
@@ -308,8 +350,10 @@ export function makeEffects(scene,m,camera){
    let next=null,best=Infinity;
    if(bolts)for(const b of bolts){
      const mesh=b.mesh,p=mesh.position;
-     mesh.scale.z=Math.max(.001,p.distanceTo(mesh.userData.start));
-     if(b.v?.lengthSq())mesh.quaternion.setFromUnitVectors(axis,vec.copy(b.v).normalize());
+     if(!b.arc){
+       mesh.scale.z=Math.max(.001,p.distanceTo(mesh.userData.start));
+       if(b.v?.lengthSq())mesh.quaternion.setFromUnitVectors(axis,vec.copy(b.v).normalize())
+     }
      const distance=(eye?p.distanceToSquared(eye):1)*(litBolt===mesh ? .72 : 1);
      if(distance<best){best=distance;next=mesh}
    }
@@ -463,5 +507,5 @@ export function makeEffects(scene,m,camera){
    for(const mesh of pools)mesh.count=0;
    litBolt=null;cloud.count=illumination.intensity=projectile.intensity=0;
  }
- return {burst,trace,plume,explode,splat,update,orb,supply,collect,arrive,impact,clear}
+ return {burst,trace,plume,explode,splat,update,orb,arc,supply,collect,arrive,impact,clear}
 }

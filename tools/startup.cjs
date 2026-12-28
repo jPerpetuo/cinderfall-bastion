@@ -47,7 +47,7 @@ if(fs.existsSync(dir+'/assets'))for(const f of fs.readdirSync(dir+'/assets')){
         transfer:performance.getEntriesByType('navigation')[0].transferSize,
         visor:document.querySelector('#visor')?.value}));
       assert(meta.readyMs>0);
-      if(files.size>1)assert.equal(meta.assets.length,5);
+      if(files.size>1)assert.equal(meta.assets.length,6);
       await session.send('HeapProfiler.collectGarbage');
       const heap=await session.send('Runtime.getHeapUsage');
       const data={load,...meta,bytes:meta.transfer+meta.assets.reduce((s,a)=>s+a[1],0),

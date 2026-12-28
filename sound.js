@@ -216,6 +216,10 @@ export function makeSound(cover=[],baking=false){
         ring(t,.097,360+650*rand(),77+rand()*110,.29*v,6,6,1.2);
       }
     });
+    synth('knees',.36,.39,({thud,burst,latch})=>{
+      thud(0,.72,1.31);burst(.004,.145,240,2900,.62,6,.001);
+      latch(.014,.5,.81);thud(.049,.47,1.48)
+    });
     synth('thud',.72,.59,({ring,thud,latch,burst})=>{
       thud(0,1.2,.72);ring(.01,.47,127,48,1.01,11,6,.56);
       burst(.004,.429,48,1570,1.84,5,.002,.71);
@@ -968,13 +972,14 @@ export function makeSound(cover=[],baking=false){
   const throttle={spawn:1.3,idle:1.43,step:.105,wind:.24,strike:.14,pain:.183,stagger:.31,death:2,guard:.149};
   function creature(kind,cue,pos,action=''){
     if(!ctx||failed||muted||!level||!fxLevel||!pos||!Number.isFinite(pos.x+pos.y+pos.z))return;
+    if(kind==='reaper'&&action.startsWith('cut'))action='volley';
     const profile=beasts[kind];
     if(!profile||!calls[cue])return;
     const now=ctx.currentTime;
     let actor=actors.get(pos);
     if(!actor){actor={tune:1+white()*.047,last:{},muteUntil:0,throat:[]};actors.set(pos,actor)}
     const minor=cue==='step'||cue==='idle'||cue==='pain'||cue==='guard';
-    if(active.size>=(minor?32:spatialCap)||now-(actor.last[cue]??-10)<throttle[cue])return;
+    if(active.size>=(minor?32:spatialCap)||now-(actor.last[cue]??-10)<(kind==='reaper'&&action==='charge'&&cue==='step'?.072:throttle[cue]))return;
     if(now<actor.muteUntil&&(cue==='idle'||cue==='pain'))return;
     const deflect=cue==='guard'&&now-(actor.last.guard??-10)<1.17;
     actor.last[cue]=now;

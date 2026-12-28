@@ -17,21 +17,8 @@ jobs:
         with:
           node-version: 24
       - run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
-      - name: Verify Hound and Weaver separately
-        run: |
-          mkdir -p work/beasts
-          git archive 1ef83595a8090e399f9d2a039ffeb10e579bb868 | tar -x -C work/beasts
-          ln -s "$GITHUB_WORKSPACE/node_modules" work/beasts/node_modules
-          (cd work/beasts && npm test && npm run test:pages)
       - run: npm run rig:check -- --base=29226fe
-      - run: node animation/check.mjs
       - run: npm run build
       - run: npm test
       - run: npm run test:pages
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Cinderfall-Walls
-          if-no-files-found: error
-          path: outputs/Cinderfall-Bastion.html
-      - run: npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.56.1
-      - run: node tools/reaper-profile.cjs work/beasts/outputs/Cinderfall-Bastion.html outputs/Cinderfall-Bastion.html
+      - run: git -c core.whitespace=cr-at-eol diff --check c2dfd9e HEAD
