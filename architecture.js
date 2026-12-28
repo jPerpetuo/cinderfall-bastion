@@ -1,20 +1,20 @@
 // Ares / Bastion. Shared casts are exported from the linked Blender stage.
 // UV density is local to each face, so normals stay stable on angled flanges.
+import {bytes} from 'packed';
 import * as T from 'three';
 import {bastion} from 'bastion';
 
 function decode([count,text],palette){
- const raw=atob(text),bytes=new Uint8Array(raw.length);
- for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
- const d=new DataView(bytes.buffer),pos=new Float32Array(3*count),norm=new Float32Array(3*count);
+ const raw=bytes(text),d=new DataView(raw.buffer,raw.byteOffset,raw.byteLength);
+ const pos=new Float32Array(3*count),norm=new Int8Array(3*count);
  const color=new Float32Array(3*count),uv=new Float32Array(2*count),paint=new Float32Array(4*count);
- const offset=count*11,idx=new Uint16Array((bytes.byteLength-offset)/2);
+ const offset=count*11,idx=new Uint16Array((raw.byteLength-offset)/2);
  for(let i=0;i<idx.length;i++)idx[i]=d.getUint16(offset+i*2,true);
  for(let i=0;i<count;i++){
    const k=i*11,p=i*3,u=i*2,s=i*4;
    for(let j=0;j<3;j++){
      pos[p+j]=d.getInt16(k+2*j,true)*.001;
-     norm[p+j]=d.getInt8(k+6+j)/127
+     norm[p+j]=d.getInt8(k+6+j)
    }
    const nx=Math.abs(norm[p]),ny=Math.abs(norm[p+1]),nz=Math.abs(norm[p+2]);
    const x=nx>=ny&&nx>=nz,y=ny>nx&&ny>=nz;
@@ -29,7 +29,7 @@ function decode([count,text],palette){
  }
  const g=new T.BufferGeometry();
  for(const [id,a,n] of [['position',pos,3],['normal',norm,3],['uv',uv,2],['color',color,3],['finish',paint,4]])
-   g.setAttribute(id,new T.BufferAttribute(a,n));
+   g.setAttribute(id,new T.BufferAttribute(a,n,id==='normal'));
  g.setIndex(new T.BufferAttribute(idx,1));g.computeBoundingSphere();
  return g
 }

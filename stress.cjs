@@ -3,12 +3,14 @@
 // at real speed. No screenshot or pixel readback in the measured interval.
 const fs=require('fs'),assert=require('node:assert/strict'),{chromium}=require('playwright'),{pathToFileURL}=require('url');
 (async()=>{
+ const tag=process.argv[3]||'Bastion';
+ if(!/^[a-zA-Z0-9_-]+$/.test(tag))throw Error('Use a local build tag');
  const b=await chromium.launch({channel:process.env.QA_BROWSER||'chrome',headless:true});
  const p=await b.newPage({viewport:{width:1920,height:1080}}),errors=[];
  p.on('pageerror',e=>errors.push(e.message));
  p.on('console',m=>{if(m.type()==='error'||m.type()==='warning'&&/validation|uncaptured|webgpu|shader|device lost/i.test(m.text()))errors.push(m.text().slice(0,310))});
  fs.mkdirSync('work',{recursive:true});
- fs.writeFileSync('work/stress.html',fs.readFileSync('outputs/Cinderfall-Bastion.html','utf8').replace('/* TEST_HOOK */','window.probe={opts,game,cam,r,sc,get stamp(){return previousDraw}};'));
+ fs.writeFileSync('work/stress.html',fs.readFileSync('outputs/Cinderfall-'+tag+'.html','utf8').replace('/* TEST_HOOK */','window.probe={opts,game,cam,r,sc,get stamp(){return previousDraw}};'));
  try{
    await p.context().setOffline(true);
    await p.addInitScript(()=>{let x=73631;Math.random=()=>((x=Math.imul(x,1664525)+1013904223>>>0)/4294967296)});
@@ -53,7 +55,8 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium}=require('
        return {hitches,backend:document.body.dataset.aa,cap,quality:opts.preset,size:[r.domElement.width,r.domElement.height],frames:samples.length,seconds:+((frame-start)*.001).toFixed(2),
          fps:+(samples.length*1000/(frame-start)).toFixed(2),p50:pct(.5),p95:pct(.95),p99:pct(.99),max:pct(.99999),over25ms:samples.filter(x=>x>25).length,maxEnemies:Math.max(...count),flashes,pulses,swaps,dashes,triangles:highest}
      },cap);
-     console.log(result);assert.deepEqual(result.size,[1920,1080]);assert(result.flashes>0&&result.swaps>=3&&result.maxEnemies>=2);assert(result.backend.includes('WebGPU TAA / 4x'));
+     console.log(JSON.stringify({...result,hitches:result.hitches.length}));assert.deepEqual(result.size,[1920,1080]);assert(result.flashes>0&&result.swaps>=3&&result.maxEnemies>=2);assert(result.backend.includes(quality==='low'?'SMAA':'TAA'),result.backend);
+     if(tag==='Bastion')assert.equal(result.backend.includes('4x MSAA'),quality==='ultra',result.backend);
      fs.writeFileSync('work/stress-'+quality+'-'+cap+(rounds>1&&cap?'-'+run:'')+'.json',JSON.stringify(result,null,2));
      await p.screenshot({path:'work/stress-'+quality+'-'+cap+(rounds>1&&cap?'-'+run:'')+'.jpg',quality:93})
    }

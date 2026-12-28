@@ -112,7 +112,9 @@ async function densityVolume(){
 }
 
 export async function finishes(renderer){
- const n=1024,r=rand(993),f=await bake(n);
+ // The volume chooses its backend from the material bake result. Start its
+ // asynchronous work before filling the two surface maps, never before bake().
+ const n=1024,r=rand(993),f=await bake(n),volume=densityVolume();
  function tex(data,color=false){
  const t=new T.DataTexture(data,n,n,T.RGBAFormat);t.wrapS=t.wrapT=T.RepeatWrapping;t.generateMipmaps=true;
  t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;t.anisotropy=4;t.needsUpdate=true;
@@ -143,7 +145,7 @@ export async function finishes(renderer){
  }
  for(let i=0;i<f.length;i++){
   let x=H[i]-H[(i&~1023)+((i+1)&1023)],y=H[i]-H[(i+n)%f.length],d=127/Math.hypot(x,y,.79);
-  N.set([128+x*d,128+y*d,128+d,255],i*4)
+  const k=i*4;N[k]=128+x*d;N[k+1]=128+y*d;N[k+2]=128+d;N[k+3]=255
  }
  const response=surfacePack(tex(R),renderer);
  return {map:tex(C,true),normalMap:tex(N),roughnessMap:response,metalnessMap:response}
@@ -152,8 +154,11 @@ export async function finishes(renderer){
  for(let [id,color,metalness,roughness,gain] of [['steel',0x8c99a5,.74,.97,.31],['dark',0x445365,.7,.94,.33],['black',0x202735,.58,1,.24],['paint',0xeb6426,.38,1,.27],['rust',0x96533d,.51,1,.5],['trim',0xc8c9c3,.84,.77,.24],['concrete',0x847e7b,.1,1,.77],['deck',0x69747e,.52,.98,.47]]){
    all[id]=new T.MeshStandardMaterial({...(id==='deck'?tile:base),color,roughness,metalness,normalScale:new T.Vector2(gain,gain)})
  }
- const cloud=new Uint8Array(n*n*4);for(let i=0;i<f.length;i++)cloud.set([255*f[i],255*f[(i+32004)%f.length],255*f[(i+44045)%f.length],255],4*i);
- all.field=tex(cloud);all.field.rainUniform={value:.8};all.volume=await densityVolume();return all
+ const cloud=new Uint8Array(n*n*4);for(let i=0;i<f.length;i++){
+   const k=4*i;cloud[k]=255*f[i];cloud[k+1]=255*f[(i+32004)%f.length];
+   cloud[k+2]=255*f[(i+44045)%f.length];cloud[k+3]=255
+ }
+ all.field=tex(cloud);all.field.rainUniform={value:.8};all.volume=await volume;return all
 }
 export function worldLights(renderer,scene,view,mat){
  const W=256,H=128,data=new Uint16Array(W*H*4);
@@ -182,7 +187,7 @@ export function worldLights(renderer,scene,view,mat){
  steelLight.shadow.normalBias=.0014;steelLight.shadow.radius=1.23;steelLight.shadow.bias=-.00013;
  steelLight.target.position.z=-.48;view.add(steelLight.target);
  view.add(new T.HemisphereLight(0x9ccfff,0xb85528,.68));
- const point=(sc,c,p,r,x,y,z)=>{const l=new T.PointLight(c,p,r,1.8);l.position.set(x,y,z);sc.add(l);return l};
+ const point=(sc,c,p,r,x,y,z)=>{const l=new T.PointLight(c,p,r,1.8);l.castShadow=false;l.position.set(x,y,z);sc.add(l);return l};
  const gate=point(scene,0xff5314,1610,48,0,7,-27);
  const side=point(scene,0x5abbff,716,32,62,6,0);
  const flash=point(scene,0xff8732,0,13,0,0,0),muzzle=point(view,0xffaf54,0,2,.02,.01,-.82);
@@ -214,11 +219,16 @@ export function worldLights(renderer,scene,view,mat){
  return {flash,muzzle,adjust(opts,bolt,pos){
    const shadows=opts.shadows??1;
    const resolution=512<<shadows;
-   setResolution(key,resolution);setResolution(steelLight,shadows===2?1024:512);
+   setResolution(key,resolution);
+   // Only the highest shadow setting pays for a separate gun self-shadow map.
+   steelLight.castShadow=shadows===2;
+   if(!steelLight.castShadow&&steelLight.shadow.map){
+     steelLight.shadow.map.dispose();steelLight.shadow.map=null
+   }
    key.shadow.autoUpdate=false;steelLight.shadow.autoUpdate=false;
    const tick=++frame;
    key.shadow.needsUpdate=key.shadow.needsUpdate||shadows===2||tick%(shadows===0?3:2)===0||last!==shadows;
-   steelLight.shadow.needsUpdate=steelLight.shadow.needsUpdate||shadows!==0||tick%2===0||last!==shadows;last=shadows;
+   steelLight.shadow.needsUpdate=steelLight.castShadow;last=shadows;
    side.position.x=pos.x<0?-62:62;side.color.set(pos.x<0?0xff4c1b:0x5abbff);
    const open=Math.max(0,Math.min(1,(40-Math.abs(pos.x))/10));
    key.intensity=2.41-.46*open+bolt*10.8;steelLight.intensity+=bolt*3.2;
@@ -423,7 +433,7 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
  const supported=gl.getInternalformatParameter(gl.RENDERBUFFER,hdr?gl.RGBA16F:gl.RGBA8,gl.SAMPLES);
  const maximum=disabled?0:(Array.from(supported||[]).find(s=>s===4)||0);
  const anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy());
- let samples=maximum;world.samples=mix.samples=samples;
+ let samples=0;world.samples=mix.samples=samples;
  mix.depthTexture=new T.DepthTexture(10,10,T.UnsignedIntType);
  // Apply distance-dependent trilinear filtering independently of texture aspect.
  // Small positive slopes on the normals and gloss maps prevent distant glints.
@@ -484,7 +494,10 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
    vec3 edge=(c-(n+s+e+w)*.25)*sharp*(.11+.56*sqrt(head));
    gl_FragColor=vec4(clamp(c+clamp(edge,-.045,.045),0.,1.),1.);
  }`,{src:null,px:resolution,sharp:.65});
+ let priorPath='',priorSamples=-1;
  function updateMode(path){
+   if(path===priorPath&&samples===priorSamples)return;
+   priorPath=path;priorSamples=samples;
    let label=path+(samples?' / '+samples+'x MSAA':'')+' / '+anisotropy+'x AF';
    if(document.body.dataset.aa!==label){
     document.body.dataset.aa=label;
@@ -548,6 +561,13 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
  renderer.autoClear=false;renderer.info.autoReset=false;
  let smaa,lastFog=-1;
  const q=new T.Quaternion(),rot=new T.Matrix4();
+ let compileQueued=false;
+ function renderColor(root,camera,prepared){
+   if(!prepared){renderer.render(root,camera);return}
+   const auto=root.matrixWorldAutoUpdate;
+   root.matrixWorldAutoUpdate=false;
+   try{renderer.render(root,camera)}finally{root.matrixWorldAutoUpdate=auto}
+ }
  function pass(mat,output){quad.material=mat;renderer.setRenderTarget(output);renderer.render(base,lens)}
  return {
  invalidate(){valid=false},
@@ -581,11 +601,20 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
     jitter(cam,jx,jy);jitter(gun,jx,jy)
   }
   if(!disabled){scene.traverseVisible(polish);view.traverseVisible(polish)}
+  // Queue independent shader programs before the first blocking draw. Compile
+  // against the real render targets so the color-space variants match.
+  if(state==='preload'&&!compileQueued&&renderer.extensions.has('KHR_parallel_shader_compile')){
+    compileQueued=true;
+    renderer.setRenderTarget(world);renderer.compile(scene,cam);
+    renderer.setRenderTarget(mix);renderer.compile(view,gun)
+  }
   if(useGPU){
     scene.updateMatrixWorld();if(show)view.updateMatrixWorld();
-    hardware.begin(scene,cam,view,gun,show,reset)
+    hardware.begin(scene,cam,view,gun,show,reset,samples||1)
   }
-  renderer.info.reset();scene.userData.heading=cam.rotation.y;renderer.setRenderTarget(world);renderer.clear();renderer.render(scene,cam);
+   renderer.info.reset();scene.userData.heading=cam.rotation.y;renderer.setRenderTarget(world);renderer.clear();
+   // The velocity pass already propagated the scene graph for this exact pose.
+   renderColor(scene,cam,useGPU);
   const a=air.uniforms,F=scene.userData.flash,B=scene.userData.blast;
   a.time.value=t;a.flash.value.set(F.position.x,F.position.y,F.position.z,F.intensity*.026);a.flashTint.value.copy(F.color);
   if(B)a.blast.value.set(B.position.x,B.position.y,B.position.z,B.intensity*.046);
@@ -595,7 +624,7 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
   const lit=atmosphere.uniforms;
   lit.t.value=t;lit.strike.value=bolt;lit.occlusion.value=opts.contact;lit.ssr.value=opts.reflections===2;
   lit.haze.value=opts.fog>0;lit.wet.value=scene.userData.field.rainUniform.value;
-  if(show){renderer.setRenderTarget(mix);renderer.clearDepth();renderer.render(view,gun)}
+  if(show){renderer.setRenderTarget(mix);renderer.clearDepth();renderColor(view,gun,useGPU)}
   else pass(atmosphere,mix);
   if(opts.bloom)for(let i=0;i<bl.length;i++){let r=i?bl[i-1]:mix;down.uniforms.src.value=r.texture;down.uniforms.cut.value=i?0:hdr?.8:.69;down.uniforms.d.value.set(.87/r.width,.87/r.height);pass(down,bl[i])}
   let u=grade.uniforms;u.hurt.value=hurt;u.dash.value=dash;u.exposure.value=exposure;u.t.value=t;

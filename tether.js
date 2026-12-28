@@ -25,20 +25,20 @@ export function makeTether(scene,camera,s,sound,fx,vessels){
  }
  const start=new V(),end=new V(),delta=new V(),to=new V(),center=new V(),travel=new V(),norm=new V(),dir=new V(),scratch=new V();
  const temp=new T.Object3D();
- let nextScan=-1;
+ const probeRay=new T.Ray();
  function inspect(){
    camera.getWorldDirection(dir);
    const hit=trace(camera.position,dir,maxReach,s.lock);
    if(!hit||hit.distance<2.35||hit.type==='seal')return null;
    // Never lock onto breakable tanks or onto a sealed passage across a transition.
-   if(vessels.probe(new T.Ray(camera.position,dir),hit.distance))return null;
+   if(vessels.probe(probeRay.set(camera.position,dir),hit.distance))return null;
    const point=camera.position.clone().addScaledVector(dir,hit.distance);
    if(point.y>(Math.abs(point.x)<30?13.3:16)||s.travel&&point.x*s.wing< -29.5)return null;
    if(s.gate&&s.gate.open&&s.t-s.gate.t<.94&&(point.x*s.gate.side-s.gate.x)*(s.p.x*s.gate.side-s.gate.x)<0)return null;
    return {point,len:hit.distance,normal:new V(hit.nx,hit.ny,hit.nz)}
  }
  function clear(){
-   s.hook=null;group.visible=false;s.hookReady=false;nextScan=-1
+   s.hook=null;group.visible=false
  }
  function release(carry=true){
    if(!s.hook)return;
@@ -50,7 +50,7 @@ export function makeTether(scene,camera,s,sound,fx,vessels){
    const a=inspect();
    if(!a){s.hookCD=.16;sound.play('dryHook');return}
    s.hook={point:a.point,normal:a.normal,length:a.len,age:0,flight:min(.195,.031+a.len/184),attached:false,stall:0};
-   s.coast=s.dash=0;s.hookReady=false;group.visible=true;sound.play('hook')
+   s.coast=s.dash=0;group.visible=true;sound.play('hook')
  }
  function tick(dt,input){
    const h=s.hook;
@@ -85,8 +85,7 @@ export function makeTether(scene,camera,s,sound,fx,vessels){
  function draw(){
    if(!s.hook){
      group.visible=false;
-     if(s.hookCD>0)s.hookReady=false;
-     else if(s.t>=nextScan){s.hookReady=!!inspect();nextScan=s.t+.062}
+
      return
    }
    const h=s.hook;group.visible=true;

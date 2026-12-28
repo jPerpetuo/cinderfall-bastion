@@ -14,7 +14,7 @@ FPS original de campanha para um jogador na fundição Ares, em Marte. A campanh
 | Ambiente | `bastion.py`, `blight.py`, `vessel.py` e seus dados gerados | Arquitetura, clima e destroços. Mantenha essas exportações separadas do bestiário. |
 | Renderização | `graphics.js`, `webgpu-visibility.js`, `temporal-gl.js`, `smaa.js` | Three.js r180 e WebGL 2 para a cena. WebGPU auxilia na geração de dados e no processamento temporal quando disponível. Há caminhos alternativos sem WebGPU. |
 | Apresentação | `shell.html`, `game.js`, `screen.js`, `settings.js` | Menu, ciclo principal, opções e visor com layout vertical ou horizontal. |
-| Empacotamento | `build.cjs` | Liga módulos locais e incorpora o conteúdo num HTML autocontido. Respeite a sintaxe de módulos já suportada pelo empacotador. |
+| Empacotamento | `build.cjs` | A versão offline incorpora tudo no HTML. A versão web usa `pages-loader.js`, código e quatro pacotes de dados com nomes derivados do conteúdo. Respeite a sintaxe de módulos já suportada pelo empacotador. |
 
 ## Onde uma mudança de rig pode quebrar a jogabilidade
 
@@ -30,6 +30,6 @@ FPS original de campanha para um jogador na fundição Ares, em Marte. A campanh
 | `npm run rig:check -- --base=origin/integration` | Verifica o contrato do piloto e compara com a referência local da integração. Atualize a referência quando houver acesso ao remoto. |
 | `npm run rig:export -- --base=origin/integration` | Executa o Blender numa pasta descartável, valida a saída e atualiza o pacote local se houver alterações. |
 | `npm test` | Gera `outputs/Cinderfall-Bastion.html` e roda simulações de campanha, colisões, movimento, rigs, HUD, áudio e entrada em Node. |
-| `node build.cjs --pages` | Além da cópia offline, grava o HTML público. Reservado para a integração de versões jogáveis. |
+| `npm run build:pages` | Além da cópia offline, grava e verifica a página, o script e os dados públicos. Reservado para a integração de versões jogáveis. |
 
 Os scripts `bestiary-test.cjs`, `profile.cjs` e `stress.cjs` usam navegador. Só os execute em ambiente autorizado. Veja também [README.md](README.md) para comandos opcionais e controles.

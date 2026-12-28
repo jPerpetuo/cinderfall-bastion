@@ -49,7 +49,7 @@ export function createDemon(kind,strain){
  };
  return rig
 }
-const initial=()=>({p:new V(0,0,15),v:new V(),yaw:0,pitch:.016,grounded:true,jumps:0,dashes:2,boost:new V(),dash:0,weapon:0,ammo:18,charge:100,hp:100,regen:0,hook:null,hookReady:false,hookCD:0,coast:0,pickupFlash:0,boot:1,armor:50,spray:0,inv:0,hurt:0,kick:0,bend:0,shake:0,cool:0,switching:0,flash:0,hit:0,crit:false,kill:false,combo:0,chain:0,kills:0,score:0,t:0,bob:0,elapsed:0,step:0,speed:0,travel:false,lock:0,stage:0,alive:true,cleared:0,damageDir:0,danger:0,coyote:.1,autoAim:false});
+const initial=()=>({p:new V(0,0,15),v:new V(),yaw:0,pitch:.016,grounded:true,jumps:0,dashes:2,boost:new V(),dash:0,weapon:0,ammo:18,charge:100,hp:100,regen:0,hook:null,hookCD:0,coast:0,pickupFlash:0,boot:1,armor:50,spray:0,inv:0,hurt:0,kick:0,bend:0,shake:0,cool:0,switching:0,flash:0,hit:0,crit:false,kill:false,combo:0,chain:0,kills:0,score:0,t:0,bob:0,elapsed:0,step:0,speed:0,travel:false,lock:0,stage:0,alive:true,cleared:0,damageDir:0,danger:0,coyote:.1,autoAim:false});
 export function battle(scene,cam,gun,lights,fx,mat,snd,end){
  const s=initial(),enemies=[],bolts=[],supplies=[],keys={},shadowGeo=new T.PlaneGeometry(1,1),aim=new V(),ray=new T.Ray(),sphere=new T.Sphere(),ix=new V();
  const zones=groundEffects(scene,mat,damage,fx,snd);
@@ -156,9 +156,9 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
   if(flying)pos.y=2.5;
   let shade=new T.Mesh(shadowGeo,mat.shadow);shade.rotation.x=-PI/2;scene.add(rig.root,shade);
   const hp=(boss?3320:flying?480:hound?535:weaver?755:670)*([.82,1,1.16][skill]);
-  let e={rig,shade,pos,kind,body,stride,hound,weaver,arrival:.65,guard:false,open:false,stagger:0,poise:0,recovery:0,armorDelay:0,action:'',turns:0,foot:1.27,breath:2.2,pain:0,nav:0,
+  let e={rig,shade,pos,kind,pose:{floor},entry:{age:0,speed:0,attack:0,dead:0,hurt:0},body,stride,hound,weaver,arrival:.65,guard:false,open:false,stagger:0,poise:0,recovery:0,armorDelay:0,action:'',turns:0,foot:1.27,breath:2.2,pain:0,nav:0,
     head:new V(),origin:new V(),target:new V(),waypoint:new V(),flying,boss,hp,max:hp,seed:R()*9,attack:0,stun:0,vy:0,age:0,hurt:0,dead:0,speed:0,delay:flying?1.21:boss?.88:.81,side:R()<.5?-1:1,jump:0,center:new V(),weak:new V(),wind:.86};
-  e.head.copy(rig.head).add(pos);e.weak.copy(rig.weak).applyAxisAngle(UP,rig.root.rotation.y).add(pos);e.center.copy(pos);e.center.y+=rig.height*.54;
+  e.entry.seed=e.seed;e.head.copy(rig.head).add(pos);e.weak.copy(rig.weak).applyAxisAngle(UP,rig.root.rotation.y).add(pos);e.center.copy(pos);e.center.y+=rig.height*.54;
   enemies.push(e);rig.root.visible=shade.visible=false;fx.arrive(pos,rig.height,kind);voice(e,'spawn');
  }
  function damage(n,p){
@@ -206,6 +206,9 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
    if(s.weapon===i||s.switching>0)return;
    s.weapon=i;s.switching=.21;s.cool=.14;s.kick=s.bend=0;snd.play('switch')
  }
+ // Reused only for synchronous ray work. Persisted impact impulses are cloned by hit().
+ const from=new V(),jitter=new V(),plume=new V(),offset=new V(),impact=new V();
+ const bodyY=[.245,.482,.716],bodyR=[.9,.89,1.08];
  function shoot(){
    const plasma=s.weapon===1;
    if(!plasma&&s.ammo<=0){change(1);return}
@@ -214,10 +217,10 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
    s.cool=plasma?.092:.82;s.flash=plasma?.077:.118;
    gun.fire(s.weapon);snd.play(plasma?'plasma':'shotgun');
    s.kick+=plasma?.007:.046;s.bend=plasma?.77:5.15;s.shake=plasma?.006:.034;
-   const origin=cam.position,from=new V(.15,-.12,-.74).applyQuaternion(cam.quaternion).add(origin),jitter=new V();
+   const origin=cam.position;from.set(.15,-.12,-.74).applyQuaternion(cam.quaternion).add(origin);
    s.crit=false;s.kill=false;
    let hits=0;
-   const plume=origin.clone().addScaledVector(aim,1.23).add(new V(.085,-.147,0).applyQuaternion(cam.quaternion));
+   plume.copy(origin).addScaledVector(aim,1.23).add(offset.set(.085,-.147,0).applyQuaternion(cam.quaternion));
    fx.plume(plume,plasma?'ion':'gun',plasma?.31:.81,aim);
    if(!plasma)fx.burst(plume,'fire',22,aim);
    for(let i=0;i<(plasma?1:16);i++){
@@ -236,7 +239,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
          target=e;closest=origin.distanceTo(ix);crit=true;continue
        }
        for(let j=e.flying?1:0;j<3;j++){
-         sphere.center.copy(e.pos);sphere.center.y+=rig.height*[.245,.482,.716][j];sphere.radius=rig.radius*[.9,.89,1.08][j];
+         sphere.center.copy(e.pos);sphere.center.y+=rig.height*bodyY[j];sphere.radius=rig.radius*bodyR[j];
          if(ray.intersectSphere(sphere,ix)&&origin.distanceTo(ix)<closest){closest=origin.distanceTo(ix);target=e;crit=false}
        }
      }
@@ -244,7 +247,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
      if(wall){target=null;closest=wall.distance}
      const tank=vessels.probe(ray,closest);
      if(tank){target=null;closest=tank.d}
-     const impact=ray.at(closest,new V());
+     ray.at(closest,impact);
      if(plasma||i%5===0)fx.trace(from,impact,plasma);
      if(tank){detonate(tank.o,jitter)}
      else if(target){
@@ -441,7 +444,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
       rig.reveal(q);
       e.shade.position.copy(pos);e.shade.position.y=floor(pos.x,pos.z,pos.y)+.027;
       e.shade.scale.setScalar((boss?5.5:2.82)*q);
-      rig.update(dt,{time:s.t,age:0,seed:e.seed,distance:pos.distanceTo(s.p),speed:0,attack:0,dead:0,hurt:0});
+       e.entry.time=s.t;e.entry.distance=pos.distanceTo(s.p);rig.update(dt,e.entry);
     }
     if(e.arrival>0)return
   }
@@ -456,10 +459,13 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
     }
   }else stepAI(e,dt,d,Y,angle);
   e.shade.position.set(pos.x,floor(pos.x,pos.z,pos.y)+.027,pos.z);e.shade.scale.setScalar((boss?5.5:2.82)*(1-.36*e.dead));
-  rig.update(dt,{distance:d,time:s.t,age:e.age,speed:e.speed,seed:e.seed,attack:e.attack,action:e.action,stagger:e.stagger/(e.stunLength||1),guard:e.guard,open:e.open,
-    floor,vy:e.vy,targetY:s.p.y+1.42,targetYaw:angle,foot:e.foot,enraged:e.enraged,
-    stepLength:e.stride*(e.action==='charge'?1.84:1),
-    dead:e.dead,hurt:e.hurt,impulse:e.impulse,deathTime:e.deathTime,groundY:e.groundY});
+   const pose=e.pose;
+   pose.distance=d;pose.time=s.t;pose.age=e.age;pose.speed=e.speed;pose.seed=e.seed;
+   pose.attack=e.attack;pose.action=e.action;pose.stagger=e.stagger/(e.stunLength||1);
+   pose.guard=e.guard;pose.open=e.open;pose.vy=e.vy;pose.targetY=s.p.y+1.42;pose.targetYaw=angle;
+   pose.foot=e.foot;pose.enraged=e.enraged;pose.stepLength=e.stride*(e.action==='charge'?1.84:1);
+   pose.dead=e.dead;pose.hurt=e.hurt;pose.impulse=e.impulse;pose.deathTime=e.deathTime;
+   pose.groundY=e.groundY;rig.update(dt,pose);
   if(e.contact){
     e.contact=false;
     const f=rig.feet?.[rig.plantedIndex];
@@ -470,9 +476,11 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
   e.center.copy(pos);e.center.y+=rig.height*.54;
  }
 
+ const moveInput=new V(),gunPose={worldCam:cam};
+ const timers=['inv','cool','flash','hit','switching','chain','dash'];
  function direction(){
   let fw=+!!keys.KeyW-+!!keys.KeyS,side=+!!keys.KeyD-+!!keys.KeyA;
-  return new V(side,0,-fw).applyAxisAngle(UP,s.yaw).normalize()
+  return moveInput.set(side,0,-fw).applyAxisAngle(UP,s.yaw).normalize()
  }
  function press(k){
    keys[k]=true;
@@ -506,7 +514,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
    if(!s.regen&&s.hp<100&&s.alive)s.hp=min(100,s.hp+18.5*dt);
    s.coast=max(0,s.coast-dt);s.hookCD=max(0,s.hookCD-dt);
    s.pickupFlash=max(0,s.pickupFlash-3.2*dt);
-   for(let k of ['inv','cool','flash','hit','switching','chain','dash'])s[k]=max(0,s[k]-dt);
+   for(const k of timers)s[k]=max(0,s[k]-dt);
    if(!s.chain)s.combo=0;
    s.dashes=min(2,s.dashes+dt*.83);s.hurt=max(0,s.hurt-dt*1.72);
    if(!s.weapon||!fire||s.charge<3)s.charge=min(100,s.charge+dt*12);
@@ -585,13 +593,13 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
       if(!a.magnet){
         o.y=a.h+.54+.071*sin(s.t*3.68+a.home.x);
         if(s.ammo>=24&&s.charge>=99.9||dist>6.6||!sight(o,magnet,s.lock))continue;
-        a.magnet=.001;a.mesh.children[1].visible=false
+        a.magnet=.001;a.mesh.userData.grounded=false
       }
       a.magnet=min(1,a.magnet+dt*3.14);
       // Chase a moving player without teleporting through cover. If the
       // line breaks, set the orb down at its original supply point.
       if(!sight(o,magnet,s.lock)){
-        a.magnet=0;o.copy(a.home);a.mesh.children[1].visible=true;a.mesh.scale.setScalar(1);continue
+        a.magnet=0;o.copy(a.home);a.mesh.userData.grounded=true;a.mesh.scale.setScalar(1);continue
       }
       o.lerp(magnet,1-Math.exp(-dt*(4.6+28*a.magnet*a.magnet)));
       a.mesh.scale.setScalar(1-.74*a.magnet);
@@ -613,7 +621,8 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
       const side=s.wing;while(supplies.length)destroy(supplies,0);begin(s.stage+1);gateEvent(side,false)
     }
    }else if(spawned<s.total){
-    if(clock>=spawnAt&&enemies.filter(e=>!e.dead).length<(s.stage>=3?3:2)){
+    let alive=0;if(clock>=spawnAt)for(const e of enemies)if(!e.dead)alive++;
+     if(clock>=spawnAt&&alive<(s.stage>=3?3:2)){
       spawn(waves[s.stage][spawned++]);spawnAt=clock+(intervals[s.stage][spawned-1]||4.1)
     }
    }else if(enemies.every(e=>e.dead&&e.deathTime>(s.stage===4?1.6:.49))){
@@ -626,8 +635,11 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
  function advance(dt){
   if(slow>0){slow-=dt;dt*=.3}
   let n=Math.max(1,Math.ceil(dt*120));for(let i=0;i<n&&s.alive;i++)tick(dt/n);
-  gun.update(dt,{time:s.t,weapon:s.weapon,charge:s.charge/100,speed:s.speed,grounded:s.grounded,vy:s.v.y,dash:s.dash/.155,lookX:dx,lookY:dy,worldCam:cam,strafe:s.strafe,spray:s.spray,
-    step:s.step,forward:(-s.v.x*sin(s.yaw)-s.v.z*cos(s.yaw))/9.35,hurt:s.hurt,impactYaw:s.damageDir+s.yaw,hp:s.hp,held:fire});
+   const g=gunPose;
+   g.time=s.t;g.weapon=s.weapon;g.charge=s.charge/100;g.speed=s.speed;g.grounded=s.grounded;
+   g.vy=s.v.y;g.dash=s.dash/.155;g.lookX=dx;g.lookY=dy;g.strafe=s.strafe;g.spray=s.spray;
+   g.step=s.step;g.forward=(-s.v.x*sin(s.yaw)-s.v.z*cos(s.yaw))/9.35;
+   g.hurt=s.hurt;g.impactYaw=s.damageDir+s.yaw;g.hp=s.hp;g.held=fire;gun.update(dt,g);
   dx=dy=0;
   let flash=s.flash/(s.weapon?.077:.118);
   lights.muzzle.color.set(s.weapon?0x30dfff:0xff9a35);lights.flash.color.copy(lights.muzzle.color);

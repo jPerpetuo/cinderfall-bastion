@@ -48,27 +48,74 @@ function link(name,source){
 link('core',read(base+'build/three.core.min.js'));
 link('three',read(base+'build/three.module.min.js'));
 link('three/addons/geometries/RoundedBoxGeometry.js',read(base+'examples/jsm/geometries/RoundedBoxGeometry.js'));
+const assetStart=modules.length;
 const vessel=read('vessel.json');JSON.parse(vessel);
 modules.push('__bundle.vessel={default:'+vessel+'};\n');
 declared.add('vessel');
 link('bestiary',read('bestiary.js'));
-for(const f of ['bastion','architecture','collision','terrain','tether','tactics','pointer','settings','blight','storm','smaa','compression','fiends','beasts','weapons','foundry','webgpu-visibility','clarity','temporal-gl','graphics','sound','equipment','effects','breakage','battle','screen','game']){
+link('bastion',read('bastion.js'));
+link('blight',read('blight.js'));
+const assetEnd=modules.length;
+link('packed',read('packed.js'));
+for(const f of ['architecture','collision','terrain','tether','tactics','pointer','settings','storm','smaa','compression','fiends','beasts','weapons','foundry','webgpu-visibility','clarity','temporal-gl','graphics','sound','equipment','effects','breakage','battle','screen','game']){
  link(f,read(f+'.js'))
 }
-const js='(async function launchCinderfall(){\n"use strict";\nconst __bundle=Object.create(null);\n'+modules.join('\n')+
+const wrap=chunks=>'(async function launchCinderfall(){\n"use strict";\nconst __bundle=Object.create(null);\n'+chunks.join('\n')+
  '\n})().catch(function(error){console.error(error);const loading=document.getElementById("loading");loading.hidden=false;loading.textContent=String(error.message||error).slice(0,168)});';
+const js=wrap(modules);
 new Script(js,{filename:'cinderfall-bundle.js'});
 if(/\bimport\s*\(|<\/script/i.test(js))throw Error('Unexpected runtime import or closing script tag');
-const html=read('shell.html').replace('/*GAME_BUNDLE*/',()=>js).replace('<!--LICENSE-->',()=>'<!-- Three.js\n'+read(base+'LICENSE')+'-->');
+const license='<!-- Three.js\n'+read(base+'LICENSE')+'-->';
+const html=read('shell.html').replace('/*GAME_BUNDLE*/',()=>js).replace('<!--LICENSE-->',license);
 if(!html.includes(js)||/type=["'](?:importmap|module)["']/.test(html))throw Error('Incorrect offline shell');
 fs.mkdirSync('outputs',{recursive:true});
 fs.writeFileSync('outputs/Cinderfall-Bastion.html',html);
 console.log('Built offline HTML, '+Buffer.byteLength(html)+' bytes');
 
 
-// Publish exactly the same standalone artifact on a static HTTPS origin.
-if(process.argv.includes('--pages')){
- fs.mkdirSync('docs',{recursive:true});
- fs.writeFileSync('docs/index.html',html);
- fs.writeFileSync('docs/.nojekyll','');
+// Standalone downloads still work on file://. Pages caches the runtime and
+// the four immutable geometry packs independently, without a server build.
+if(process.argv.includes('--pages')||process.argv.includes('--preview')){
+ const out=process.argv.includes('--preview')?'work/site':'docs';
+ const {createHash}=require('node:crypto'),{gzipSync}=require('node:zlib');
+ fs.mkdirSync(out+'/assets',{recursive:true});
+ const files=new Map();
+ function emit(name,data,ext){
+   const digest=createHash('sha256').update(data).digest('hex').slice(0,16);
+   const url='assets/'+name+'.'+digest+'.'+ext;
+   files.set(url,data);return url
+ }
+ function pack(value){
+   // Align all slices to allow typed views without a base64 round trip.
+   const parts=[];let bytes=0;
+   const meta=Buffer.from(JSON.stringify(value,(_,v)=>{
+     if(typeof v!=='string'||v.length<64||!/^[A-Za-z0-9+/]+={0,2}$/.test(v))return v;
+     const raw=Buffer.from(v,'base64');
+     if(raw.toString('base64')!==v)return v;
+     const offset=bytes,align=(-raw.length)&3;
+     parts.push(raw,Buffer.alloc(align));bytes+=raw.length+align;
+     return {$slice:[offset,raw.length]}
+   }));
+   const header=Buffer.alloc(4);header.writeUInt32LE(meta.length);
+   return gzipSync(Buffer.concat([header,meta,Buffer.alloc((-meta.length)&3),...parts]),{level:9})
+ }
+ const manifest={};
+ for(const name of ['bestiary','bastion','blight','vessel']){
+   const obj=name==='vessel'?JSON.parse(vessel):JSON.parse(read(name+'.js').split('export const '+name+'=')[1].trim().slice(0,-1));
+   manifest[name]=emit(name,pack(obj),'bin')
+ }
+ const programs=modules.filter((_,i)=>i<assetStart||i>=assetEnd);
+ programs.splice(assetStart,0,read('pages-loader.js'));
+ const web=wrap(programs);new Script(web,{filename:'cinderfall-web.js'});
+ const runtime=emit('game',web,'js');
+ const preload=Object.values(manifest).map(url=>'<link rel="preload" as="fetch" crossorigin href="'+url+'">').join('\n');
+ const entry='<script type="application/json" id="assets">'+JSON.stringify(manifest)+'</script>\n'+
+   '<script defer src="'+runtime+'"></script>';
+ const page=read('shell.html').replace('<!--LICENSE-->',license).replace('</head>',preload+'\n</head>')
+   .replace('<script>/*GAME_BUNDLE*/</script>',entry);
+ if(!page.includes(entry)||!page.includes(preload))throw Error('Invalid Pages entry');
+ for(const [path,data] of files)fs.writeFileSync(out+'/'+path,data);
+ fs.writeFileSync(out+'/index.html',page);
+ fs.writeFileSync(out+'/.nojekyll','');
+ console.log('Pages HTML',Buffer.byteLength(page),'bytes',Array.from(files.keys()))
 }

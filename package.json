@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "build": "node build.cjs",
+    "build:pages": "node build.cjs --pages && node tools/check-pages.cjs",
+    "test:pages": "node build.cjs --preview && node tools/check-pages.cjs work/site",
     "rig:check": "node tools/rig.mjs",
     "rig:export": "node tools/rig.mjs --export",
     "test": "node build.cjs && node simulation-test.cjs && node pointer-test.cjs"

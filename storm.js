@@ -1,3 +1,4 @@
+import {bytes} from 'packed';
 import * as T from 'three';
 import {blight} from 'blight';
 const tau=Math.PI*2,V=T.Vector3;
@@ -267,7 +268,7 @@ function dress(scene,m,cam,rnd,clock){
    `)
  };
  function unpack([raw,rgb,faces]){
-   function bytes(value,type=Uint8Array){return new type(Uint8Array.from(atob(value),c=>c.charCodeAt(0)).buffer)}
+
    const p=Float32Array.from(bytes(raw,Int16Array),x=>x/6400),c=bytes(rgb),g=new T.BufferGeometry();
    const steel=new Float32Array(p.length/3),col=new Float32Array(p.length);
    for(let i=0,j=0;i<p.length;i+=3,j+=4){

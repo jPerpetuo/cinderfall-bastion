@@ -59,7 +59,7 @@ export function makeWeapons(scene, camera) {
     }
     for(let i=0;i<n*n;i++){
       let a=height[(i-1)&262143]-height[(i+1)&262143],b=height[(i-512)&262143]-height[(i+512)&262143],k=127/Math.hypot(a,b,1);
-      normal.set([128+k*a,128+k*b,128+k,255],4*i);
+      const p=4*i;normal[p]=128+k*a;normal[p+1]=128+k*b;normal[p+2]=128+k;normal[p+3]=255;
     }
     const tex=d=>{const t=new T.DataTexture(d,n,n);
       t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=16;t.generateMipmaps=true;

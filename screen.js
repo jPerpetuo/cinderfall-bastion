@@ -70,63 +70,22 @@ function woundedVisor(){
  return [bruise.canvas,plexus.canvas]
 }
 
-// Project the rim and the four instruments onto the same bowed surface.
-// Bake the tinted glass and etched lines once, at the HUD's pixel density.
 function visorPlate(row,z){
- const width=row?252:80,half=row?20:47,pad=16;
+ const width=row?220:76,height=row?40:80;
  const film=document.createElement('canvas');
- film.width=Math.ceil((width+2*pad)*z);film.height=Math.ceil((2*half+2*pad)*z);
- const g=film.getContext('2d');
- g.setTransform(z,0,0,z,pad*z,(half+pad)*z);
- const bend=row ? .00055 : .00365;
- const project=(u,v)=>row?[u,v-bend*(u-width/2)**2]:[u-bend*v*v,v*(1+u*.0013)];
- const centers=row?[[16,0],[84,0],[146,0],[207,0]]:[[16,-29],[16,-6],[16,10],[16,30]];
- // Draw each glyph on the local tangent. Limit shear to keep digits legible.
- const poses=centers.map(([u,v])=>row?[1,-2*bend*(u+23-width/2),0,1,...project(u,v)]:
-   [1,.0013*v,-bend*v,1,...project(u,v)]);
- function curve(u,v,x,y){
-   const [a,b]=project(u,v),[h,k]=project((u+x)*.5,(v+y)*.5),[d,e]=project(x,y);
-   g.quadraticCurveTo(2*h-(a+d)*.5,2*k-(b+e)*.5,d,e)
- }
- function line(u,v,x,y,col,weight){
-   g.beginPath();g.moveTo(...project(u,v));curve(u,v,x,y);
-   g.strokeStyle=col;g.lineWidth=weight;g.stroke()
- }
- const wash=g.createLinearGradient(-6,-half,width,half);
- wash.addColorStop(0,'#164b61a8');wash.addColorStop(.28,'#071c2ab3');
- wash.addColorStop(.69,'#051927ad');wash.addColorStop(.92,'#061e2e9c');wash.addColorStop(1,'#154a5c5a');
- // A fine phosphor raster follows the curvature through the clipped edges.
- g.save();g.beginPath();g.moveTo(...project(0,-half));
- curve(0,-half,0,half);curve(0,half,width,half);
- curve(width,half,width,-half);curve(width,-half,0,-half);
- g.closePath();g.fillStyle=wash;g.fill();g.clip();
- for(let v=1-half;v<half;v+=2.4)line(0,v,width,v,'#7adfff13',.68);
- const shine=g.createLinearGradient(0,-half,0,half);
- shine.addColorStop(0,'#bbfbff34');shine.addColorStop(.21,'#8bf5ff00');
- shine.addColorStop(.78,'#6cdfff00');shine.addColorStop(1,'#6cdfff13');
- g.fillStyle=shine;g.fillRect(-pad,-half-pad,width+2*pad,2*half+pad*2);g.restore();
- const rim=g.createLinearGradient(0,0,width,0);
- rim.addColorStop(0,'#b2f8ffb0');rim.addColorStop(.32,'#74d8f56b');rim.addColorStop(1,'#61deff08');
- g.shadowBlur=3*z;g.shadowColor='#3ad5ffaf';
- for(const sign of [-1,1]){
-   line(0,sign*half,width,sign*half,rim,.95);
-   line(0,sign*half,0,sign*(half-7),'#aff6ffcb',1.35);
-   line(width,sign*half,width,sign*(half-5),'#99ebff69',1);
-   line(width,sign*half,width-7,sign*half,'#99ebff69',1)
- }
- line(0,-half,0,half,'#86edff7a',.85);
- line(-3,-half*.55,-3,half*.55,'#81e8ff6b',.7);
- g.shadowBlur=0;
- if(row){
-   for(const u of [72,134,195])line(u,-10,u,10,'#8bdbec4f',.8)
- }else{
-   for(const v of [-15,19])line(6,v,width-7,v,'#8bdbec47',.72)
- }
- return {film,poses,row,pad,half}
+ film.width=Math.ceil(width*z);film.height=Math.ceil(height*z);
+ const ink=film.getContext('2d');
+ ink.setTransform(z,0,0,z,0,0);ink.lineJoin='round';ink.lineCap='round';
+ ink.shadowColor='#000f';ink.shadowBlur=1.7*z;ink.shadowOffsetY=.7*z;
+ const tint=ink.createLinearGradient(0,0,width,0);
+ tint.addColorStop(0,'#06162000');tint.addColorStop(.45,'#05172342');tint.addColorStop(1,'#06162000');
+ const edge=ink.createLinearGradient(4,0,width,0);
+ edge.addColorStop(0,'#89e1ff00');edge.addColorStop(.8,'#8feaffaa');edge.addColorStop(1,'#89e1ff30');
+ return {film,ink,width,height,tint,edge,row}
 }
 
 export function interfaceLayer(canvas,cam){
- const c=canvas.getContext('2d'),point=new T.Vector3();
+ let c=canvas.getContext('2d');const point=new T.Vector3();
  const [bruise,veins]=woundedVisor();
  const red='#ff603f',white='#fcfaf1',ice='#85e1ff',amber='#ffc373',dark='#07111eda';
  let w,h,z,visor;
@@ -159,7 +118,7 @@ export function interfaceLayer(canvas,cam){
  function symbol(name,x,y,color,scale=1){
   c.save();c.translate(x,y);c.scale(scale,scale);
   if(name===1){path([0,-8,6.6,-5.5,6,2,4,5,0,8,-4,5,-6,2,-6.6,-5.5],color,1.8,true);path([0,-4,-4,-3,-3,.8,0,4],color)}
-  if(name===2)for(let k of [-3.4,3.4]){
+  if(name===2)for(let k=-3.4;k<=3.4;k+=6.8){
     path([k-2.4,4,k-2.4,-6,k-1.45,-7.7,k+1.45,-7.7,k+2.4,-6,k+2.4,4],color);
     path([k-2.5,6.7,k+2.5,6.7],color,1.9)
   }
@@ -179,71 +138,53 @@ export function interfaceLayer(canvas,cam){
   'M0 2L2 0H7L9 2V5.7L7.7 7L9 8.3V12L7 14H2L0 12V8.3L1.3 7L0 5.7ZM2.5 2.4V5.8H6.5V2.4ZM2.5 8.2V11.6H6.5V8.2Z',
   'M0 2L2 0H7L9 2V12L7 14H0V11.5H6.5V8.4H2L0 6.4ZM2.5 2.5V6H6.5V2.5Z'
  ].map(d=>new Path2D(d));
- function instruments(s,x,y,layout){
+ // The three indicators sit inside the threat markers, well below the firing line.
+ // Re-rasterize only on a visible state change. A stable HUD costs one blit.
+ function instruments(s,layout){
    const row=layout==='row';
    if(!visor||visor.row!==row)visor=visorPlate(row,z);
-   const {film,poses,pad:inset,half}=visor;
-   // The inner rim clears the damage arc (radius 84) even at its ends.
-   const left=Math.round((x+103)*z)/z,mid=Math.round((y+6)*z)/z;
-   c.save();c.translate(left,mid);c.shadowOffsetY=c.shadowBlur=0;
-   c.drawImage(film,-inset,-half-inset,film.width/z,film.height/z);
-   c.globalAlpha=.89;
-   const pickup=unit(s.pickupFlash||0);
+   const {film,ink,width,height}=visor;
    const ammo=s.weapon?Math.floor(s.charge):s.ammo;
-   const low=ammo<(s.weapon?12:3),tint=low?red:s.weapon?ice:amber;
-   const readout=pad(ammo);
-   c.save();c.transform(...poses[0]);
-   c.shadowColor='#02101a';c.shadowBlur=2.4*z;
-   symbol(2+s.weapon,0,0,pickup&&!low?'#fff4b5':tint,.91+pickup*.12);
-   c.shadowColor=pickup?'#fff0a89c':tint+'84';c.shadowBlur=(3+3*pickup)*z;
-   const size=1.32;
-   c.translate(50-(readout.length*11-2)*size,-7*size);c.transform(size,0,-.08,size,0,0);
-   for(const ch of readout){
-     const d=digits[ch];
-     c.strokeStyle='#00111bbb';c.lineWidth=1.45;c.stroke(d);
-     c.fillStyle=low?'#ff785b':pickup?'#fff8ca':'#e0faff';c.fill(d,'evenodd');c.translate(11,0)
+   const pickup=Math.round(unit(s.pickupFlash||0)*12);
+   const dash=Math.round(s.dashes*32),armor=Math.round(s.armor*2);
+   if(visor.ammo!==ammo||visor.weapon!==s.weapon||visor.pickup!==pickup||
+       visor.dash!==dash||visor.armor!==armor){
+     visor.ammo=ammo;visor.weapon=s.weapon;visor.pickup=pickup;visor.dash=dash;visor.armor=armor;
+     const main=c;c=ink;
+     c.clearRect(0,0,width,height);
+     c.fillStyle=visor.tint;c.fillRect(0,0,width,height);
+     // One hairline follows the lens, with no surrounding frame.
+     c.beginPath();c.moveTo(6,height-9);c.quadraticCurveTo(width*.52,height-3,width-5,height-11);
+     c.strokeStyle=visor.edge;c.lineWidth=1;c.stroke();
+     const low=ammo<(s.weapon?12:3),tint=low?red:s.weapon?ice:amber;
+     c.save();c.translate(15,row?17:20);
+     symbol(2+s.weapon,0,0,pickup&&!low?'#fff4b5':tint,.72);
+     const readout=pad(ammo),size=1.31;
+     c.translate(51-(readout.length*11-2)*size,-7*size);c.transform(size,0,-.06,size,0,0);
+     for(let i=0;i<readout.length;i++){
+       const d=digits[readout[i]];
+       c.strokeStyle='#00111bd9';c.lineWidth=1.55;c.stroke(d);
+       c.fillStyle=low?'#ff7755':pickup?'#ffefb7':'#e0faff';c.fill(d,'evenodd');c.translate(11,0)
+     }
+     c.restore();
+     c.save();c.translate(row?88:15,row?17:41);
+     const ready=dash>=32?'#b3f6ff':'#839fae';
+     path([-5,-3.6,-1,0,-5,3.6],ready,1.6);path([0,-3.6,4,0,0,3.6],ready,1.6);
+     for(let i=0;i<2;i++){
+       const a=12+i*21,k=unit(dash/32-i);
+       path([a,2,a+1.5,-2,a+19,-2,a+17.5,2],'#93bdd857');
+       if(k>0)path([a,2,a+1.5,-2,a+1.5+17.5*k,-2,a+17.5*k,2],k===1?'#a6eaff':'#55b6d7')
+     }
+     c.restore();
+     c.save();c.translate(row?158:15,row?16:57);
+     symbol(1,0,0,armor?'#abd0ff':'#899aa6',.62);
+     bar(12,-1.65,41,3.3,armor/150,'#91bfff',3);c.restore();
+     c=main
    }
-   c.restore();
-   if(pickup){
-     c.save();c.transform(...poses[0]);c.globalAlpha=pickup;
-     path([12,11,46+4*(1-pickup),11,53,7],'#ffe199',1.6);c.restore()
-   }
-   // Twin chevrons and two separately charging dashes. Shield has three cells.
-   c.save();c.transform(...poses[1]);
-   c.shadowColor='#3fcbffab';c.shadowBlur=2.6*z;
-   for(const k of [-6,0])path([k-1,-4.8,k+3.4,0,k-1,4.8],s.dashes>=1?'#b3f6ff':'#6b94a9',2.15);
-   for(let i=0;i<2;i++){
-     const a=12+i*20,k=unit(s.dashes-i);
-     path([a,3.1,a+2,-3.1,a+18,-3.1,a+16,3.1],'#8dbcd751');
-     if(k>0)path([a,3.1,a+2,-3.1,a+2+16*k,-3.1,a+16*k,3.1],k>=.999?'#9eeaff':'#57aac8')
-   }
-   c.restore();
-   c.save();c.transform(...poses[2]);
-   c.shadowColor='#418bffad';c.shadowBlur=2*z;
-   symbol(1,0,0,s.armor>0?'#a9d2ff':'#8899a8',.73);
-   bar(12,-2.1,39.5,4.2,s.armor/75,'#8fbdff',3);
-   c.restore();
-   const linked=!!s.hook,ready=s.hookReady&&!(s.hookCD>0);
-   const col=linked?'#ffd28b':ready?'#abfbff':'#9aafbb';
-   c.save();c.transform(...poses[3]);c.shadowColor='#03141d';
-   c.shadowBlur=2.5*z;c.strokeStyle=col;c.lineWidth=1.85;
-   c.beginPath();c.arc(-2,-5.4,2.17,0,2*PI);c.stroke();
-   c.beginPath();c.moveTo(-2,-3.1);c.lineTo(-2,2.72);
-   c.bezierCurveTo(-2,8.4,5.24,7.38,4.1,1.32);c.stroke();
-   path([1.4,1.63,4.02,-1.07,5.9,2.9],col);
-   if(linked){
-     path([-6,-5,-8,0,-6,5],col,1.3);path([7,-5,9,0,7,5],col,1.3)
-   }else if(s.hookCD>0){
-     c.strokeStyle=ice;c.lineWidth=1.13;c.beginPath();
-     c.arc(0,0,10,-PI/2,2*PI*(1-unit(s.hookCD/.4))-PI/2);c.stroke()
-   }
-   const key=row?31:42;
-   path([12,0,key-11,0],col+'87',1);
-   path([key-7,-7,key+7,-7,key+7,4,key+4,7,key-7,7],'#0318274d');
-   path([key-7,-7,key+7,-7,key+7,4,key+4,7,key-7,7],col+'b0',1,true);
-   path([key+2.7,-3.7,key-2,-3.7,key-2,4],col,1.68);
-   path([key-2,0,key+1.4,0],col,1.55);
-   c.restore();c.restore()
+   c.save();c.shadowBlur=c.shadowOffsetY=0;
+   c.globalAlpha=ammo<(s.weapon?12:3)?.98:.84+pickup*.012;
+   c.translate(Math.round((w-max(58,w*.055)-width)*z)/z,Math.round((h-max(69,h*.09)-height)*z)/z);
+   c.drawImage(film,0,0,film.width/z,film.height/z);c.restore()
  }
  function clear(){c.clearRect(0,0,w,h)}
  function draw(s,enemies,fps,layout){
@@ -259,7 +200,7 @@ export function interfaceLayer(canvas,cam){
     c.drawImage(veins,0,0,w,h);c.globalAlpha=1
   }
   c.shadowColor='#000b';c.shadowBlur=2*z;c.shadowOffsetY=z;
-  instruments(s,x,y,layout);
+  instruments(s,layout);
   if(fps)number(fps,24,33,13,ice);
   for(const e of enemies){
    if(e.dead||e.arrival>0)continue;

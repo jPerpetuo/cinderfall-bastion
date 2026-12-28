@@ -137,8 +137,12 @@ export async function clarity(canvas){
    function createTexture(format,extra=0){
      return d.createTexture({size:[W,H],format,usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.RENDER_ATTACHMENT|extra})
    }
-   let velocity;
-   function begin(scene,cam,view,gun,show,reset){
+  let velocity,boundMotion,pairs,index=0;
+  function run(cmd,pipeline,target,group){
+    const pass=cmd.beginRenderPass({colorAttachments:[{view:target,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,1]}]});
+    pass.setPipeline(pipeline);pass.setBindGroup(0,group);pass.draw(3);pass.end()
+  }
+  function begin(scene,cam,view,gun,show,reset,sampleCount){
      if(!healthy)return false;
      try{
        if(W!==canvas.width||H!==canvas.height){
@@ -147,8 +151,8 @@ export async function clarity(canvas){
          color=createTexture('rgba8unorm',GPUTextureUsage.COPY_DST);
          front=createTexture('rgba16float');back=createTexture('rgba16float')
        }
-       const cmd=d.createCommandEncoder({label:'Primary MSAA visibility and motion'});
-       velocity=vis.draw(cmd,scene,cam,view,gun,show,W,H,reset);
+     const cmd=d.createCommandEncoder({label:'Visibility and motion'});
+     velocity=vis.draw(cmd,scene,cam,view,gun,show,W,H,reset,sampleCount);
        d.queue.submit([cmd.finish()]);
      }catch(err){fault(err)}
    }
@@ -158,17 +162,21 @@ export async function clarity(canvas){
        const cmd=d.createCommandEncoder({label:'Temporal accumulation and CAS'});
        d.queue.copyExternalImageToTexture({source:canvas},{texture:color},[W,H]);
        param[0]=reset?1:0;param[1]=reactive;param[2]=strength;d.queue.writeBuffer(constants,0,param);
-       const run=(pipeline,target,entries)=>{
-         const pass=cmd.beginRenderPass({colorAttachments:[{view:target,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,1]}]});
-         pass.setPipeline(pipeline);
-         pass.setBindGroup(0,d.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:entries.map((resource,binding)=>({binding,resource}))}));
-         pass.draw(3);pass.end()
-       };
-       const v=front.createView();
-       run(aa,v,[color.createView(),back.createView(),velocity,sampler,{buffer:constants}]);
-       run(sharp,context.getCurrentTexture().createView(),[v,{buffer:constants}]);
-       d.queue.submit([cmd.finish()]);
-       [front,back]=[back,front];
+    // Both ping-pong bind groups stay valid until the size or sample count changes.
+    if(boundMotion!==velocity){
+      boundMotion=velocity;
+      const bind=(pipe,resources)=>d.createBindGroup({layout:pipe.getBindGroupLayout(0),
+        entries:resources.map((resource,binding)=>({binding,resource}))});
+      const src=color.createView(),params={buffer:constants},views=[front.createView(),back.createView()];
+      pairs=views.map((v,i)=>({v,
+        history:bind(aa,[src,views[1-i],velocity,sampler,params]),
+        detail:bind(sharp,[v,params])}));
+      index=0
+    }
+    const pair=pairs[index];
+    run(cmd,aa,pair.v,pair.history);
+    run(cmd,sharp,context.getCurrentTexture().createView(),pair.detail);
+    d.queue.submit([cmd.finish()]);index=1-index;
        if(layer.hidden)layer.hidden=false;return true
      }catch(err){fault(err);return false}
    }

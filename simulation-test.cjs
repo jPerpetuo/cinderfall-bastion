@@ -9,7 +9,15 @@ async function main(){
  const start=html.indexOf('(async function launchCinderfall()');
  assert(start>0);
  const code=html.slice(start,html.indexOf('// Game entry',start))+'return __bundle;})()';
- const M=await runInThisContext(code), T=M.three,V=T.Vector3;
+ // Core creates random UUIDs for meshes, textures and materials. Keep those
+ // on a separate deterministic stream so batching cannot alter combat rolls.
+ const core='__bundle["core"]=(()=>{';
+ assert(code.includes(core));
+ const isolated=code.replace(core,core+`
+   const Math=Object.create(globalThis.Math);let uuidSeed=1;
+   Math.random=()=>((uuidSeed=Math.imul(1664525,uuidSeed)+1013904223>>>0)/4294967296);
+ `);
+ const M=await runInThisContext(isolated), T=M.three,V=T.Vector3;
  const {move,vertical,trace,solid}=M.collision;
  const mock=new Proxy({getImageData(x,y,w,h){return {data:new Uint8ClampedArray(4*w*h)}},
    createImageData(w,h){return this.getImageData(0,0,w,h)},createPattern(){return mock},
@@ -34,17 +42,17 @@ async function main(){
    ctx.translate=(x,y)=>{at=[x,y]};
    ctx.drawImage=img=>{film=img;anchor=at};
    const hud=M.screen.interfaceLayer({getContext:()=>ctx},cam);
-   for(const [width,height] of [[1920,1080],[1280,720],[3440,1440]]){
+   for(const [width,height] of [[1920,1080],[1280,720],[3440,1440],[1024,768],[800,900]]){
      globalThis.innerWidth=width;globalThis.innerHeight=height;hud.resize();
-     const scale=height/780;
+     const scale=Math.min(width/1060,height/780);
      for(const layout of ['stacked','row']){
        hud.draw(s,[],0,layout);
        assert.equal(film.width>film.height,layout==='row');
-       assert(anchor[0]>at[0]+84&&anchor[0]<at[0]+130);
-       assert(Math.abs(anchor[1]-at[1])<10);
+       assert(anchor[0]>=width/scale*.70&&anchor[0]+film.width/scale<width/scale);
+       assert(anchor[1]>=height/scale*.75&&anchor[1]+film.height/scale<height/scale);
        assert.deepEqual(at,[width/scale/2,height/scale/2]);
        const plate=film;
-       hud.draw({...s,weapon:1,hookReady:true,armor:0,dashes:.5},[],0,layout);
+       hud.draw({...s,weapon:1,armor:0,dashes:.5},[],0,layout);
        assert.equal(film,plate);
      }
    }
@@ -163,6 +171,9 @@ async function main(){
        g.mouse(s.yaw-Math.atan2(-d.x,-d.z),s.pitch-Math.asin(d.y/len)+s.kick);
        if(s.charge>31&&!s.weapon&&len>8)g.press('Digit2');
        if(s.weapon&&s.ammo&&s.charge<4)g.press('Digit1');
+       // Strafe in the last arena instead of standing still under a Warden volley.
+       g.keys.KeyA=s.stage===4&&s.p.x>2;
+       g.keys.KeyD=s.stage===4&&s.p.x<=2;
        const incoming=g.bolts.some(b=>b.mesh.position.distanceTo(s.p)<5.5);
        if(s.grounded&&(incoming||targets.some(o=>o.attack>.32&&o.attack<.55)))g.press('Space')
      }
@@ -208,6 +219,20 @@ async function main(){
  assert(played.has('flux')&&played.has('hook')&&played.has('clamp')&&played.has('unhook'));
  assert.equal(voices.size,5);
  g.cleanup();
+ // An intact tank uses one hull batch. A fracture reactivates the moving
+ // panels for all tanks, then hides only the destroyed hull on settling.
+ const hull=scene.getObjectByName('Vessels / intact shells'),tx=new T.Matrix4();
+ const cells=scene.getObjectByName('Ammunition / flux cells');
+ assert.equal(cells.count,0);
+ assert.equal(hull.count,g.vessels.targets.length);
+ const barrel=g.vessels.targets[0],panel=barrel.parts.find(p=>p.batch.castShadow);
+ assert(hull.visible&&!panel.batch.visible);
+ g.vessels.breakTank(barrel,new V(0,0,-1));
+ assert(!hull.visible&&panel.batch.visible);
+ for(let i=0;i<490;i++)g.vessels.tick(1/60);
+ hull.getMatrixAt(0,tx);assert(hull.visible&&!panel.batch.visible&&tx.determinant()===0);
+ g.vessels.reset();hull.getMatrixAt(0,tx);assert.equal(tx.determinant(),1);
+ console.log('Grouped pickups, vessel fracture, settling and reset passed');
  let fails=0;
  for(const [rad,height] of [[.396,1.82],[.87,1.78],[1.03,2.08],[1.15,4.73]]){
   const p=new V();

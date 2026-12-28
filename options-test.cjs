@@ -21,7 +21,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
   await p.click('#settings');await snap('initial');
   for(const q of ['low','medium','ultra','high']){
     await p.selectOption('#preset',q);await settle();const data=await get();
-    assert.equal(data.preset,q);console.log('Preset',q,data.aaMode,data.res)
+    assert.equal(data.preset,q);assert.equal(data.aa,({low:'smaa',medium:'taa',high:'taa',ultra:'hybrid'})[q]);console.log('Preset',q,data.aaMode,data.res)
   }
   for(const mode of ['off','smaa','taa','msaa','hybrid']){
     await p.selectOption('#aa',mode);await settle();
