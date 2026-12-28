@@ -3,9 +3,12 @@
 Coordinates in the sculpt functions are millimetres in game space, facing +Z.
 Convert to Blender metres before populating the armatures and bake two lower
 detail meshes per creature with Blender's topology-aware collapse modifier.
+The Seer and the Warden are tissue tubes fused by voxel remesh. The Reaper is
+sculpted as signed distance clay and meshed with the bundled OpenVDB.
 """
 import bpy, bmesh, base64, json, math, random
 import numpy as np
+import openvdb as vdb
 from pathlib import Path
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
@@ -111,9 +114,30 @@ def refine(tri,fields):
     a=(key>>32).astype(int);b=(key&(2**32-1)).astype(int);n=len(fields[0]);m=inv+n
     out=[np.concatenate([f,(f[a]+f[b])/2]) for f in fields]
     return np.concatenate([np.stack([tri[:,0],m[:,0],m[:,2]],1),np.stack([m[:,0],tri[:,1],m[:,1]],1),np.stack([m[:,2],m[:,1],tri[:,2]],1),m]),out,a
+def armature(label,offset,bones):
+    collection=bpy.data.collections.new(label)
+    scene.collection.children.link(collection)
+    arm=bpy.data.armatures.new(label+' anatomy')
+    rig=bpy.data.objects.new(label+' rig',arm)
+    collection.objects.link(rig)
+    bpy.context.view_layer.objects.active=rig
+    bpy.ops.object.mode_set(mode='EDIT')
+    for name,(parent,pos) in bones.items():
+        j=arm.edit_bones.new(name);j.head=blender(pos)
+        targets=[p for n,(pn,p) in bones.items() if pn==name and n not in ('heart','viscera')]
+        if targets:
+            j.tail=blender(targets[0])
+        elif name=='jaw':j.tail=blender((0,2425,436))
+        else:j.tail=j.head+Vector((0,-.043,-.113))
+        if parent:j.parent=arm.edit_bones[parent]
+    bpy.ops.object.mode_set(mode='OBJECT')
+    rig.location.x=offset*3.85
+    arm.display_type='STICK'
+    return collection,rig
+
 def beast(kind,offset):
-    ghost=kind=='seer'; giant=kind=='titan'; reaper=kind=='reaper'
-    label={'reaper':'Ravager','seer':'Oracle','titan':'Warden'}[kind]
+    ghost=kind=='seer'; giant=kind=='titan'
+    label={'seer':'Oracle','titan':'Warden'}[kind]
     rng=random.Random(1345+offset);R=rng.random
     flesh=rgb(0x8d3431 if not ghost else 0x733448)
     sinew=rgb(0xa55849 if not ghost else 0x9b6070)
@@ -131,8 +155,6 @@ def beast(kind,offset):
         # A bridge (bone, start, end) ramps a second influence along a tendon.
         # The Ravager lost its left forearm: tissue becomes braided cable,
         # bone becomes steel. A square section turns a tube into a plate.
-        if reaper and (anchor or active) in ('elbow1','hand1','claws1') and c[3] in (0,1,3) and len(c)<5:
-            c=wire.get(c,sheath) if c[3]==0 else blade if c[3]==1 else dark
         if len(c)>4 and max(r[3] for r in rows)>17 and not rib:rib=.05;sub+=2;rough=.012
         sign=side or S; layer=emission if c[3]==4 else solid
         vals=[(x*sign,y,z,r,a[0] if len(a)>0 else r,a[1] if len(a)>1 else 1) for x,y,z,r,*a in rows]
@@ -257,22 +279,11 @@ def beast(kind,offset):
             if j>0:
                 vessel(fascia,[(x-53,y-35,z+46),(x-39,y-24,z+70),(x+16,y-14,z+88),(x+76,y+11,z+54)],7,5,3)
         # Stretched pectoral fibres and the exposed inner arc of the clavicle.
-        if reaper:
-            # The Ravager's pectoral rolls under the deltoid into the humerus,
-            # and a latissimus tendon closes the armpit from behind.
-            taper(muscle if S>0 else flesh,[(79,2071,159,47),(150,2142,212,128,88),(243,2174,214,134,95),
-                 (352,2170,172,116,88),(452,2140,122,86,68),(540,2088,80,48,42),(586,2022,48,18)],16,3)
-            taper(flesh,[(300,1880,-128,44),(392,1986,-124,82,64),(478,2040,-104,66,54),(560,2032,-62,22)],12,3)
-        else:taper(muscle if S>0 else flesh,[(79,2071,159,47),(147,2147,214,129,86),(235,2184,215,134,94),
+        taper(muscle if S>0 else flesh,[(79,2071,159,47),(147,2147,214,129,86),(235,2184,215,134,94),
              (344,2197,159,112,86),(431,2192,124,57),(516,2158,75,24)],16,3)
         for j in range(8):
             y=2063+j*29;z=222+46*sin(j*.45)
-            if reaper:
-                fan=y-2165
-                taper([flesh,muscle,arterial,flesh,muscle,arterial,flesh,muscle][j],[(74,y,208,24),(146,y+6,z,28,37),
-                    (231,2170+fan*.92,z+10,25,38),(330,2156+fan*.7,z-24,22,32),(424,2132+fan*.42,168-abs(fan)*.12,18,24),
-                    (512,2096+fan*.2,118,12),(566,2046+fan*.1,74,4)],7,3)
-            else:taper([flesh,muscle,cooked,stain,muscle,blood,flesh,stain][j],[(74,y,208,27),(146,y+8,z,29,39),
+            taper([flesh,muscle,cooked,stain,muscle,blood,flesh,stain][j],[(74,y,208,27),(146,y+8,z,29,39),
                 (231,y+19,z+12,24,42),(321,y+24,z-18,18,34),(408,y+32-j*8,z-92,11),(468,2188,123,4)],7,3)
             if j%2:
                 vessel(fascia if j==3 else clot,[(98,y+17,z-13),(168,y+18,z+33),(236,y+29,z+45),(334,y+37,z+9),(392,y+27,z-51)],5,5,3)
@@ -280,16 +291,8 @@ def beast(kind,offset):
                     (362,2341,142,47,36),(448,2332,72,21)],11,3)
         taper(stain,[(397,2231,-112,33),(297,2379,-80,108,142),(196,2445,-38,106,156),
              (119,2480,62,88,120),(63,2543,144,53)],11,4)
-        if reaper:
-            lift=('skull',0,.92)
-            taper(flesh,[(44,2236,214,18),(82,2318,216,40,34),(118,2420,182,48,42),(136,2520,132,42,38),
-                (128,2598,96,16)],12,3,anchor='chest',bridge=lift)
-            taper(muscle,[(128,2296,206,16),(142,2372,170,36,30),(148,2462,122,38,34),(138,2566,78,14)],10,3,anchor='chest',bridge=lift)
-            for j in range(3):
-                vessel([fascia,vein,arterial][j],[(52+j*24,2252,238-j*6),(92+j*20,2330,252-j*22),(132+j*12,2428,222-j*24),
-                    (152+j*4,2524,166-j*18),(138,2584,120-j*10)],9-j*1.5,6,3,anchor='chest',bridge=lift)
-        else:taper(flesh,[(89,2187,144,28),(120,2307,192,68,51),(96,2451,204,58,61),(118,2597,249,37)],10,3)
-        for j in range(0 if reaper else 3):
+        taper(flesh,[(89,2187,144,28),(120,2307,192,68,51),(96,2451,204,58,61),(118,2597,249,37)],10,3)
+        for j in range(3):
             x=78+j*36
             vessel([fascia,blood,horn][j],[(75+j*63,2280,245),(x,2388,243-j*21),(95+j*29,2498,261-j*31),(111,2584,279)],14,6,3)
         # Torn alternating costal cartilage embedded in flesh. The broken
@@ -495,78 +498,26 @@ def beast(kind,offset):
         for k in range(3):
             x=23+19*k
             draw(rgb(0xca908a) if k==1 else blood,x,2424,463-k*10,51+R()*114,3.8)
-    if reaper:
-        # Masseter spans zygoma to mandible. The throat floor hangs from the
-        # chin and fades into the neck, so an open mouth never shows a void.
-        S=1
-        taper(stain,[(0,2372,386,34,18),(0,2366,336,70,34),(0,2362,272,88,50),(0,2366,204,98,66),
-            (0,2384,126,98,78),(0,2424,52,74,62)],18,4,anchor='jaw',bridge=('chest',0,.96))
-        for S in (-1,1):
-            for j in range(3):
-                b=j*21
-                taper([muscle,flesh,arterial][j],[(148-j*5,2612-j*9,262+b,10),(158-j*4,2558,268+b,25,30),(151-j*4,2496,276+b,29,33),
-                    (134-j*4,2436,288+b,23,27),(112-j*3,2396,302+b,8)],9,3,anchor='skull',bridge=('jaw',0,1))
-            taper(flesh,[(92,2562,176,18),(112,2500,196,48,54),(112,2434,206,52,56),(98,2366,204,44,46),(78,2300,190,18)],12,3,
-                anchor='skull',bridge=('chest',.1,.9))
-            taper(cooked,[(122,2540,150,12),(140,2478,168,30,34),(136,2402,186,32,34),(112,2328,204,14)],10,3,
-                anchor='skull',bridge=('chest',.1,.9))
-            vessel(fascia,[(160,2590,318),(166,2530,322),(154,2464,330),(128,2408,338)],7,5,3,anchor='skull',bridge=('jaw',0,1))
-            for j in range(3):
-                taper([flesh,cooked,muscle][j],[(26+j*24,2366,378-j*22,8),(40+j*24,2346,304-j*16,21,18),(50+j*24,2330,216-j*12,26,22),
-                    (52+j*24,2314,132-j*8,24,22),(48+j*22,2282,72,8)],8,3,anchor='jaw',bridge=('chest',0,1))
     for S in (-1,1):
         q=str(S);m=scale
         joint('arm'+q,'chest',(418*S,2240,-12))
         # The deltoid wraps over the humeral head and splits into three
         # muscle groups. One shoulder grows a lamellar guard.
-        k=.8 if reaper else 1
+        k=1
         taper(hide,[(351,2340,-52,77*m*k),(463,2286,-47,164*m*k,184*m*k),(533,2133,-64,151*m*k,159*m*k),
              (571,1964,-53,117*m,134*m),(615,1773,-52,92*m,99*m),(629,1687,-13,61*m)],16,3)
-        if reaper:
-            # Biceps, brachialis and a two-headed triceps taper into tendons
-            # that cross the elbow. The planar bind keeps both ends attached.
-            taper(muscle,[(500,2150,66,38),(545,2052,92,82,76),(572,1945,100,99,93),(596,1842,90,76,70),
-                 (612,1762,84,38,34),(619,1694,98,21),(622,1628,134,12)],14,4)
-            taper(cooked,[(604,1968,18,26),(654,1868,12,60,52),(664,1776,30,48,44),(650,1694,66,18)],12,3)
-            taper(flesh,[(505,2204,-128,68),(566,2084,-152,110,108),(606,1944,-162,104,98),(634,1826,-148,70,60),
-                 (650,1748,-132,38,30),(660,1690,-134,16)],14,3)
-            taper(stain,[(664,2010,-62,26),(706,1916,-84,54,50),(696,1816,-106,46,40),(672,1736,-128,16)],11,3)
-            taper(sinew,[(628,1896,-196,14),(646,1808,-192,30,17),(660,1732,-184,27,15),(664,1680,-160,10)],10,3)
-            for j in range(5):
-                x=512+30*j;z=128-9*abs(j-2)
-                taper([muscle,arterial,flesh,muscle,arterial][j],[(x-14,2136,z-40,14),(x+4,2046,z+28,25,27),(x+22,1948,z+44,26,30),
-                    (596+(x-572)*.5,1848,z+28,19),(612+(x-572)*.16,1768,102,6)],8,3)
-            vessel(vein,[(508,2124,166),(531,2062,182),(569,2004,192),(592,1931,190),(606,1846,158),(618,1764,126),(612,1672,152)],9,6,3)
-        else:
-            taper(muscle,[(437,2226,55,51*m),(517,2112,89,94*m,82*m),(565,1985,76,111*m,118*m),
-                 (594,1849,61,77*m,67*m),(626,1741,36,22*m)],13,4)
-            taper(flesh,[(517,2221,-132,83*m),(578,2077,-136,126*m,128*m),(620,1891,-139,99*m,102*m),(641,1723,-61,39*m)],12,3)
-            for j in range(6):
-                x=447+41*j;z=114-12*abs(j-2)
-                taper([clot,muscle,flesh,stain,blood,flesh][j],[(x-41,2224,z-52,22),(x,2108,z+34,35,34),
-                    (x+21,2017,z+51,33,41),(x+32,1933,z+44,24),(598+j*14,1803,79,13),(607+9*j,1722,41,5)],8,3)
-            vessel(vein,[(488,2124,169),(509,2062,184),(563,2011,206),(581,1951,194),(597,1866,144),(611,1809,111)],9,6,3)
-            vessel(blood,[(563,2011,202),(534,1983,199),(521,1924,171),(479,1888,124)],6,5,3)
-        if reaper:taper(flesh,[(345,2330,-70,44),(446,2284,-40,112,130),(528,2208,-14,136,160),
-            (598,2110,-22,100,128),(640,1993,4,30)],15,3)
-        else:taper(flesh,[(345,2336,-77,48*m),(443,2314,-42,153*m,162*m),(524,2227,-5,173*m,191*m),
+        taper(muscle,[(437,2226,55,51*m),(517,2112,89,94*m,82*m),(565,1985,76,111*m,118*m),
+             (594,1849,61,77*m,67*m),(626,1741,36,22*m)],13,4)
+        taper(flesh,[(517,2221,-132,83*m),(578,2077,-136,126*m,128*m),(620,1891,-139,99*m,102*m),(641,1723,-61,39*m)],12,3)
+        for j in range(6):
+            x=447+41*j;z=114-12*abs(j-2)
+            taper([clot,muscle,flesh,stain,blood,flesh][j],[(x-41,2224,z-52,22),(x,2108,z+34,35,34),
+                (x+21,2017,z+51,33,41),(x+32,1933,z+44,24),(598+j*14,1803,79,13),(607+9*j,1722,41,5)],8,3)
+        vessel(vein,[(488,2124,169),(509,2062,184),(563,2011,206),(581,1951,194),(597,1866,144),(611,1809,111)],9,6,3)
+        vessel(blood,[(563,2011,202),(534,1983,199),(521,1924,171),(479,1888,124)],6,5,3)
+        taper(flesh,[(345,2336,-77,48*m),(443,2314,-42,153*m,162*m),(524,2227,-5,173*m,191*m),
             (593,2117,-24,116*m,141*m),(636,1993,24,31*m)],15,3)
-        if reaper:
-            # Three deltoid heads fan from clavicle, acromion and scapular
-            # spine to one insertion halfway down the humerus.
-            arc=lambda a,b,c,f:tuple((1-f)**2*u+2*f*(1-f)*(2*v-.5*(u+w))+f*f*w for u,v,w in zip(a,b,c))
-            for j in range(12):
-                f=j/11;cleft=.74 if j in (3,8) else 1
-                top=arc((342,2322,146),(505,2388,-30),(372,2326,-206),f)
-                belly=arc((462,2204,186),(688,2222,-14),(486,2190,-226),f)
-                low=arc((574,2066,124),(712,2074,0),(590,2056,-164),f)
-                taper([muscle,flesh,arterial][j%3] if cleft==1 else stain,[(*top,11),(*((a*.42+b*.58) for a,b in zip(top,belly)),29*cleft,27*cleft),
-                    (*belly,33*cleft,29*cleft),(*low,25*cleft,23*cleft),(652,1966,22-54*f,9),(648,1916,14-40*f,3)],9,3)
-            for j in range(3):
-                f=.13+j*.31
-                vessel([fascia,vein,fascia][j],[(a*1.012,b+3,c*1.07) for a,b,c in (arc((400,2262,176),(620,2322,-20),(430,2262,-222),f),
-                    arc((490,2170,186),(704,2190,-10),(510,2150,-222),f),arc((586,2050,128),(722,2060,0),(600,2040,-164),f))]+[(668,1950,20-40*f)],7,5,4)
-        for j in range(0 if reaper else 7):
+        for j in range(7):
             x=343+41*j;y=2271+13*j
             taper([clot,flesh,stain,arterial,cooked,muscle,blood][j],[(x,2319,-16,19),(x+11,y+16,131,26,39),
                 (x+89,y-87,171,38,39),(x+119,y-164,129,31),(x+133,y-249,71,8)],8,3)
@@ -594,30 +545,15 @@ def beast(kind,offset):
             if not ghost:
                 for j in range(4):draw(clot,443+48*j,2199-15*j,198,61+114*R(),8)
         joint('elbow'+q,'arm'+q,(626*S,1718,-36))
-        if reaper:
-            # Olecranon and epicondyles anchor the joint. Flexors and the
-            # brachioradialis start on the humerus and run to the wrist.
-            taper(hide,[(622,1790,-82,56),(636,1716,-32,92,90),(646,1640,50,112,106),(650,1556,128,127,120),
-                (642,1440,226,115,109),(614,1321,342,78,73),(594,1264,395,61)],15,4)
-            taper(old,[(648,1780,-142,10),(660,1734,-160,31,26),(668,1682,-150,39,34),(670,1612,-98,33,28),(668,1520,-6,24,20),(652,1416,120,8)],12,3,.02)
-            for x,k in ((728,1),(536,-1)):
-                taper(old,[(x-10*k,1790,-52,12),(x,1738,-46,33,30),(x-4*k,1692,-24,24),(x-16*k,1656,2,8)],10,3,anchor='arm'+q)
-            taper(muscle,[(688,1908,-16,20),(722,1812,14,49,44),(726,1704,72,62,55),(704,1562,172,54,48),(662,1400,288,29),(630,1306,374,11)],13,4)
-            taper(flesh,[(552,1806,-18,18),(540,1722,34,49,46),(546,1602,134,62,57),(566,1460,252,41),(586,1326,364,13)],13,4)
-            for j in range(6):
-                x=536+34*j;z=140-9*abs(j-2.5)
-                taper([arterial,flesh,muscle,flesh,arterial,muscle][j],[(612+(x-621)*.42,1716,74,5),(614+(x-621)*.8,1642,z-6,23,26),
-                    (x-10,1546,z+100,27,34),(x-24,1424,z+198,19),(598+(x-621)*.3,1316,410,7)],8,3)
-        else:
-            taper(hide,[(618,1811,-77,67*m),(635,1711,-7,108*m,111*m),(649,1584,105,132*m,127*m),
-                (643,1436,228,119*m,114*m),(614,1321,342,78*m,73*m),(594,1264,395,61*m)],13,4)
-            taper(flesh,[(618,1754,-21,52*m),(596,1668,117,97*m,111*m),(583,1526,242,111*m,93*m),
-                 (571,1389,321,64*m),(576,1290,393,37*m)],12,3)
-            for j in range(6):
-                x=526+35*j;z=147-11*abs(j-2)
-                taper([blood,cooked,flesh,muscle,clot,stain][j],[(x,1741,51,16),(x,1683,z,34,41),
-                    (x-17,1559,z+113,31,42),(x-30,1421,z+208,19),(x-26,1310,399,8)],8,3)
-                vessel(fascia if j%3==1 else clot,[(x,1696,z+21),(x-21,1571,z+163),(x-32,1437,z+224),(x-21,1323,413)],6,5,2)
+        taper(hide,[(618,1811,-77,67*m),(635,1711,-7,108*m,111*m),(649,1584,105,132*m,127*m),
+            (643,1436,228,119*m,114*m),(614,1321,342,78*m,73*m),(594,1264,395,61*m)],13,4)
+        taper(flesh,[(618,1754,-21,52*m),(596,1668,117,97*m,111*m),(583,1526,242,111*m,93*m),
+             (571,1389,321,64*m),(576,1290,393,37*m)],12,3)
+        for j in range(6):
+            x=526+35*j;z=147-11*abs(j-2)
+            taper([blood,cooked,flesh,muscle,clot,stain][j],[(x,1741,51,16),(x,1683,z,34,41),
+                (x-17,1559,z+113,31,42),(x-30,1421,z+208,19),(x-26,1310,399,8)],8,3)
+            vessel(fascia if j%3==1 else clot,[(x,1696,z+21),(x-21,1571,z+163),(x-32,1437,z+224),(x-21,1323,413)],6,5,2)
         plate(shell,[(619,1274,383,25,22),(687,1397,301,64,47),(747,1559,127,85,93),
             (729,1681,-67,88,72),(709,1786,-217,53,44),(666,1924,-354,1,1)])
         for j in range(3):
@@ -657,7 +593,7 @@ def beast(kind,offset):
         for j in range(6):
             x=517+j*31;y=1612+j*9
             vessel(vein if j%2 else fascia,[(x,1686,162),(x+7,1602,273),(x-11,1545,325),
-                (x+16,1463,371),(x-34,1397,403),(x-16,1289,428)],5+R()*4,6,3,anchor='elbow'+q if reaper else None)
+                (x+16,1463,371),(x-34,1397,403),(x-16,1289,428)],5+R()*4,6,3)
         if not giant:
             # Long concave ulna is the leading edge of the sweeping attack.
             plate(shell if ghost else horn,[(691,1318,319,42,39),(763,1157,401,64,81),
@@ -813,83 +749,6 @@ def beast(kind,offset):
             e=start+q*4;solid.tris.extend(((start,start+1,start+2),(start,start+2,start+3),(e,e+2,e+1),(e,e+3,e+2)))
         c0=sum((Vector(v) for v in solid.vertices[start:]),Vector())/(len(solid.vertices)-start)
         if sum((Vector(solid.vertices[a])-c0).dot((Vector(solid.vertices[b])-c0).cross(Vector(solid.vertices[c])-c0)) for a,b,c in solid.tris[first:])<0:solid.tris[first:]=[(a,c,b) for a,b,c in solid.tris[first:]]
-    if reaper:
-        # The Ravager is a living demon with a few forge implants: a forearm
-        # prosthesis, a leg brace, half a face of plates and a heart retainer.
-        S=1
-        # Heart retainer stapled into the ribs. The weak point stays exposed.
-        taper(dark,[(166*cos(a),2004+194*sin(a),326-34*cos(a)**2,19) for a in [i*pi/12 for i in range(25)]],9,2,0,0,anchor='chest')
-        for i in range(6):
-            a=i*pi/3+.52;u,v=cos(a),sin(a)
-            taper(iron,[(150*u,2004+176*v,346-34*u*u,9),(186*u,2004+216*v,342-40*u*u,15,11),(226*u,2004+258*v,300-60*u*u,12,10),(240*u,2004+274*v,262-70*u*u,3)],7,2,0,0,anchor='chest')
-        # Cranial plate over one temple. Horns and the other half stay natural.
-        slab(iron,[(30,2726,436,38,9),(76,2742,438,44,13),(134,2746,402,52,15),(176,2732,308,50,16),(182,2714,216,42,11)],'skull')
-        slab(iron,[(90,2582,434,31,8),(128,2576,418,38,12),(168,2568,320,44,14),(178,2574,226,36,10)],'skull')
-        for p in ((62,2730,456),(120,2726,428),(126,2574,436)):bolt(p,'skull',8)
-        # Mandible reconstruction on the same side: a flat plate formed over the
-        # jawbone. It stops behind the natural tusk and both ends are cut square.
-        near=[t for t in solid.tris if max(t)<solid.graft and all(solid.bones[i] in ('jaw','skull') for i in t)]
-        jawbone=BVHTree.FromPolygons([tuple(v) for v in solid.vertices],near,all_triangles=True)
-        M,N=13,7;ang=[(47-46*i/(M-1))*pi/180 for i in range(M)]
-        mid=[2378+26*(i/(M-1))**1.4 for i in range(M)];tall=[33+8*i/(M-1) for i in range(M)]
-        def reach(a,y):
-            hit=jawbone.ray_cast(Vector(blender((260*cos(a),y,300+260*sin(a)))),Vector(blender((-cos(a),0,-sin(a)))).normalized())[3]
-            return 260-hit*1000 if hit is not None else 0
-        raw=[[reach(ang[i],mid[i]+tall[i]*(2*j/(N-1)-1)) for j in range(N)] for i in range(M)]
-        assert sum(r>0 for l in raw for r in l)>M*N*.9
-        area=lambda g,i,j,d:[g[p][q] for p in range(max(0,i-d),min(M,i+d+1)) for q in range(max(0,j-d),min(N,j+d+1))]
-        top=[[max(area(raw,i,j,1)) for j in range(N)] for i in range(M)]
-        top=[[sum(area(top,i,j,2))/len(area(top,i,j,2)) for j in range(N)] for i in range(M)]
-        start=len(solid.vertices);loop=2*N
-        for i in range(-1,M+1):
-            e=min(max(i,0),M-1);end=i!=e
-            for j in range(loop):
-                q=j if j<N else loop-1-j;t=2*q/(N-1)-1
-                edge=abs(t)==1 or end
-                r=top[e][q]+(-20 if j>=N else 3 if edge else 9)
-                a=ang[e]+(.022 if i<0 else -.022 if i>=M else 0)
-                if i<0 and j==0:solid.run=((0,1,0),40)
-                solid.vertex((r*cos(a),mid[e]+tall[e]*t*(.93 if end else 1),300+r*sin(a)),iron,.94+.12*R(),
-                    (.239+.2*t,.521+.411*(i+1)/(M+1)),'jaw')
-        for i in range(M+1):
-            for j in range(loop):
-                a0=start+i*loop+j;a1=start+i*loop+(j+1)%loop
-                solid.tris.extend(((a0,a0+loop,a1),(a1,a0+loop,a1+loop)))
-        q=start+(M+1)*loop
-        for j in range(1,loop-1):solid.tris.extend(((start,start+j,start+j+1),(q,q+j+1,q+j)))
-        # Closed and facing outward: the game culls back faces.
-        assert sum(Vector(solid.vertices[a]).dot(Vector(solid.vertices[b]).cross(Vector(solid.vertices[c]))) for a,b,c in solid.tris if min(a,b,c)>=start)>0
-        for i,j in ((1,1),(1,5),(11,1),(11,5)):
-            a=ang[i];r=top[i][j]+8;y=mid[i]+tall[i]*(2*j/(N-1)-1)
-            taper(brass,[((r+h)*cos(a),y,300+(r+h)*sin(a),w) for h,w in ((-7,8),(3,7.6),(8,3.6))],7,1,0,0,anchor='jaw')
-        # Two lines run from the spine over the trapezius to the heart.
-        for j in range(2):
-            taper((patina if j else brass)+(1,),[(58+j*30,2300-j*70,-262,15),(214+j*34,2482-j*40,-196,21),(318+j*26,2470-j*46,-30,21),
-                (300+j*10,2392-j*46,140,20),(214,2280-j*52,276-j*6,18),(146,2170-j*44,316,14)],10,4,.05,0,anchor='chest')
-        slab(iron,[(262,2092,310,20,12),(304,2164,322,58,18),(346,2232,288,70,18),(384,2296,204,46,14)],'chest')
-        for p in ((282,2132,346),(334,2142,336),(320,2234,328),(388,2236,290)):bolt(p,'chest',11)
-        for j in range(4):
-            y=1610+j*170;z=-236-108*sin((y-1385)/96*.236)
-            drum(iron if j%2 else brass,(-66,y,z-44),(66,y,z-44),42,'chest',14,1.14)
-        # Forearm prosthesis. A cuff with claws grips the living upper arm.
-        g=strap(dark,1858,612,-40,205,'arm1',40,13)
-        for i in range(8):
-            k=(i*36//8+2)%36;a=k*pi/18;r=g[k]
-            taper(iron,[(612+(r+q)*cos(a),y,-40+(r+q)*sin(a),w,h) for y,q,w,h in ((1796,16,13,12),(1862,24,17,13),(1930,14,13,11),(1972,-14,3,3))],7,2,0,0,anchor='arm1')
-        drum(dark,(512,1718,-36),(824,1718,-36),82,'elbow1',20,1.1);drum(brass,(818,1718,-36),(840,1718,-36),50,'elbow1',16,1.05)
-        slab(iron,[(640,1700,184,48,14),(644,1640,230,74,18),(636,1508,334,72,18),(616,1382,418,54,16),(606,1330,444,38,10)],'elbow1')
-        for j in range(3):taper(art,[(592,1618-j*58,280+j*48,6),(638,1618-j*58,282+j*48,9),(684,1618-j*58,280+j*48,6)],5,1,0,0,anchor='elbow1')
-        piston((534,1690,116),(538,1366,406),25,'elbow1')
-        # Load-bearing brace on the opposite leg, strapped over living muscle.
-        S=-1
-        drum(dark,(180,809,202),(468,809,202),100,'shin-1',20,1.1);drum(brass,(462,809,202),(484,809,202),62,'shin-1',16,1.05)
-        piston((458,1190,90),(462,880,190),32,'thigh-1');piston((478,742,170),(440,250,-30),30,'shin-1')
-        for y,x,z,cap,at in ((1120,246,78,265,'thigh-1'),(590,338,16,235,'shin-1'),(420,346,-50,215,'shin-1')):
-            g=strap(dark,y,x,z,cap,at)
-            k=1;a=k*pi/18;drum(iron,(x+(g[k]-4)*cos(a),y,z+(g[k]-4)*sin(a)),(x+(g[k]+24)*cos(a),y,z+(g[k]+24)*sin(a)),30,at,14,1.08)
-        slab(iron,[(326,690,292,46,12),(334,560,236,64,18),(342,400,150,54,16),(340,250,98,36,10)],'shin-1')
-        for p in ((300,640,286),(364,640,286),(342,330,144)):bolt(p,'shin-1',11)
-        S=1
     if ghost:
         # The Oracle is kept alive by a surgeon's hardware: a halo screwed
         # into the skull, a retractor holding the chest open, a splinted
@@ -966,24 +825,7 @@ def beast(kind,offset):
     S=1
     # All sculpted components use one rig and pose space with continuous
     # two-joint deformation for muscles and rigid weights for bony projections.
-    collection=bpy.data.collections.new(label)
-    scene.collection.children.link(collection)
-    arm=bpy.data.armatures.new(label+' anatomy')
-    rig=bpy.data.objects.new(label+' rig',arm)
-    collection.objects.link(rig)
-    bpy.context.view_layer.objects.active=rig
-    bpy.ops.object.mode_set(mode='EDIT')
-    for name,(parent,pos) in bones.items():
-        j=arm.edit_bones.new(name);j.head=blender(pos)
-        targets=[p for n,(pn,p) in bones.items() if pn==name and n not in ('heart','viscera')]
-        if targets:
-            j.tail=blender(targets[0])
-        elif name=='jaw':j.tail=blender((0,2425,436))
-        else:j.tail=j.head+Vector((0,-.043,-.113))
-        if parent:j.parent=arm.edit_bones[parent]
-    bpy.ops.object.mode_set(mode='OBJECT')
-    rig.location.x=offset*3.85
-    arm.display_type='STICK'
+    collection,rig=armature(label,offset,bones)
     keys=list(bones)
     adj={key:[] for key in keys}
     for key,(parent,p) in bones.items():
@@ -1037,7 +879,7 @@ def beast(kind,offset):
             loc[face,1]-=.018+np.clip(2.65-loc[face,2],0,.14)*.38
         # Starve the limbs around their bones and hollow the belly.
         owner=np.array(data.bones)
-        lean={'reaper':(.80,.80,.84,.80,.80),'seer':(.70,.70,1,1,.70),'titan':(.92,.96,.9,.9,.9)}[kind]
+        lean={'seer':(.70,.70,1,1,.70),'titan':(.92,.96,.9,.9,.9)}[kind]
         for q,A,B,k in (('arm',(418,2240,-12),(626,1718,-36),lean[0]),('elbow',(626,1718,-36),(598,1288,374),lean[1]),
                 ('thigh',(181,1317,-79),(297,809,202),lean[2]),('shin',(297,809,202),(337,134,-43),lean[3])):
             for S in (-1,1):
@@ -1087,12 +929,6 @@ def beast(kind,offset):
             aged=np.array([.74,.76,.72]) if giant else np.array([.89,.92,1.0]) if ghost else np.array([.84,.75,.72])
             hue[:,:3]*=aged*(1+.19*damage+.082*warp)[:,None]
             hue[:,:3]*=1+exposed[:,None]*[-.18,.36,.59]
-            if reaper:
-                # Forge soot climbs from the working limbs and leaves the trunk
-                # warm, so the furnace heart stays the brightest read.
-                soot=np.clip((1.25-y)/1.05,0,1)*.42+np.clip((abs(x)-.5)*4,0,1)*np.clip((1.95-y)*2,0,1)*.3
-                soot=np.clip(soot,0,.5)*red
-                hue[:,:3]*=1-soot[:,None]*[1.,.72,.62]
             # Bone material under iron deposits and singed keratin on limbs.
             hue[:,:3]+=np.clip((damage-.18)*.81,0,.3)[:,None]*[.12,.076,.049]
             if data.graft is not None:
@@ -1155,7 +991,6 @@ def beast(kind,offset):
     def blend(W,e):
         # The engine keeps two bones per point. Alternate smoothing and pruning
         # so no third bone is dropped abruptly between neighbours.
-        if reaper:return relax(W,e,14)
         for times in ((60,26,12,6) if giant else (34,16,8,5)):
             W=relax(W,e,times);third=np.sort(W,axis=1)[:,-3][:,None];W=np.maximum(0,W-third);W/=np.maximum(1e-9,W.sum(1))[:,None]
         return W
@@ -1200,7 +1035,7 @@ def beast(kind,offset):
         kd=KDTree(len(hp));
         for i,v in enumerate(hp.tolist()):kd.insert(v,i)
         kd.balance()
-        sd={'reaper':3,'seer':11,'titan':23}[kind];gut=tint(0x4a1a1c)
+        sd={'seer':11,'titan':23}[kind];gut=tint(0x4a1a1c)
         for g,p,q,e,base,W,T,chart in skins:
             nor=facing(p,q);x,z,y=p.T;along=(p*T).sum(1)[:,None]*T;across=p-along
             near=[kd.find(v) for v in p.tolist()];gap=np.array([n[2] for n in near]);metal=hm[np.array([n[1] for n in near])]
@@ -1254,9 +1089,16 @@ def beast(kind,offset):
         print(label,'fused hide',sum(len(o[1]) for o in skins),'hard parts',len(used),flush=True)
         return V,np.concatenate(Q),np.column_stack([C,np.ones(n)]),U,[(order[a],order[b],float(k)) for a,b,k in zip(first,second,w)]
     palette={
-      'reaper':dict(skin=(0xa08f80,0x6d5b54,0x5c4256),vein=0x3f2539,meat=(0x4c0f0e,0xa83a2a),fat=0xb49a70,pus=0xa8924e,bone=(0xc9b999,0x8d7859),horn=(0x3b312e,0x6f5f52),bias=-.02,gut=(0x93564a,0x5a2630)),
       'seer':dict(skin=(0xb3b0ac,0x7c7a80,0x57485c),vein=0x352b45,meat=(0x3d0f16,0x86302f),fat=0xb5a797,pus=0x9c965f,bone=(0xd6cbb6,0x978976),horn=(0x34303c,0x68616a),bias=-.10,gut=(0x8f6470,0x4e2440)),
       'titan':dict(skin=(0x8b8075,0x4e4542,0x40333a),vein=0x33242a,meat=(0x43100c,0x9c3c22),fat=0xa78558,pus=0xa3864a,bone=(0xb5a07b,0x776245),horn=(0x322b29,0x665848),bias=.02,gut=(0x7d4a3a,0x4a1f22))}
+    print(label,'before processing',len(solid.tris),len(emission.tris),flush=True)
+    # Eye centres after the craniometric deformation, in metres.
+    eye={'seer':[(.060,-.430,2.647),(.041,-.448,2.742),(.062,-.420,2.770),(.082,-.392,2.798)],'titan':[(.073,-.466,2.639)]}[kind]
+    return bake(label,collection,rig,bones,mesh(solid,False),mesh(emission,True),eye,cold=ghost)
+
+def bake(label,collection,rig,bones,main,hot,eye,cold=False,trim=False):
+    # Reduce, shade and pack one creature. With trim, buried pieces leave the
+    # distant levels and the organs are reduced as well.
     def simplify(obj,count):
         bpy.context.view_layer.objects.active=obj
         ratio=count/len(obj.data.polygons)
@@ -1298,8 +1140,6 @@ def beast(kind,offset):
         # Short-range occlusion bake into the matte pigment layer. Sampling
         # size approximates a cheek tendon's width, small enough that a
         # moving hand does not bake a silhouette across the abdomen.
-        # Eye centres after the craniometric deformation, in metres.
-        eye={'reaper':[(.061,-.448,2.640)],'seer':[(.060,-.430,2.647),(.041,-.448,2.742),(.062,-.420,2.770),(.082,-.392,2.798)],'titan':[(.073,-.466,2.639)]}[kind]
         gaze=[Vector((s*x,y,z)) for x,y,z in eye for s in (-1,1)]
         g=obj.data;n=len(g.vertices)
         xyz=np.empty((n,3),'f');g.vertices.foreach_get('co',xyz.ravel())
@@ -1321,7 +1161,7 @@ def beast(kind,offset):
             c[i,:3]*=.30+.80*exp(-1.0*total)
             for e in gaze:
                 ray=e-Vector(xyz[i]);near=max(0,1-ray.length/.085)
-                if near>0:c[i,:3]+=np.array([.72,.17,.035] if not ghost else [.62,.06,.09])*near*near*max(0,.35+.65*normal.dot(ray.normalized()))
+                if near>0:c[i,:3]+=np.array([.72,.17,.035] if not cold else [.62,.06,.09])*near*near*max(0,.35+.65*normal.dot(ray.normalized()))
             if warm>0:c[i,:3]+=[84/255*warm,17/255*warm,3/255*warm]
         g.color_attributes['Pigment'].data.foreach_set('color_srgb',c.ravel())
     def pack(obj):
@@ -1345,22 +1185,476 @@ def beast(kind,offset):
                 encode(np.rint(255*tint[:,:3]).astype('u1')),
                 encode(np.rint(uv[:,:2]*65535).astype('<u2')),
                 encode(joints),encode(tri.astype('<u2'))]
-    print(label,'before processing',len(solid.tris),len(emission.tris),flush=True)
-    main=simplify(mesh(solid,False),94600)
+    main=simplify(main,94600)
     occlusion(main)
     far=main.copy();far.data=main.data.copy();collection.objects.link(far)
-    low=simplify(expose(far,.0008) if reaper else far,24300)
+    low=simplify(expose(far,.0008) if trim else far,24300)
     backup=low.copy();backup.data=low.data.copy();collection.objects.link(backup)
-    distant=simplify(expose(backup,.0036) if reaper else backup,7500)
-    hot=mesh(emission,True)
-    if reaper:hot=simplify(hot,2150)
+    distant=simplify(expose(backup,.0036) if trim else backup,7500)
+    if trim:hot=simplify(hot,2150)
     for ob in [main,low,distant,hot]:finish(ob)
     for ob,term in [(low,' • mid'),(distant,' • far')]:
         ob.name=main.name+term
         ob.hide_render=True;ob.hide_set(True)
     return {'bones':[[n,p,*v] for n,(p,v) in bones.items()],'skins':[pack(ob) for ob in (main,low,distant,hot)]}
 
-assets={key:beast(key,i) for i,key in enumerate(['reaper','seer','titan'])}
+def ravager(offset):
+    # The Reaper, a living harvester. A keratin cowl grows over a cadaver's face,
+    # the left arm ends in a scythe of its own bone and the right forearm carries
+    # an ember gland, a natural muzzle for the shots the engine may give it.
+    # Bones, pivots and the exposed heart are those of the runtime contract.
+    label='Ravager'
+    A3=lambda *v:np.array(v,float)
+    R=np.random.RandomState(1345)
+    BONES=[["hips",None,0,1320,-83],["chest","hips",0,1400,-61],["heart","chest",0,1996,251],["viscera","chest",0,1686,133],["skull","chest",0,2580,194],["jaw","skull",0,2500,272]]
+    for s in (-1,1):BONES+=[[f"arm{s}","chest",418*s,2240,-12],[f"elbow{s}",f"arm{s}",626*s,1718,-36],[f"hand{s}",f"elbow{s}",598*s,1288,374],[f"claws{s}",f"hand{s}",617*s,1103,449],[f"thigh{s}","hips",181*s,1317,-79],[f"shin{s}",f"thigh{s}",297*s,809,202],[f"paw{s}",f"shin{s}",337*s,134,-43]]
+    bones={n:(parent,(x,y,z)) for n,parent,x,y,z in BONES};NAMES=list(bones);IDX={n:i for i,n in enumerate(NAMES)};PIV={b[0]:A3(*b[2:]) for b in BONES}
+
+    def smooth_curve(rows,sub):
+        P=np.array(rows,float);out=[]
+        for i in range(len(P)-1):
+            a,b,p,q=P[i],P[i+1],P[max(i-1,0)],P[min(i+2,len(P)-1)]
+            for j in range(sub):
+                t=j/sub;out.append(.5*(2*a+(b-p)*t+(2*p-5*a+4*b-q)*t*t+(3*a-p-3*b+q)*t**3))
+        out.append(P[-1]);out=np.array(out);out[:,3]=np.maximum(out[:,3],1.2);return out
+
+    class Clay:
+        """Signed distance volume. Adding blends two forms over k millimetres."""
+        def __init__(s,slot,h):s.slot,s.h,s.ops=slot,h,[]
+        def add(s,owner,rows,k=12,flat=None,sub=4,cut=False):
+            c=smooth_curve(rows,sub);r=c[:,3].max();s.ops.append((owner,c,None,k,flat,cut,c[:,:3].min(0)-r,c[:,:3].max(0)+r));return s
+        def cut(s,rows,k=10,flat=None,sub=4):return s.add(None,rows,k,flat,sub,True)
+        def fn(s,owner,f,lo,hi,k=8,cut=False):s.ops.append((owner,None,f,k,None,cut,A3(*lo),A3(*hi)));return s
+        def lump(s,owner,c,r,axis=(0,1,0),k=22,front=(0,0,1),cut=False):
+            # Ellipsoid muscle. r is (width, length along axis, depth).
+            v=A3(*axis);v/=np.linalg.norm(v);w=A3(*front);w=w-(w@v)*v;w/=np.linalg.norm(w);u=np.cross(v,w);c=A3(*c);M_=np.stack([u,v,w]);r=A3(*r);h=np.sqrt(((M_*r[:,None])**2).sum(0))
+            def f(X,Y,Z):
+                X,Y,Z=X-c[0],Y-c[1],Z-c[2];a,b,d=((X*m[0]+Y*m[1]+Z*m[2]) for m in M_);q=np.sqrt((a/r[0])**2+(b/r[1])**2+(d/r[2])**2);return q*(q-1)/np.maximum(1e-5,np.sqrt((a/r[0]**2)**2+(b/r[1]**2)**2+(d/r[2]**2)**2))
+            s.ops.append((owner,None,f,k,None,cut,c-h,c+h));return s
+        def pair(s,owner,c,r,axis=(0,1,0),k=22,front=(0,0,1),cut=False):
+            for S in (-1,1):s.lump(owner and (owner+str(S) if owner[-1]=='#' else owner).replace('#',''),(c[0]*S,*c[1:]),r,(axis[0]*S,*axis[1:]),k,(front[0]*S,*front[1:]),cut)
+            return s
+        def build(s):
+            lo=np.min([o[6] for o in s.ops if not o[5]],0)-4*s.h;hi=np.max([o[7] for o in s.ops if not o[5]],0)+4*s.h
+            n=np.ceil((hi-lo)/s.h).astype(int)+1;D=np.full(n,50.,'f');W=np.zeros(n,'u1')
+            for owner,c,f,k,flat,cut,a,b in s.ops:
+                i0=np.clip(np.floor((a-k-2*s.h-lo)/s.h).astype(int),0,n);i1=np.clip(np.ceil((b+k+2*s.h-lo)/s.h).astype(int)+1,0,n)
+                if (i1<=i0).any():continue
+                sl=tuple(slice(p,q) for p,q in zip(i0,i1));X,Y,Z=[(lo[j]+s.h*np.arange(i0[j],i1[j])).astype('f') for j in range(3)]
+                X,Y,Z=X[:,None,None],Y[None,:,None],Z[None,None,:]
+                if f is not None:v=np.broadcast_to(f(X,Y,Z),D[sl].shape).astype('f')
+                else:
+                    c=c.copy()
+                    if flat:
+                        nx,ny,nz=(np.array(flat[0],float)/np.linalg.norm(flat[0]));g=1/flat[1]-1
+                        q=(X*nx+Y*ny+Z*nz)*g;X,Y,Z=X+q*nx,Y+q*ny,Z+q*nz;c[:,:3]+=(c[:,:3]@A3(nx,ny,nz))[:,None]*g*A3(nx,ny,nz)
+                    v=np.full(D[sl].shape,1e4,'f')
+                    for p,q in zip(c[:-1],c[1:]):
+                        d=q[:3]-p[:3];L=max(1e-6,d@d);dx,dy,dz=X-p[0],Y-p[1],Z-p[2];t=np.clip((dx*d[0]+dy*d[1]+dz*d[2])/L,0,1)
+                        np.minimum(v,np.sqrt((dx-t*d[0])**2+(dy-t*d[1])**2+(dz-t*d[2])**2)-(p[3]+(q[3]-p[3])*t),out=v)
+                E=D[sl];u=-E if cut else E;m=np.maximum(k-np.abs(u-v),0)/k;r=np.minimum(u,v)-m*m*k*.25
+                if cut:D[sl]=-r
+                else:W[sl]=np.where(v<E,IDX[owner],W[sl]);D[sl]=r
+            band=3*s.h;g=vdb.FloatGrid(band);g.copyFromArray(np.clip(D,-band,band));p,t,q=g.convertToPolygons(isovalue=0.,adaptivity=0.)
+            q=q.astype(int);t=np.concatenate([t.astype(int).reshape(-1,3),q[:,[0,1,2]],q[:,[0,2,3]]]);i=np.clip(np.rint(p).astype(int),0,n-1);own=W[i[:,0],i[:,1],i[:,2]].astype(int);p=p*s.h+lo
+            a,b,c=(p[t[:,j]] for j in range(3))
+            if (np.cross(a,b)*c).sum()<0:t=t[:,::-1]
+            return p,t,own
+
+    tri_=lambda a:np.arcsin(.998*np.sin(a))*2/pi
+    AX={'hips':((0,1000,-60),(0,2000,-60),3),'chest':((0,1000,-40),(0,2000,-40),3),'viscera':((0,1000,-60),(0,2000,-60),3),'heart':((0,1000,200),(0,2000,200),2),'skull':((0,2000,190),(0,3000,190),2),'jaw':((0,2000,190),(0,3000,190),2)}
+    for s in (-1,1):
+        for a,b in (('arm','elbow'),('elbow','hand'),('hand','claws'),('thigh','shin'),('shin','paw')):AX[a+str(s)]=(PIV[a+str(s)],PIV[b+str(s)],1)
+        AX[f'claws{s}']=(PIV[f'hand{s}'],PIV[f'claws{s}'],1);AX[f'paw{s}']=((337*s,60,-100),(337*s,60,300),1)
+    def chart(p,own,slot,e,times=8):
+        uv=np.zeros((len(p),2))
+        for i in np.unique(own):
+            m=own==i;a,b,k=AX[NAMES[i]];a,b=A3(*a),A3(*b);d=(b-a)/np.linalg.norm(b-a);q=p[m]-a;l=q@d;q=q-l[:,None]*d
+            u=np.cross(d,A3(1,0,0) if abs(d[0])<.8 else A3(0,0,1));u/=np.linalg.norm(u);w=np.cross(d,u);ang=np.arctan2(q@w,q@u)
+            k_,l_=(({1:3,2:5,3:8}[k],78) if slot==0 else (k,185));uv[m]=np.stack([tri_(k_*ang+.7),tri_(l/l_*pi+.4)],1)
+        uv=relax(uv,e,3 if slot==0 else times)*.20+.25;slot=1 if slot==3 else slot
+        return uv+[(slot%2)*.5,(slot//2)*.5]
+
+    # ---- joint weights -------------------------------------------------------
+    def across(p,piv,ax,band):
+        t=np.clip(.5+((p-A3(*piv))@A3(*ax))/(2*band),0,1);return t*t*(3-2*t)
+    TAIL=[(0,1385,-190,118),(0,1330,-330,104),(0,1190,-505,82),(-14,985,-665,63),(-44,790,-835,47),(-70,668,-1030,35),(-66,640,-1230,26),(-30,700,-1410,20)]
+    def lash(p,own,W):
+        # The tail hangs from the pelvis and borrows the thorax towards its tip, so it
+        # lashes against every twist. Flesh, vertebrae and hook share one gradient.
+        m=(own==IDX['hips'])&(p[:,2]<-300)&(p[:,1]<1420);w=.49*ramp(-p[:,2],340,1150);W[m]=0;W[m,IDX['hips']]=1-w[m];W[m,IDX['chest']]=w[m]
+    def weigh(p,own,e,times=14):
+        W=np.zeros((len(p),len(NAMES)));W[np.arange(len(p)),own]=1;name=np.array(NAMES)[own];s=np.where(p[:,0]>0,1,-1);q=p.copy();q[:,0]=abs(q[:,0])
+        base=np.array([n.rstrip('-1') for n in name])
+        def put(m,a,b,w):
+            # b takes the weight w
+            W[m]=0;k=np.nonzero(m)[0]
+            for S in (-1,1):
+                z=k[s[k]==S];A=IDX[a.replace('#',str(S))];B=IDX[b.replace('#',str(S))];W[z,A]=1-w[z];W[z,B]+=w[z]
+        gird=across(q,(440,2240,-12),(.9,-.42,0),105);bend=across(q,(626,1718,-36),(.18,-.92,.36),85);wrist=across(q,(598,1288,374),(.03,-.9,.44),55)
+        # The left forearm is one bone with its blade, so nothing there follows the wrist.
+        wrist=np.where(p[:,0]>0,0,wrist)
+        arm=np.isin(base,('arm','elbow','hand'))
+        m=arm&(bend<=0);put(m,'chest','arm#',gird);m=arm&(bend>0)&(bend<1);put(m,'arm#','elbow#',bend);m=arm&(bend>=1);put(m,'elbow#','hand#',wrist)
+        hipw=across(q,PIV['thigh1']-A3(0,17,0),(.35,-.93,.1),120);knee=across(q,PIV['shin1'],(.139,-.988,.073),105);ank=across(q,PIV['paw1'],(.03,-.93,.33),56)
+        leg=np.isin(base,('thigh','shin'))
+        m=leg&(knee<=0);put(m,'hips','thigh#',hipw);m=leg&(knee>0)&(knee<1);put(m,'thigh#','shin#',knee);m=leg&(knee>=1);put(m,'shin#','paw#',ank)
+        m=base=='chest';w=ramp(p[:,1],2390,2580)*.8*(q[:,0]<230)*ramp(p[:,2],-190,20);g=gird*ramp(p[:,1],1950,2100);z=m&(g>0);put(z,'chest','arm#',g);z=m&(g<=0)&(w>0);W[z]=0;W[z,IDX['chest']]=1-w[z];W[z,IDX['skull']]=w[z]
+        w=1-ramp(p[:,1],1330,1500);z=m&(w>0)&(g<=0);W[z]=0;W[z,IDX['chest']]=1-w[z];W[z,IDX['hips']]=w[z]
+        lash(p,own,W)
+        W=relax(W,e,times)
+        for k in (6,3):
+            third=np.sort(W,axis=1)[:,-3][:,None];W=np.maximum(0,W-third);W/=np.maximum(1e-9,W.sum(1))[:,None];W=relax(W,e,k)
+        return W
+
+    mix=lambda a,b,k:a*(1-k[:,None])+b*k[:,None]
+    PAL=dict(skin=(0x7b6c63,0x4f4442,0x40353c),pale=(0xb7a68b,0x8a7663),raw=(0x7c1710,0xe0644a),fat=0xa88c62,vein=0x36242f,bone=(0xc8b793,0x8a7557),horn=(0x342b29,0x65564a),edge=0xe8d4b8)
+    parts=[]
+    rw=np.random.RandomState(77);CUTS=[];SCARS=[];DRIPS=[]
+    unit=lambda v:A3(*v)/np.linalg.norm(A3(*v))
+    def claw(c,d,n,length,count=3,gap=46,w=13,deep=15,bend=.12,drip=3):
+        # Parallel rakes of one paw. The middle talon bites deepest and longest.
+        c,n=A3(*c),unit(n);d=A3(*d);d=unit(d-(d@n)*n);q=np.cross(n,d)
+        for i in range(count):
+            o=i-(count-1)/2;k=1-.20*abs(o)-.08*rw.rand();a=[c+q*(o*gap*(1+.10*t)+bend*length*(t*t-.3))+d*(t*length*.5*k+18*o) for t in np.linspace(-1,1,7)];CUTS.append((np.array(a),n,w*k,deep*k))
+            for _ in range(drip):j=rw.randint(3,7);DRIPS.append((a[j],n,120+210*rw.rand(),6.5+5.5*rw.rand()))
+    def scar(pts,n,w=10):SCARS.append((np.array(pts,float),unit(n),w))
+    def gap_to(p,pts,n,reach=130):
+        # Distance to a polyline seen along the surface normal, and arc length along it.
+        G=np.full(len(p),1e4);S_all=np.zeros(len(p));near=np.nonzero(((p>pts.min(0)-150)&(p<pts.max(0)+150)).all(1))[0];p=p[near];g=np.full(len(p),1e4);s_=np.zeros(len(p));acc=0
+        for a,b in zip(pts[:-1],pts[1:]):
+            d=b-a;d=d-(d@n)*n;L=np.linalg.norm(d);q=p-a;h=q@n;q=q-h[:,None]*n;t=np.clip(q@d/(L*L),0,1);r=np.linalg.norm(q-t[:,None]*d,axis=1);r=np.where(abs(h)<reach,r,1e4);m=r<g;g[m]=r[m];s_[m]=acc+t[m]*L;acc+=L
+        G[near]=g;S_all[near]=s_;return G,S_all,acc
+    def flesh(clay,pale=None,raw=None,rough=1.,seed=3,hurt=False):
+        p,t,own=clay.build();e=edges_of(t);p=relax(p,e,3);nor=facing(p,t);W=weigh(p,own,e);uv=chart(p,own,0,e);m=p/1000;x,y,z=m.T
+        # Leathery hide: slack folds, pores and long tendon ridges. Raw tissue only where it was flayed.
+        warp=perlin(m/.09,seed)[:,None]*.03;Fa,_r=cells((m+warp)*[1,.72,1]/.030,seed+2);Fb,_r2=cells((m+warp)/.082,seed+3);fold=ramp(Fa,.0,.55)*-1.;fold=-.9*ramp(Fa,.35,.75)-1.1*ramp(Fb,.45,.8);pore=perlin(m/.014,seed+6);lump=fbm(m/.13,seed,2)
+        joints=np.max([np.exp(-(np.linalg.norm(np.stack([abs(p[:,0]),p[:,1],p[:,2]],1)-A3(*j_),axis=1)/110)**2) for j_ in ((626,1718,20),(598,1288,374),(297,809,150),(338,150,-20),(0,2430,190),(120,1480,60))],0);slack=1-2*np.abs(perlin((m+warp)*[8,46,8],seed+7));fold=fold+1.6*joints*slack
+        bare=np.zeros(len(p)) if raw is None else np.clip(raw(x,y,z),0,1);bare=ramp(bare+.42*fbm(m/.07,seed+4,2),.38,.62);lip=np.exp(-((bare-.5)/.24)**2)
+        slit=np.zeros(len(p));dig=np.zeros(len(p));rim=np.zeros(len(p));weal=np.zeros(len(p));tick=np.zeros(len(p));blood=np.zeros(len(p))
+        if hurt:
+            jag=perlin(m/.022,seed+31)*5
+            for pts,n_,w,deep in CUTS:
+                g,a_,L=gap_to(p,pts,n_);k=(nor@n_>-.1);taper_=np.sin(pi*np.clip(a_/L,.02,.98))**.55;g=(g+jag*.5)/(w*np.maximum(taper_,.12));slit=np.maximum(slit,k*np.exp(-np.maximum(g-.62,0)**2*7.));dig=np.maximum(dig,k*deep*taper_*np.exp(-(g*g*.9)**2));rim=np.maximum(rim,k*taper_*np.exp(-((g-1.75)/.55)**2))
+            for pts,n_,w in SCARS:
+                g,a_,L=gap_to(p,pts,n_);k=(nor@n_>-.1)*np.sin(pi*np.clip(a_/L,.02,.98))**.4;weal=np.maximum(weal,k*np.exp(-((g+jag*.4)/w)**2));tick=np.maximum(tick,k*np.exp(-((g-2.3*w)/6.5)**2)*np.exp(-((a_/40-np.round(a_/40))*40/6.5)**2));weal=np.maximum(weal,.55*k*(g<2.4*w)*np.exp(-((a_/40-np.round(a_/40))*40/4.5)**2))
+            for c_,n_,L,w in DRIPS:
+                side_=unit(np.cross(n_,A3(0,1,0)));near=np.nonzero((abs(p-c_)<L+140).all(1))[0];q=p[near]-c_;h=-q[:,1];lat=q@side_+7*perlin(np.stack([h/60,h*0+c_[0],h*0],1),5);blood[near]=np.maximum(blood[near],(nor[near]@n_>.0)*(abs(q@n_)<130)*(h>-6)*np.exp(-(lat/(w*(1-.45*np.clip(h/L,0,1))))**2)*ramp(-h,-L,-.55*L))
+        fibre=1-2*np.abs(perlin(m*[52,9,52],seed+8))
+        d=rough*(2.6*lump+(1-bare)*(2.2*fold+.7*pore)+bare*(-6.0+4.2*fibre)+2.6*lip)-dig+3.4*rim+3.6*weal-3.*tick+1.0*blood;p=p+nor*d[:,None];rel=d-relax(d[:,None],e,9)[:,0];cav=np.clip(rel/2.4,-1,1)
+        cav=cav*(1-.6*slit)
+        c=mix(tint(PAL['skin'][0])[None],tint(PAL['skin'][1])[None],ramp(fbm(m/.2,seed+12),-.35,.4));c=mix(c,tint(PAL['skin'][2])[None],.7*ramp(fbm(m/.1,seed+15),.05,.5))
+        if pale is not None:
+            k=np.clip(pale(x,y,z),0,1);c=mix(c,mix(tint(PAL['pale'][0])[None],tint(PAL['pale'][1])[None],ramp(fbm(m/.06,seed+17),-.3,.4)),k)
+        v=ramp(1-np.abs(perlin(m/.075+.3*perlin(m/.04,3)[:,None],seed+20))/.06,0,1);c=mix(c,tint(PAL['vein'])[None],.55*v*(1-bare))
+        meat=mix(tint(PAL['raw'][0])[None],tint(PAL['raw'][1])[None],ramp(fibre,-.7,.8));meat=mix(meat,tint(PAL['fat'])[None],.35*ramp(perlin(m*[30,6,30],seed+25),.4,.8))
+        if hurt:c=mix(c,tint(0x1f1719)[None],.62*ramp(fbm(m/.16,seed+41,3),.10,.42)*(1-bare));c=mix(c,tint(0x6b2a2a)[None],.45*ramp(fbm(m/.11,seed+44,2),.12,.5)*(1-bare))
+        # Bruised halo, then the wound bed, clotted edge, healed weals and dried runs.
+        if hurt:
+            halo=np.clip(relax(np.maximum(slit,bare)[:,None],e,26)[:,0]*2.2,0,1);c=mix(c,tint(0x5a1f2c)[None],.72*halo*(1-bare));c=mix(c,tint(0xe0b0a0)[None],.85*np.clip(weal,0,1));c=mix(c,tint(0x2a1214)[None],.85*tick)
+            bed=mix(tint(0xb82012)[None],tint(0x1e0202)[None],np.clip((dig-2)/8,0,1));c=mix(c,tint(0xc0604c)[None],.62*rim*(1-slit))
+        c=mix(c,meat,bare);c=mix(c,tint(0x1a0808)[None],.6*lip*bare)
+        if hurt:c=mix(c,bed,np.clip(slit*1.15,0,1));c=mix(c,tint(0x7a0c07)[None],.96*np.clip(blood*1.7,0,1)*(1-.6*slit))
+        soot=ramp(-y,-1.0,-.35)*.62+ramp(abs(x),.50,.62)*ramp(-y,-1.75,-1.22)*.66;c=c*(1-np.clip(soot,0,.66))[:,None]
+        c=c*(1+.42*np.where(cav>0,cav*.8,cav*1.2))[:,None];parts.append((p,t,np.clip(c,0,1),uv,W));return p
+    def hard(clay,seed=40,rigid=True,relief=None,edge=None,rough=1.,tones=None,stain=None):
+        p,t,own=clay.build();e=edges_of(t);p=relax(p,e,2);nor=facing(p,t);m=p/1000;uv=chart(p,own,clay.slot,e,5);W=np.zeros((len(p),len(NAMES)));W[np.arange(len(p)),own]=1
+        if not rigid:W=weigh(p,own,e,10)
+        else:lash(p,own,W)
+        metal=clay.slot==2;chip=np.minimum(0,perlin(m/.028,seed)+.12);F,rnd=cells(m/.05,seed+2);bite=(rnd>.82)*ramp(1-F/.4,0,1);long=-np.abs(perlin(m*[60,11,60] if clay.slot!=2 else m*40,seed+1))
+        d=rough*(1.2*chip-1.4*bite if metal else 5.0*chip+3.4*long-5.5*bite+3*fbm(m/.05,seed+4,2));extra=relief(p,nor) if relief else 0;d=d+extra
+        p=p+nor*np.asarray(d)[:,None];rel=d-relax(np.asarray(d)[:,None],e,5)[:,0];cav=np.clip(rel/2.2,-1,1)
+        if metal:c=mix(tint(0x4c4541)[None],tint(0x6a5a4e)[None],ramp(fbm(m/.06,seed+5),-.3,.4));c=mix(c,tint(0x5a2a16)[None],.7*ramp(fbm(m/.04,seed+6),.05,.45))
+        else:
+            a,b=tones or PAL['bone' if clay.slot==1 else 'horn'];c=mix(tint(a)[None],tint(b)[None],ramp(fbm(m/.08,seed+5),-.3,.4));c=mix(c,tint(0x24110c)[None],.5*ramp(fbm(m/.05,seed+7),.05,.5))
+        if edge is not None:c=mix(c,tint(PAL['edge'])[None],np.clip(edge(p),0,1))
+        if stain is not None:c=mix(c,tint(0x6a0e08)[None],np.clip(stain(p),0,1))
+        c=c*(1+.5*np.where(cav>0,cav,cav*.95))[:,None];parts.append((p,t,np.clip(c,0,1),uv,W))
+
+    both=(-1,1)
+    def M(s,rows):return [(x*s,y,z,r) for x,y,z,r in rows]
+    class Limb:
+        """Writes one mirrored leg in left-side coordinates."""
+        def __init__(s,clay,side):s.c,s.s=clay,side
+        def add(s,o,rows,k,**kw):s.c.add(o+str(s.s),M(s.s,rows),k,**kw);return s
+        def lump(s,o,c,r,axis,k):s.c.lump(o+str(s.s),(c[0]*s.s,*c[1:]),r,(axis[0]*s.s,*axis[1:]),k);return s
+    TOES=((232,244),(354,330),(480,238))
+    def limb(clay,side):
+        L=Limb(clay,side)
+        # Thigh: four heads of muscle over a thick core, hamstrings and glute behind.
+        L.add('thigh',[(168,1345,-60,142),(240,1140,14,132),(290,960,112,104),(302,835,194,84)],36)
+        L.lump('thigh',(256,1112,108),(94,280,96),(.20,-1,.36),20).lump('thigh',(344,1096,40),(78,276,110),(.10,-1,.34),20).lump('thigh',(220,1006,96),(68,188,80),(.26,-1,.36),18).lump('thigh',(246,1122,-116),(112,280,104),(.24,-1,.42),22).lump('thigh',(182,1336,-172),(134,164,128),(.3,-1,.1),32).lump('thigh',(142,1190,6),(74,190,96),(.3,-1,.1),30)
+        # Shank: a bulky calf that narrows into a rope of tendon.
+        L.add('shin',[(302,812,188,88),(322,670,86,92),(336,500,-44,76),(342,330,-136,62)],26)
+        L.lump('shin',(372,652,8),(78,212,98),(.08,-1,-.72),18).lump('shin',(284,650,4),(72,200,92),(.10,-1,-.72),18).lump('shin',(332,650,126),(50,206,46),(.08,-1,-.76),15)
+        L.add('shin',[(334,520,-112,38),(342,350,-190,44)],16).add('shin',[(342,330,-140,66),(341,230,-92,62),(340,150,-46,66)],20)
+        # Paw: broad knuckled toes and a heel spur that carry the weight.
+        L.add('paw',[(340,160,-52,70),(346,100,34,86),(354,70,138,74)],24).add('paw',[(340,120,-90,48),(338,62,-190,36)],20)
+        for x1,z1 in TOES:L.add('paw',[(346,76,100,54),((346+x1)/2+4,84,(100+z1)/2+14,54),(x1,46,z1,42)],15)
+    # ---- trunk, arms and legs ------------------------------------------------
+    B=Clay(0,6.2)
+    # Rib barrel, sunken belly and pelvis.
+    B.lump('chest',(0,2010,-40),(292,330,232),k=30).lump('viscera',(0,1640,-20),(190,248,136),k=50).lump('hips',(0,1360,-90),(216,128,146),k=50)
+    B.pair('hips',(150,1440,-40),(44,96,96),(.35,1,-.1),30).lump('chest',(0,1600,-140),(70,300,70),k=40)
+    # A vulture's hump carries the cowl. The head hangs in front of it.
+    B.lump('chest',(0,2330,-215),(262,270,205),(0,1,.25),60).lump('chest',(0,2520,-70),(150,150,170),(0,.8,1),60).add('chest',[(0,2360,20,144),(0,2500,100,118)],40)
+    B.pair('chest',(215,2425,-125),(150,260,146),(1,-.60,.12),44).pair('chest',(150,2200,-330),(110,240,78),(.25,1,.15),34,(.2,0,-1))
+    # Chest: two heavy fans that run under the shoulder, parted by the furnace.
+    B.pair('chest',(212,2150,160),(86,186,94),(1,.16,-.30),24).pair('chest',(236,2236,110),(74,200,84),(1,.22,-.22),26)
+    B.pair('chest',(276,1905,-95),(102,296,166),(.32,1,.02),40).pair('chest',(310,2060,-150),(112,198,112),(.6,1,.1),36)
+    for s in both:
+        for j in range(5):
+            y=1985-68*j;q=1-.07*j;B.add('chest',M(s,[(250*q,y+52,-70,20),(276*q,y+4,62,22),(206*q,y-42,176*q,17),(120,y-56,214*q-8*j,7)]),21)
+        for y,x in ((1720,64),(1600,60),(1490,54)):B.lump('viscera',(x*s,y,102-(1720-y)*.12),(58,58,46),k=15)
+        B.lump('hips',(182*s,1600,-10),(64,162,104),(-.10*s,1,0),k=30)
+        B.add('chest',M(s,[(46,2236,170,17),(170,2276,150,19),(300,2322,70,20),(420,2352,10,24)]),16)
+        big=1.37 if s>0 else 1.27
+        # Shoulder in three heads, then biceps, triceps and the brachialis between them.
+        B.lump(f'arm{s}',(480*s,2270,-10),(152,174,152),(s*.6,-1,0),k=44)
+        B.lump(f'arm{s}',(486*s,2205,86),(66*big,176,62*big),(s*.42,-1,-.22),k=24).lump(f'arm{s}',(566*s,2198,0),(74*big,186,84*big),(s*.20,-1,0),k=24,front=(0,0,1)).lump(f'arm{s}',(500*s,2196,-104),(72*big,182,62*big),(s*.45,-1,.12),k=24)
+        B.add(f'arm{s}',M(s,[(440,2230,-20,84),(545,1960,-22,66*big),(626,1722,-40,72)]),34)
+        B.lump(f'arm{s}',(578*s,1968,58),(64*big,186,62*big),(s*.26,-1,-.05),k=24).lump(f'arm{s}',(560*s,1965,-104),(66*big,214,58*big),(s*.28,-1,.10),k=24).lump(f'arm{s}',(628*s,1910,-52),(44*big,170,52*big),(s*.16,-1,.05),k=22).lump(f'arm{s}',(598*s,1880,-122),(40*big,150,40*big),(s*.20,-1,.2),k=22)
+        B.lump(f'elbow{s}',(632*s,1730,-66),(52,64,50),k=22)
+        if s>0:
+            B.add('elbow1',[(636,1735,-20,80),(658,1600,76,112),(636,1450,220,96),(606,1330,332,74),(600,1285,372,66)],30)
+            B.lump('elbow1',(706,1610,80),(66,196,84),(0,-1,.72),k=14).lump('elbow1',(590,1590,128),(58,190,70),(.02,-1,.75),k=14).lump('elbow1',(668,1540,48),(66,196,54),(0,-1,.80),k=12,front=(0,-.7,-1)).add('elbow1',[(604,1660,70,20),(590,1500,196,19),(596,1360,330,16)],9).add('elbow1',[(648,1640,140,22),(630,1470,276,20),(612,1340,384,16)],9)
+        else:
+            B.add('elbow-1',M(s,[(634,1725,-20,86),(646,1610,66,92),(626,1460,210,72),(604,1320,342,52),(600,1285,372,48)]),24)
+            B.lump('elbow-1',(-596,1600,110),(56,182,62),(0,-1,.75),k=12).lump('elbow-1',(-668,1600,40),(58,188,60),(0,-1,.78),k=12)
+    for s in both:limb(B,s)
+    T=TAIL;B.add('hips',T[:6]+[(-70,650,-1130,24)],34)
+    for s in both:B.add('hips',[(x+s*r*.52,y+r*.30,z,r*.60) for x,y,z,r in T[:6]],16).add('hips',[(x+s*r*.40,y-r*.50,z+r*.2,r*.50) for x,y,z,r in T[:5]],14)
+    # Deep separations read at distance: sternum, under the chest, deltoid edge.
+    B.pair(None,(352,2150,170),(14,150,40),(.35,1,-.25),16,(.4,0,1),True).pair(None,(200,2062,236),(16,130,30),(1,.12,-.35),16,(0,0,1),True)
+    B.cut([(0,2230,-440,20),(0,2000,-330,20),(0,1700,-235,16)],22)
+    B.cut([(0,2090,300,74),(0,1996,300,104),(0,1896,290,70)],20,((0,0,1),.9))
+    # Rakes, flayed patches and healed scars are placed where the player looks:
+    # chest, shoulders, thighs and the leading arm. The back carries the oldest ones.
+    claw((-226,2160,236),(.62,-.80,0),(-.22,0,1),330,3,50,15,17)
+    claw((-560,2205,96),(.18,-1,0),(-.65,.1,1),250,3,40,12,13)
+    claw((612,1985,104),(.45,-1,0),(.45,0,1),230,3,40,12,14)
+    claw((262,1105,196),(.42,-1,0),(.22,0,1),300,3,50,15,17)
+    claw((-352,1140,78),(.12,-1,.35),(-1,0,.35),270,2,54,14,15)
+    claw((176,1745,120),(1,.42,-.4),(.7,0,1),230,2,46,12,13)
+    claw((-120,1560,120),(-.8,.6,0),(-.4,0,1),180,2,40,11,12)
+    claw((110,2170,-430),(.66,-1,0),(.1,.2,-1),460,4,66,16,18)
+    claw((-250,1960,-250),(-.5,-1,0),(-.5,0,-1),300,3,52,14,15)
+    claw((-346,640,120),(.3,-1,-.4),(-.1,.3,1),190,3,34,10,10)
+    claw((330,1090,-160),(.2,-1,0),(.6,0,-1),260,3,46,13,14)
+    scar([(92,2290,190),(190,2215,250),(262,2120,240),(300,2030,170)],(.25,.1,1),11)
+    scar([(-330,1290,120),(-262,1190,190),(-190,1100,190),(-160,1010,170)],(-.3,0,1),11)
+    scar([(-640,1660,120),(-676,1540,150),(-650,1430,250)],(-.7,.2,1),9)
+    scar([(-60,2420,-380),(-170,2280,-420),(-230,2110,-380)],(-.2,.3,-1),12)
+    FLAYED=((-.60,2.24,-.02,.085,.12,.13,1.15),(.285,1.93,.02,.09,.15,.13,1.0),(-.345,1.22,.06,.09,.12,.13,1.1),(.375,.63,.02,.085,.13,.10,1.05),(-.20,1.50,-.10,.09,.10,.12,.9),(.20,1.98,-.27,.13,.16,.12,.95),(0,1.05,-.62,.09,.22,.13,.9),(-.05,.72,-.95,.12,.12,.22,1.2))
+    flesh(B,pale=lambda x,y,z:.95*ramp(z,-.02,.14)*ramp(y,1.38,1.62)*(1-ramp(abs(x),.34,.60))+.35*np.exp(-((y-1.10)/.18)**2)*ramp(z,.02,.14),
+        raw=lambda x,y,z:1.25*np.exp(-((x/.15)**2+((y-1.99)/.19)**2))*(z>.05)+.7*np.exp(-((abs(x)-.47)/.07)**2-((y-2.06)/.12)**2)+.95*ramp(z,.0,.06)*np.exp(-((y-1.6)/.17)**2-(x/.030)**2)+.65*np.exp(-((x-.62)/.1)**2-((y-1.42)/.13)**2)+sum(k*np.exp(-((x-a)/ra)**2-((y-b)/rb)**2-((z-c_)/rc)**2) for a,b,c_,ra,rb,rc,k in FLAYED)+.12,hurt=True)
+    # ---- head: a cadaver's face deep inside the cowl -------------------------
+    H=Clay(0,3.4)
+    H.lump('skull',(0,2690,150),(112,124,170),(0,1,0),24).lump('skull',(0,2610,270),(92,100,118),(0,1,.1),26).lump('skull',(0,2560,346),(52,40,86),(0,1,.1),18).lump('skull',(0,2640,352),(26,64,44),(0,1,-.45),16)
+    H.add('chest',[(0,2400,30,104),(0,2530,100,86)],24)
+    # Brow, cheekbone and maxilla run into each other. Then the sockets are dug out.
+    H.pair('skull',(54,2662,352),(27,62,40),(1,.36,-.42),20).pair('skull',(96,2578,322),(24,78,26),(.62,.20,-1),14,(1,0,.6)).pair('skull',(34,2548,398),(17,34,22),(.8,-.35,-.6),12)
+    H.pair(None,(60,2618,416),(40,29,54),(.12,1,.1),10,(.25,.05,1),True).pair(None,(62,2616,372),(27,21,30),(0,1,0),8,(.2,0,1),True)
+    H.pair(None,(12,2583,432),(12,33,40),(-.34,1,-.1),5,(0,0,1),True).pair(None,(96,2526,326),(30,46,64),(.1,1,.2),14,(1,0,.2),True).pair(None,(142,2650,250),(34,60,80),(0,1,0),20,(1,0,.3),True)
+    # Torn cheeks: skin straps left between the skull and the fallen jaw.
+    for s in both:
+        for x0,x1,z0,z1,r in ((108,88,300,276,14),(101,80,330,306,8)):H.add('skull',M(s,[(x0,2560,z0,r*1.5),((x0+x1)/2-5,2468,(z0+z1)/2-6,r*.7),(x1,2386,z1,r*1.2)]),7)
+    flesh(H,pale=lambda x,y,z:1.0*ramp(z,.18,.30),raw=lambda x,y,z:.9*(1-ramp(y,2.505,2.54))*ramp(z,.2,.3)+.55*np.exp(-(((abs(x)-.06)/.03)**2+((y-2.612)/.022)**2))+.2*ramp(-z,-.2,0),rough=.55,seed=9)
+    # The jaw hangs unhinged and narrow. Its corners fall, so the mouth never smiles.
+    J=Clay(0,3.4)
+    J.pair('jaw',(92,2462,262),(17,92,34),(-.16,-1,.40),12,(1,0,.2)).pair('jaw',(60,2372,344),(20,82,30),(-.62,-.24,1),12,(1,0,.6)).lump('jaw',(0,2344,402),(46,34,28),(0,1,.2),14).add('jaw',[(0,2334,404,21),(0,2296,414,15),(0,2258,408,6)],12)
+    J.lump('jaw',(0,2352,316),(64,20,84),(0,1,.2),16).lump('jaw',(0,2368,322),(27,13,66),(0,1,.30),7)
+    flesh(J,pale=lambda x,y,z:1.0*ramp(z,.24,.33)*(1-ramp(y,2.39,2.41)*(abs(x)<.05)),raw=lambda x,y,z:.95*(abs(x)<.058)*ramp(y,2.36,2.385)*(z<.385),rough=.45,seed=13)
+    # ---- hands: a clawed right hand. The left forearm has none, it grows into the blade --
+    K=Clay(0,4.2)
+    FA=unit(PIV['hand1']-PIV['elbow1']);lat=A3(1,0,0);lat=unit(lat-(lat@FA)*FA);low=np.cross(FA,lat);low=low if low[1]<0 else -low
+    vt=-FA;hz=unit(-cos(.62)*low+sin(.62)*lat);side=unit(np.cross(hz,vt));O_=PIV['hand1'];at=lambda u,v,w=0:tuple(O_+hz*u+vt*v+side*w)
+    K.add('hand-1',[(-598,1300,364,48),(-604,1212,412,58),(-606,1140,444,48)],14,((1,0,0),.95))
+    F_=[(-548,1140,446,-520,1010,520,-512,890,512),(-596,1122,466,-590,972,548,-588,832,530),(-646,1136,452,-668,1000,520,-680,872,500)]
+    for a in F_:K.add('claws-1',[(*a[:3],27),(*[(p+q)/2 for p,q in zip(a[:3],a[3:6])],22),(*a[3:6],25),(*[(p+q)/2 for p,q in zip(a[3:6],a[6:])],18),(*a[6:],19)],9)
+    K.add('hand-1',[(-556,1240,412,30),(-502,1180,476,24),(-476,1110,520,19)],10)
+    # Flesh tapers onto the bone in torn tongues. Tendons run on over the flat of the blade.
+    K.add('elbow1',[(*at(6,90),70),(*at(14,-20),60),(*at(26,-130),38),(*at(34,-250),9)],22,((*side,),.80))
+    for w_,u0,u1,l,r0 in ((1,58,96,330,17),(1,8,40,430,15),(1,-34,-6,250,13),(-1,54,92,300,16),(-1,4,34,400,15),(-1,-36,-4,270,13)):
+        K.add('elbow1',[(*at(u0+(u1-u0)*t,130-(130+l)*t,w_*(58-36*min(1,t*1.5))),r0*(1-.74*t)) for t in np.linspace(0,1,7)],9,sub=2)
+    flesh(K,raw=lambda x,y,z:.95*(x>0)*ramp(-y,-1.36,-1.20),rough=.6,seed=17)
+    # Ember gland on the right forearm. The engine can use its mouth as a muzzle.
+    G=Clay(0,4.)
+    G.add('elbow-1',[(-672,1690,20,34),(-732,1580,120,78),(-742,1450,262,98),(-712,1345,380,76)],18).add('elbow-1',[(-650,1560,130,50),(-650,1440,250,50)],24).cut([(-704,1312,424,60),(-722,1390,336,54),(-738,1470,240,24)],8)
+    for j in range(7):
+        a=j*2*pi/7+.3;u=A3(cos(a),.62*sin(a),.78*sin(a));c=A3(-712,1345,380);f=A3(.14,-.62,.77);G.add('elbow-1',[(*(c+u*70-f*40),20),(*(c+u*84+f*34),19),(*(c+u*58+f*96),12),(*(c+u*22+f*126),3)],8)
+    flesh(G,raw=lambda x,y,z:.85*ramp(z,.3,.40)+.12,rough=.8,seed=21)
+    # ---- keratin cowl --------------------------------------------------------
+    # Broad overlapping plates close into a pointed arch. The brim overhangs the face.
+    OG=96;C0,R0=A3(0,2640,96),A3(240+OG,330,400);C1,R1=A3(0,2616,104),A3(202+OG,290,376)
+    def ogive(C,Rr,step=None):
+        def f(X,Y,Z):
+            a,b,c=(np.abs(X-C[0])+OG)/Rr[0],(Y-C[1])/Rr[1],(Z-C[2])/Rr[2];k=np.sqrt(a*a+b*b+c*c);d=k*(k-1)/np.maximum(1e-5,np.sqrt((a/Rr[0])**2+(b/Rr[1])**2+(c/Rr[2])**2))
+            return d if step is None else d-step(X,Y,Z)
+        return f
+    brim=lambda y:np.where(y<2700,226+.80*(y-2470),410+.62*(y-2700))
+    def band(X,Y,Z):return (brim(Y)-Z+.20*np.abs(X))/214+.05*np.sin(Y/39.)+.02*np.sin(Y/11.)+.02
+    def plates(X,Y,Z):t=band(X,Y,Z);w=t-np.floor(t);return 34*np.exp(-w*2.6)-8
+    Q=Clay(3,4.4);lo,hi=A3(-280,2280,-350),A3(280,3020,560)
+    Q.fn('skull',ogive(C0,R0,plates),lo,hi,4).add('skull',[(0,2880,430,20),(0,2928,300,34),(0,2938,90,40),(0,2926,-120,32),(0,2914,-350,6)],20,((1,0,0),.42))
+    for s in both:
+        # Heavy natural horns, swept out and back.
+        Q.add('skull',M(s,[(120,2758,170,62),(215,2816,118,61),(324,2862,36,51),(406,2934,-78,37),(434,3010,-200,21),(418,3056,-280,5)]),24)
+        Q.add('skull',M(s,[(170,2844,16,36),(224,2902,-68,26),(251,2954,-182,6)]),16)
+        # The lower corner of the cowl grows into one broad pointed plate.
+        Q.add('skull',M(s,[(206,2560,120,88),(222,2450,96,84),(226,2350,92,48),(214,2262,108,5)]),20,((1,.08,.25),.30))
+        Q.add('skull',M(s,[(212,2560,-60,96),(232,2440,-70,80),(240,2340,-56,40),(238,2270,-40,5)]),20,((1,.08,-.2),.30))
+    Q.fn(None,ogive(C1,R1),lo,hi,6,True).fn(None,lambda X,Y,Z:(brim(Y)-Z+0*X)*.75,(-330,2260,60),(330,3020,640),5,True).fn(None,lambda X,Y,Z:np.where(np.abs(X)<168,Y-2410+.3*np.abs(X)+.18*Z,60.)+0*Z,(-330,2180,-360),(330,2480,640),8,True)
+    rs=np.random.RandomState(8)
+    for i in range(11):
+        y=2450+430*(i+.5)/11;s=1 if i%2 else -1;z=float(brim(np.array(y)));g=1-((y-2631)/306)**2-((z-120)/415)**2
+        if g>.03:x=max(0,(218+OG)*math.sqrt(g)-OG);r=10+17*rs.rand();Q.cut([(x*s*1.05,y,z+4,r),(x*s*.95,y+6,z-r*1.8,r*.35)],4,sub=1)
+    for i,(y,l) in enumerate(((2560,46),(2618,74),(2668,40),(2716,92),(2768,52),(2818,70))):
+        z=float(brim(np.array(y)))-16;g=1-((y-2640)/326)**2-((z-96)/396)**2
+        if g<.02:continue
+        x=max(0,(236+OG)*math.sqrt(g)-OG)
+        for s in both:o=A3(.75*s*min(1,x/150),.16+(y-2655)/420,.60);o/=np.linalg.norm(o);p=A3(x*s,y,z);l_=l*(.8+.4*rs.rand());Q.add('skull',[(*(p-o*26),21),(*(p+o*l_*.4),13),(*(p+o*l_+A3(0,.12*l_,0)),2.5)],14,sub=2)
+    def growth(p,nor):
+        # Growth lines follow each plate edge; a few cracks cross them.
+        w=band(*p.T);w=w-np.floor(w);hornc=ramp(abs(p[:,0]),215,260);r=np.linalg.norm(p-A3(0,2700,120),axis=1);return (1-hornc)*(1.5*np.sin(w*52+2*perlin(p/70,5))*ramp(w,.05,.3)-6*np.exp(-(perlin(p*[1/70,1/70,1/260],77)/.045)**2))+hornc*(3.2*np.sin(r/8.5+2*perlin(p/60,6)))
+    def plate_edge(p):
+        w=band(*p.T);w=w-np.floor(w);h=ramp(abs(p[:,0]),225,262);return .80*(1-h)*np.exp(-w*13)+.75*h*ramp(np.linalg.norm(p-A3(0,2700,120),axis=1),380,560)
+    hard(Q,relief=growth,edge=plate_edge,rough=.42)
+    # ---- the scythe ----------------------------------------------------------
+    # One bone from the elbow to the tip: it surfaces halfway down the forearm and hooks like a talon.
+    Z=Clay(1,4.2)
+    def arc(a,b,sag):
+        a,b=A3(*a),A3(*b);d=b-a;L=np.linalg.norm(d);m=(a+b)/2;n=A3(-d[1],d[0])/L;n=n if n[0]>0 else -n;r=(L*L/4+sag*sag)/(2*sag);return m-n*(r-sag),r
+    TIP=(-215,-1175);(cO,rO),(cI,rI)=arc((112,330),TIP,300),arc((-40,95),TIP,150)
+    def plane(X,Y,Z_):X,Y,Z_=X-O_[0],Y-O_[1],Z_-O_[2];return X*hz[0]+Y*hz[1]+Z_*hz[2],X*vt[0]+Y*vt[1]+Z_*vt[2],X*side[0]+Y*side[1]+Z_*side[2]
+    def edge_gap(X,Y,Z_):u,v,w=plane(X,Y,Z_);return np.sqrt((u-cI[0])**2+(v-cI[1])**2)-rI
+    def crescent(X,Y,Z_):
+        u,v,w=plane(X,Y,Z_);do=np.sqrt((u-cO[0])**2+(v-cO[1])**2)-rO;di=np.sqrt((u-cI[0])**2+(v-cI[1])**2)-rI
+        th=2.4+np.clip(di,0,95)*.19-np.clip(di-120,0,80)*.10;return np.maximum(np.maximum(do,-di),(np.abs(w)-th)*.93)
+    corners=np.array([O_+hz*u+vt*v+side*w for u in (-270,400) for v in (-1230,380) for w in (-44,44)])
+    Z.fn('elbow1',crescent,corners.min(0),corners.max(0),4)
+    # Spurs along the spine and a knuckle of bone where the hand used to be.
+    for i in range(7):
+        v=235-185*i;u=cO[0]+math.sqrt(max(1,rO**2-(v-cO[1])**2));l=74-9*i;q=lambda a,b:tuple(O_+hz*a+vt*b);Z.add('elbow1',[(*q(u-34,v-20),26),(*q(u+l*.35,v+l*.35),15),(*q(u+l*.7,v+l),3)],14,(side,.6),sub=3)
+    Z.add('elbow1',[(*at(74,330),30),(*at(88,210),56),(*at(72,70),76),(*at(66,-90),74),(*at(84,-300),50),(*at(104,-520),16)],24,((*side,),.60))
+    Z.add('elbow1',[(*at(-22,120),34),(*at(-22,-20),44),(*at(-6,-190),24),(*at(16,-330),7)],20,((*side,),.70))
+    rs=np.random.RandomState(21)
+    for i in range(7):
+        v=-60-960*(i+.5)/7;u=cI[0]+math.sqrt(max(1,rI**2-(v-cI[1])**2));l=9+20*rs.rand();q=lambda a,b:tuple(O_+hz*a+vt*b);Z.cut([(*q(u-6,v),l),(*q(u+l*1.2,v+l*.8),l*.3)],3,(side,3.),sub=1)
+    Z.add('elbow1',[(660,1710,-30,66),(700,1800,-150,50),(730,1920,-300,28),(734,2030,-420,5)],18,((1,0,0),.7))
+    S_=Clay(3,4.4)
+    x,y,z,r=TAIL[-1];S_.add('hips',[(x-10,y-22,z+50,25),(x+6,y+22,z-28,34),(x+42,y+120,z-86,34),(x+92,y+238,z-64,24),(x+128,y+330,z+26,11),(x+138,y+372,z+92,2.6)],10,((1,.1,.2),.42)).add('hips',[(x,y+10,z-10,22),(x-34,y+64,z-74,13),(x-46,y+92,z-128,3)],9,sub=3)
+    for i,(c,r,ax) in enumerate((((452,2368,-18),(134,128,158),(.62,1,0)),((580,2288,-12),(116,160,162),(1,.46,0)),((652,2136,-14),(96,160,140),(1,.06,0)),((672,1980,-22),(80,140,112),(1,-.06,0)))):
+        n=A3(*ax);n/=np.linalg.norm(n);dn=A3(n[1],-n[0],0);c=A3(*c)+n*8
+        S_.lump('arm1',c,(r[0]*.42,r[1],r[2]),dn,6,(0,0,1)).add('arm1',[(*(c+dn*r[1]*.55),r[0]*.36),(*(c+dn*r[1]*1.02+n*20),r[0]*.17),(*(c+dn*r[1]*1.32+n*44),3)],16,sub=3)
+    for (c,r,t) in (((716,1640,30),(30,140,84),0),((716,1530,118),(28,140,78),1),((690,1420,214),(26,130,66),2)):S_.lump('elbow1',c,r,(.10-.12*t,-1,.75),7,(0,.6,1)).add('elbow1',[(c[0]+6,c[1]+20,c[2]-20,26),(c[0]+44,c[1]+96,c[2]-92,15),(c[0]+58,c[1]+168,c[2]-150,3)],14,sub=3)
+    hard(S_,seed=81,relief=lambda p,nor:1.6*np.sin(p[:,1]/9.5+1.8*perlin(p/80,6)),edge=lambda p:.55*ramp(perlin(p/50,8),.1,.5),rough=.6)
+    def blade_edge(p):
+        g=edge_gap(*p.T);u,v,w=plane(*p.T);on=(np.abs(w)<30)*(v<40)*(u<330);return on*(1.0*np.exp(-np.maximum(g-2,0)/34))
+    def blade_relief(p,nor):
+        g=edge_gap(*p.T);u,v,w=plane(*p.T);on=(np.abs(w)<30)*(v<60);return on*(2.2*np.sin(g/9.5+1.5*perlin(p/90,4))*ramp(g,40,90)-7*np.exp(-((g-52-14*perlin(p/160,9))/6)**2))
+    hard(Z,seed=60,relief=blade_relief,edge=blade_edge,rough=.45,tones=(0xc3967a,0x63402f),stain=lambda p:.88*(plane(*p.T)[1]<-250)*(p[:,2]>300)*ramp(perlin(p*[1/60,1/150,1/60],91)+.75*np.exp(-np.maximum(edge_gap(*p.T),0)/46)+.35*ramp(-plane(*p.T)[1],600,1000),.42,.78))
+    # ---- claws, teeth, dorsal thorns, ribs around the heart --------------------
+    N=Clay(3,3.6)
+    for a in F_:
+        x,y,z=a[6:];N.add('claws-1',[(x,y+18,z+2,17),(x-2,y-70,z+16,16),(x-4,y-158,z-16,10),(x-4,y-214,z-74,2)],5,((1,0,0),.7))
+    N.add('hand-1',[(-476,1112,518,15),(-466,1040,540,12),(-474,968,520,2)],5)
+    for s in both:
+        L=Limb(N,s)
+        for x1,z1 in TOES:o=(x1-346)*.16;L.add('paw',[(x1-o*.3,62,z1-26,36),(x1+o*.6,56,z1+44,27),(x1+o*1.4,8,z1+112,4)],7)
+        L.add('paw',[(338,66,-176,31),(337,40,-236,20),(337,8,-272,4)],8).add('shin',[(342,322,-172,38),(342,366,-250,25),(343,440,-300,4)],12)
+        # Keratin caps the knee and runs down the shin like a greave.
+        L.lump('thigh',(301,856,256),(70,78,42),(0,1,-.10),8).add('thigh',[(301,884,272,36),(303,944,292,20),(304,1000,288,4)],14)
+        for x,y,z,w,h in ((307,764,268,60,64),(316,672,214,53,62),(325,584,150,44,58),(332,506,84,35,50)):L.lump('shin',(x,y,z),(w,h,30),(.06,-1,-.50),5).add('shin',[(x,y+h*.35,z+14,w*.34),(x,y+h*.95,z+36,w*.20),(x,y+h*1.25,z+44,3)],10)
+    hard(N,seed=50,rough=.7,relief=lambda p,nor:2.0*ramp(p[:,1],470,540)*np.sin(p[:,1]/7.5+2*perlin(p/70,6)),edge=lambda p:.6*ramp(p[:,1],470,540)*ramp(perlin(p/45,8),.05,.5))
+    T_=Clay(1,2.6)
+    for s in both:
+        # Uneven fangs with clear gaps. Neighbours must not fuse into a slab.
+        for i,(lu,ll) in enumerate(((50,44),(88,78),(46,40),(68,56))):
+            t=(i+.5)/4;x=2+58*t;z=430-100*t*t;l=lu*(.92+.16*R.rand());a=5*(R.rand()-.5);T_.add('skull',M(s,[(x*.92,2542,z-12,7.5),(x*.94+a*.4,2530-l*.5,z+4,6.2),(x*.92+a,2526-l,z-6,1.3)]),1.5,sub=3)
+            x=3+56*t;z=424-94*t*t;l=ll*(.92+.16*R.rand());a=5*(R.rand()-.5);T_.add('jaw',M(s,[(x,2350+18*t,z-10,7.5),(x*1.03+a*.4,2362+18*t+l*.5,z+4,6.2),(x*1.02+a,2362+18*t+l,z-4,1.3)]),1.5,sub=3)
+    hard(T_,seed=44,rough=.2,tones=(0xd6c8a6,0xa48a62),stain=lambda p:.8*ramp(perlin(p/26,93)+.9*np.exp(-np.minimum(abs(p[:,1]-2532),abs(p[:,1]-2366))/14),.42,.8))
+    V=Clay(1,4.6)
+    for i in range(9):
+        t=i/8;y=2500-1050*t;z=np.interp(y,[1400,1700,2000,2250,2400,2500],[-190,-232,-355,-455,-430,-385]);l=60+150*sin(pi*(.18+.72*(1-t)))**1.5;V.add('chest' if y>1500 else 'hips',[(0,y,z+34,34),(0,y+l*.22,z-l*.5,20),(0,y+l*.10,z-l,3)],12,((1,0,0),.62))
+    for s in both:
+        for y0,y1,l in ((2098,2062,.86),(2030,1998,.72),(1952,1938,.8),(1890,1886,.6)):V.add('chest',M(s,[(172,y0,214,20),(124,y0-6,300,17),(122-90*l,(y0+y1)/2,350,12),(110-100*l,y1,346,3)]),8)
+    c=smooth_curve(TAIL,10);d=np.r_[0,np.cumsum(np.linalg.norm(np.diff(c[:,:3],axis=0),axis=1))];n=19
+    for i in range(n):
+        t=(i+.5)/n*d[-1];x,y,z,r=(np.interp(t,d,c[:,j]) for j in range(4));u=A3(*(np.interp(min(d[-1],t+20),d,c[:,j])-np.interp(t-20,d,c[:,j]) for j in range(3)));u/=np.linalg.norm(u);up=np.cross(u,A3(1,0,0));up=up if up[1]>0 else -up;c0=A3(x,y,z);bare=i/n>.50;q=c0+up*(0 if bare else r*.62)
+        V.lump('hips',q,((r*1.02 if bare else r*.42),(d[-1]/n)*.44,(r*.92 if bare else r*.5)),u,5,up)
+        l=(34+66*sin(pi*min(1,(i+2.5)/(n+2))))*(.75+.3*(i%2));b=q+up*r*(.55 if bare else .25);V.add('hips',[(*b,r*.38+5),(*(b+up*l*.5-u*-l*.22),r*.2+4),(*(b+up*l*.86+u*l*.62),2.6)],7,sub=2)
+        if bare:
+            for S in both:side_=np.cross(up,u)*S;V.add('hips',[(*(c0+side_*r*.6),r*.34),(*(c0+side_*r*1.55+u*r*.7),3)],5,sub=1)
+    hard(V,seed=47)
+    # ---- few forged implants ---------------------------------------------------
+    I=Clay(2,3.8)
+    def ring(owner,c,ax,r,t,k=5,n=18):
+        ax=A3(*ax)/np.linalg.norm(ax);u=np.cross(ax,A3(0,1,0));u/=np.linalg.norm(u);w=np.cross(ax,u);I.add(owner,[(*(A3(*c)+r*(cos(a)*u+sin(a)*w)),t) for a in np.linspace(0,2*pi,n+1)],k,sub=2)
+    ring('elbow-1',(-738,1475,236),(.05,-.66,.75),103,13);ring('elbow-1',(-728,1580,122),(.1,-.62,.78),86,10)
+    for i,y in enumerate((1690,1622,1556,1492)):
+        z=112-(1690-y)*.14;t=(8,-10,6,-4)[i];I.add('viscera',[(-66,y-t,z-10,10),(-64,y-t,z+36,10),(0,y,z+48,10.5),(64,y+t,z+36,10),(66,y+t,z-10,10)],4,sub=3)
+    for q,d,l,o in (((-330,2330,-250),(-.35,.75,-.55),150,'chest'),((150,2060,-400),(.25,.25,-1),170,'chest'),((318,1180,-150),(.55,.35,-1),120,'thigh1'),((-452,2370,40),(-.35,1,.35),110,'chest')):
+        q,d=A3(*q),unit(d);I.add(o,[(*(q-d*50),13),(*(q+d*l*.5),12),(*(q+d*l),9.5)],3,(np.cross(d,A3(0,0,1))+A3(.01,0,0),.45),sub=2)
+    hard(I,seed=52)
+    L=Clay(2,4.)
+    L.add('elbow-1',[(-728,1610,90,17),(-752,1700,-10,17),(-722,1800,-110,17)],4).add('arm-1',[(-722,1800,-110,17),(-690,1990,-190,17),(-560,2200,-250,17)],4).add('chest',[(-560,2200,-250,17),(-400,2330,-340,17),(-240,2300,-430,18),(-110,2180,-440,20)],4)
+    hard(L,seed=54,rigid=False)
+    # ---- torn hide hanging like a shroud ---------------------------------------
+    def shred(owner,top,width,length,out,lean,seed,tie=None,hold=.5,thick=4.5):
+        nu,nv=13,18;rs=np.random.RandomState(seed);top=A3(*top);w=A3(*width);o=A3(*out);o/=np.linalg.norm(o);cutx=1-.20*rs.rand(nu)-.16*np.abs(np.sin(np.arange(nu)*1.3+seed));cutx[rs.randint(2,nu-2)]*=.62;P=[]
+        for j in range(nv):
+            for i in range(nu):
+                a=i/(nu-1)-.5;t=j/(nv-1)*cutx[i];taperw=1-.20*t+.06*sin(9*t+seed);wave=26*sin(3.1*a*2+seed+2.6*t)*t+20*sin(5*t+seed*2+4*a)*t
+                P.append(top+w*a*taperw+A3(0,-length*t+26*cos(pi*a),0)+o*(lean*t+wave+(5+17*t)*cos(23*a+seed+1.5*t))+w*(.10*sin(4*t+seed))*t)
+        P=np.array(P);q=[];g=lambda j,i:j*nu+i
+        for j in range(nv-1):
+            for i in range(nu-1):q+=[(g(j,i),g(j+1,i),g(j+1,i+1)),(g(j,i),g(j+1,i+1),g(j,i+1))]
+        q=np.array(q);n=facing(P,q);q=q if (n@o).mean()>0 else q[:,::-1];n=facing(P,q);th=thick*(1-.5*np.repeat(np.arange(nv)/(nv-1),nu))[:,None];c=len(P);V=np.concatenate([P+n*th,P-n*th]);t=[q,q[:,::-1]+c]
+        loop=[g(0,i) for i in range(nu)]+[g(j,nu-1) for j in range(1,nv)]+[g(nv-1,i) for i in range(nu-2,-1,-1)]+[g(j,0) for j in range(nv-2,0,-1)];side=[]
+        for a,b in zip(loop,loop[1:]+loop[:1]):side+=[(a,b,b+c),(a,b+c,a+c)]
+        side=np.array(side);mid=V[side].mean(1);nn=np.cross(V[side[:,1]]-V[side[:,0]],V[side[:,2]]-V[side[:,0]]);side=side if ((mid-P.mean(0))*nn).sum()>0 else side[:,::-1];t=np.concatenate(t+[side])
+        fine=refine(t,[V]);V,t=fine[1][0],fine[0]
+        m=V/1000;f=np.clip((top[1]-V[:,1])/length,0,1);V=V+facing(V,t)*(3*perlin(m/.04,seed+5))[:,None];W=np.zeros((len(V),len(NAMES)));k=hold*ramp(f,.05,.9) if tie else np.zeros(len(V));W[:,IDX[owner]]=1-k
+        if tie:W[:,IDX[tie]]+=k
+        edge=ramp(f,.55,1.)*.6+.5*ramp(np.abs(perlin(m/.06,seed+3)),.25,.5);c=mix(tint(0x3f3330)[None],tint(0x5d2219)[None],np.clip(edge,0,1)*.8);c=mix(c,tint(0x6f6055)[None],.55*(1-ramp(f,0,.3)));c*=(1+.35*perlin(m/.03,seed+7))[:,None]
+        uv=np.stack([.25+.2*tri_(m[:,0]*22+m[:,2]*19),.25+.2*tri_(m[:,1]*21)],1);parts.append((V,t,np.clip(c,0,1),uv,W))
+    shred('hips',(0,1404,66),(200,0,0),540,(0,0,1),86,36,None,.5,9.)
+    for i,a in enumerate((92,124,236,268)):
+        r=radians(a);x,z=190*sin(r),-90+165*cos(r);s=1 if x>0 else -1;shred('hips',(x,1400,z),(215*cos(r),0,-215*sin(r)),640+220*R.rand(),(sin(r),0,cos(r)),95,31+i,f'thigh{s}' if abs(x)>70 else None,.55)
+    for i,(x,l,w) in enumerate(((-330,620,230),(-170,980,270),(10,820,250),(180,1060,270),(330,700,230))):shred('chest',(x,2400-.55*abs(x),-400+.55*abs(x)),(w,0,w*.0016*x),l,(x*.0016,0,-1),70,51+i)
+    shred('elbow1',(676,1590,40),(20,-150,150),300,(1,0,-.2),26,71)
+    for q,w_,l,o,b in (((-352,1196,84),(20,0,120),150,(-1,0,.2),'thigh-1'),((-300,1180,176),(110,0,60),120,(-.4,0,1),'thigh-1'),((292,1880,60),(60,0,-130),150,(1,0,.3),'chest'),((-640,2190,20),(20,0,130),130,(-1,0,.1),'arm-1')):shred(b,q,w_,l,o,14,int(90+l+q[1])%97,None,.5,5.)
+    shred('elbow1',(650,1440,190),(10,-110,110),220,(1,0,-.2),16,73)
+
+    # ---- emissive organs -------------------------------------------------------
+    hot=[]
+    def ember(owner,rows,color,h=6.,flat=None,rough=0,seed=1):
+        k=Clay(4,h);[k.add(owner,r,10,flat) for r in rows];p,t,own=k.build();e=edges_of(t);p=relax(p,e,2);m=p/1000
+        if rough:p=p+facing(p,t)*(rough*fbm(m/.05,seed,2))[:,None]
+        W=np.zeros((len(p),len(NAMES)));W[np.arange(len(p)),own]=1;c=np.tile(tint(color),(len(p),1))*(1+.3*perlin(m/.03,seed))[:,None];hot.append((p,t,np.clip(c,0,1),np.stack([.25+.2*tri_(m[:,0]*20),.25+.2*tri_(m[:,1]*20)],1),W))
+    ember('heart',[[(0,2064,270,44),(6,2005,282,68),(-4,1930,276,42)],[(-40,2040,280,36),(-30,1980,290,40)]],0xf44d10,9.,rough=7)
+    for s in both:ember('skull',[M(s,[(44,2609,392,4.5),(58,2614,391,8.5),(74,2623,380,4)])],0xff8a3c,3.6)
+    ember('elbow-1',[[(-738,1480,236,50),(-722,1390,334,56),(-708,1340,392,44)]],0xff6a1c,8.,rough=6)
+
+    # ---- assemble, reduce, bake and pack ---------------------------------------
+    collection,rig=armature(label,offset,bones)
+    def assemble(items,mat,name):
+        n=0;t=[]
+        for q in items:t.append(q[1]+n);n+=len(q[0])
+        p=np.concatenate([q[0] for q in items]);t=np.concatenate(t);c=np.concatenate([q[2] for q in items]);uv=np.concatenate([q[3] for q in items]);W=np.concatenate([q[4] for q in items]);p=p.copy();p[:,1]=np.maximum(2,p[:,1])
+        loc=np.stack([p[:,0],-p[:,2],p[:,1]],1)/1000;g=bpy.data.meshes.new(name);g.from_pydata(loc.tolist(),[],t.tolist());g.update();g.validate();ob=bpy.data.objects.new(name,g);collection.objects.link(ob);ob.parent=rig;g.materials.append(mat);g.polygons.foreach_set('use_smooth',np.ones(len(g.polygons),dtype=bool))
+        i1=W.argmax(1);r=np.arange(n);w1=W[r,i1].copy();W=W.copy();W[r,i1]=0;i2=W.argmax(1);w2=W[r,i2];q=np.rint(255*w2/np.maximum(1e-9,w1+w2)).astype(int);q[q<4]=0;split=defaultdict(list)
+        for v in range(n):
+            split[i1[v],255-q[v]].append(v)
+            if q[v]:split[i2[v],q[v]].append(v)
+        gr=[ob.vertex_groups.new(name=x) for x in NAMES]
+        for (b,k),ids in split.items():gr[b].add(ids,k/255,'REPLACE')
+        at=g.color_attributes.new(name='Pigment',type='BYTE_COLOR',domain='POINT');at.data.foreach_set('color_srgb',np.column_stack([c,np.ones(n)]).astype('f').ravel());at=g.attributes.new(name='Swatch',type='FLOAT_VECTOR',domain='POINT');at.data.foreach_set('vector',np.column_stack([uv,np.zeros(n)]).astype('f').ravel());return ob
+    print(label,'before processing',sum(len(q[1]) for q in parts),sum(len(q[1]) for q in hot),flush=True)
+    return bake(label,collection,rig,bones,assemble(parts,wet,label+' near'),assemble(hot,bright,label+' organs'),[(.058,-.390,2.614)],trim=True)
+
+assets={'reaper':ravager(0),'seer':beast('seer',1),'titan':beast('titan',2)}
 bpy.ops.object.select_all(action='DESELECT')
 bpy.ops.wm.save_as_mainfile(filepath=str(DIR/'Bestiary.blend'),compress=True)
 (DIR/'bestiary.js').write_text('// Generated by Blender from bestiary.py. Units in 1/8000 metre.\nexport const bestiary='+json.dumps(assets,separators=(',',':'))+';\n',encoding='utf8')
