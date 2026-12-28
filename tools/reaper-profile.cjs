@@ -8,12 +8,15 @@ async function sample(browser,file){
  const errors=[];
  page.on('pageerror',e=>errors.push(String(e).slice(0,350)));
  page.on('console',e=>{if(e.type()==='error')errors.push(e.text().slice(0,350))});
- await page.addInitScript(()=>{
+ await page.addInitScript(software=>{
    Object.defineProperty(Element.prototype,'requestPointerLock',{value(){throw Error('unexpected pointer lock')}});
    let seed=6123;
    Math.random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
-   localStorage.setItem('cinderfall-settings',JSON.stringify({preset:'high',quality:100,muted:true,gpu:false}));
- });
+   if(location.protocol==='file:'){
+     localStorage.setItem('cinderfall-settings',JSON.stringify({preset:'high',quality:100,muted:true}));
+     if(software)Object.defineProperty(navigator,'gpu',{value:undefined});
+   }
+ },!!process.env.CI);
  fs.mkdirSync('work',{recursive:true});
  const probe=path.resolve('work/reaper-probe.html');
  const source=fs.readFileSync(file,'utf8');
@@ -32,6 +35,9 @@ async function sample(browser,file){
      const {game,r,opts,sc,start,frame}=window.probe;
      const gl=r.getContext(),ext=gl.getExtension('WEBGL_debug_renderer_info');
      const pixel=new Uint8Array(4),samples=[];
+     const preset=document.getElementById('preset');
+     preset.value='high';preset.dispatchEvent(new Event('input'));
+     if(opts.preset!=='high'||opts.quality!==100||opts.shadows!==1||opts.aa!=='taa')throw Error('High unavailable');
      start();opts.cap=0;
      for(let i=0;i<84;i++)game.advance(1/60);
      if(game.enemies[0]?.kind!=='reaper')throw Error('Missing Foundry Reaper');
@@ -41,10 +47,11 @@ async function sample(browser,file){
      r.renderBufferDirect=function(camera,...args){
        const before=r.info.render.triangles;
        draw.call(this,camera,...args);
-       if(camera.isOrthographicCamera && camera.isCamera && camera.isDirectionalLightShadowCamera)shadow+=r.info.render.triangles-before;
+       if(sceneShadows.has(camera))shadow+=r.info.render.triangles-before;
      };
-     sc.traverse(o=>{if(o.isDirectionalLight)o.shadow.camera.isDirectionalLightShadowCamera=true});
-     for(let i=0;i<16;i++){
+     const sceneShadows=new Set();
+     sc.traverse(o=>{if(o.isDirectionalLight)sceneShadows.add(o.shadow.camera)});
+     for(let i=0;i<12;i++){
        await new Promise(requestAnimationFrame);
        shadow=0;
        const t=performance.now();
@@ -52,12 +59,13 @@ async function sample(browser,file){
        gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
        const ms=performance.now()-t;
        const {calls,triangles}=r.info.render;
-       if(i>=4)samples.push({ms,calls,triangles,shadow});
+       if(i>=2)samples.push({ms,calls,triangles,shadow});
      }
      return {renderer:ext&&gl.getParameter(ext.UNMASKED_RENDERER_WEBGL),preset:opts.preset,scale:opts.quality,
        aa:opts.aa,gpu:opts.gpu,width:gl.drawingBufferWidth,height:gl.drawingBufferHeight,samples};
    });
    const {samples,...env}=data;
+   console.log('Settings',env);
    assert.deepEqual([env.preset,env.scale,env.width,env.height,env.aa],['high',100,1920,1080,'taa']);
    assert.ok(samples.every(s=>s.calls>60&&s.triangles>10000&&s.ms>0));
    const summary=a=>{
