@@ -23,8 +23,10 @@ async function sample(browser,file){
  assert.ok(code.includes('window.probe=')&&code.includes('function lock(){}'));
  fs.writeFileSync(probe,code);
  try{
+   console.log('Loading',file);
    await page.goto(pathToFileURL(probe).href,{timeout:180000,waitUntil:'domcontentloaded'});
    await page.waitForFunction(()=>!!window.probe||!document.querySelector('#phase'),null,{timeout:240000});
+   console.log('Warmup ready',file);
    const data=await page.evaluate(async()=>{
      if(!window.probe)throw Error(document.querySelector('#loading')?.innerText);
      const {game,r,opts,sc,start,frame}=window.probe;
@@ -42,7 +44,7 @@ async function sample(browser,file){
        if(camera.isOrthographicCamera && camera.isCamera && camera.isDirectionalLightShadowCamera)shadow+=r.info.render.triangles-before;
      };
      sc.traverse(o=>{if(o.isDirectionalLight)o.shadow.camera.isDirectionalLightShadowCamera=true});
-     for(let i=0;i<30;i++){
+     for(let i=0;i<16;i++){
        await new Promise(requestAnimationFrame);
        shadow=0;
        const t=performance.now();
@@ -50,7 +52,7 @@ async function sample(browser,file){
        gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
        const ms=performance.now()-t;
        const {calls,triangles}=r.info.render;
-       if(i>=6)samples.push({ms,calls,triangles,shadow});
+       if(i>=4)samples.push({ms,calls,triangles,shadow});
      }
      return {renderer:ext&&gl.getParameter(ext.UNMASKED_RENDERER_WEBGL),preset:opts.preset,scale:opts.quality,
        aa:opts.aa,gpu:opts.gpu,width:gl.drawingBufferWidth,height:gl.drawingBufferHeight,samples};

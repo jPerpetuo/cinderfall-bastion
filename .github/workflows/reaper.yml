@@ -22,3 +22,28 @@ jobs:
       - run: npm test
       - run: npm run test:pages
       - run: git -c core.whitespace=cr-at-eol diff --check c2dfd9e HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cinderfall-Reaper
+          if-no-files-found: error
+          path: outputs/Cinderfall-Bastion.html
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.56.1
+      - name: Build the pre-animation snapshot
+        run: |
+          mkdir -p work/base
+          git archive c2dfd9e4f30b35d9100c92fab8fccb507e7b3253 | tar -x -C work/base
+          ln -s "$GITHUB_WORKSPACE/node_modules" work/base/node_modules
+          (cd work/base && npm run build)
+          npm run build
+      - run: node tools/reaper-profile.cjs work/base/outputs/Cinderfall-Bastion.html outputs/Cinderfall-Bastion.html

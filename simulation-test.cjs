@@ -265,6 +265,8 @@ async function main(){
  for(const k of ['reaper','seer','hound','weaver','titan'])
    for(const cue of ['death','spawn','pain','wind','strike','stagger','idle','step','guard'])
      assert.equal(audio.filter(([id])=>id?.startsWith(k+'/'+cue+'/')).length,4,k+' '+cue);
+ assert(audio.some(([id])=>id==='knees'));
+ await require('./tools/reaper-test.cjs')(M,g,snd);
  console.log(audio.length+' synthesized sources / '+count+' valid samples');
 
 }
