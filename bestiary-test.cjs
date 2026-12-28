@@ -6,13 +6,13 @@ const {chromium}=require('playwright'),fs=require('node:fs'),{pathToFileURL}=req
    .replace('/* TEST_HOOK */',`window.exhibit={sc,cam,show(kind,range,pose=0,clock=5.2){
    if(!this.rig||this.kind!==kind){
      if(this.rig){sc.remove(this.rig.root);this.rig.dispose()}
-     this.rig=makeFiend(kind);sc.add(this.rig.root);this.kind=kind
+     this.rig=createDemon(kind,0);sc.add(this.rig.root);this.kind=kind
    }
    const model=this.rig;model.root.position.set(-.4,kind==='seer'?1.55:0,15-range);
    game.s.pitch=Math.atan2((kind==='seer'?1.15:kind==='titan'?1.12:-.025),range);game.s.note=0;
    for(const e of game.enemies)e.rig.root.visible=e.shade.visible=false;
    game.s.t=clock;
-   model.update(.016,{time:clock,seed:.61,attack:pose,action:kind==='titan'?'slam':kind==='seer'?'volley':'sweep',speed:.6,distance:range});
+   model.update(.016,{time:clock,seed:.61,attack:pose,action:kind==='titan'?'slam':kind==='seer'||kind==='weaver'?'volley':'sweep',speed:.6,distance:range});
    window.stopped=false;opts.cap=0;const now=performance.now();prev=now-4;loop(now);window.stopped=true;
    let count=0,bones=0;
    model.root.traverse(o=>{if(o.isBone)bones++;if(o.isSkinnedMesh)count+=o.geometry.index.count/3;if(!o.matrixWorld.elements.every(Number.isFinite))throw Error('Invalid '+kind+' '+o.name)});
@@ -26,7 +26,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),{pathToFileURL}=req
    await p.goto(pathToFileURL(file).href);await p.waitForFunction(()=>document.getElementById('loading').hidden,null,{timeout:60000});
    await p.click('#start');
    await p.evaluate(()=>{window.stopped=true});
-   for(const [kind,dist,attack] of [['reaper',2.75,.63],['seer',3.85,.48],['titan',5.42,.48]]){
+   for(const [kind,dist,attack] of [['reaper',2.75,.63],['seer',3.85,.48],['titan',5.42,.48],['hound',3.94,.43],['weaver',4.52,.59]]){
      const levels=await p.evaluate(async([kind,d,a])=>{
        const levels=[40,10,2.4].map(x=>exhibit.show(kind,x*(kind==="seer"?.765:kind==="titan"?1.86:1)));
        for(let i=0;i<11;i++){await new Promise(requestAnimationFrame);exhibit.show(kind,d,a,5.2+i/80)}

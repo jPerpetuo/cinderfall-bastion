@@ -70,7 +70,7 @@ const fs=require('fs'),{chromium}=require('playwright'),assert=require('node:ass
     const start=await p.evaluate(([stage,turns,range])=>{
      const {game:g,s,position,sim,render}=field;s.stage=stage;g.reset(true,1);
      const x=stage===1?-62:0;position(x,0,4,0,stage===1?.24:stage===4?.25:.073);
-     sim(.077);const e=g.enemies[0];e.pos.set(x,e.flying?2.3:0,4-range);e.rig.root.rotation.y=0;e.nav=0;e.turns=turns;e.delay=.018;
+     sim(.73);const e=g.enemies[0];e.pos.set(x,e.flying?2.3:0,4-range);e.rig.root.rotation.y=0;e.nav=0;e.turns=turns;e.delay=.018;
      sim(.057);const tag=e.action;sim(e.wind*.37);render();return [tag,e.wind,e.attack,e.guard,e.open,s.danger]
     },[stage,turns,range]);
     assert.equal(start[0],name==='rush'?'charge':name,name+' select');await snap(name);
@@ -90,11 +90,11 @@ const fs=require('fs'),{chromium}=require('playwright'),assert=require('node:ass
     assert(result[4],name+' missing recovery')
  }
  const test=await p.evaluate(()=>{
-   const {game:g,s,sim,position}=field;g.reset();position(10,0,14,0,0);sim(.08);
+   const {game:g,s,sim,position}=field;g.reset();position(10,0,14,0,0);sim(.73);
    const e=g.enemies[0];e.pos.set(10,0,6);e.nav=0;e.delay=0;sim(.23);
    const occluded=!e.clear&&e.action==='';sim(3.1);
    const flanked=e.clear||Math.abs(e.pos.x-10)>2;
-   g.reset();sim(.25);let f=g.enemies[0];g.press('Digit2');g.trigger(true);
+   g.reset();sim(.73);let f=g.enemies[0];g.press('Digit2');g.trigger(true);
    for(let i=0;i<210&&!f.stagger;i++){
      const d=f.weak.clone().sub(field.cam.position);
      s.yaw=Math.atan2(-d.x,-d.z);s.pitch=Math.asin(d.y/d.length())-s.kick;sim(1/120)

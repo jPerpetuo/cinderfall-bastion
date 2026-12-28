@@ -113,7 +113,10 @@ export function architecture(scene,m,camera){
  // the velocity pass coherent through sharp turns and when districts reopen.
  for(const [district,name,x,y,z,angle,sx,sy,sz,variant,pitch] of bastion.stage){
    const xf=new T.Matrix4().makeRotationFromEuler(new T.Euler(pitch,angle,0,'YXZ'));
-   xf.scale(new T.Vector3(sx,sy,sz));xf.setPosition(x,y,z);
+   xf.scale(new T.Vector3(sx,sy,sz));
+   // Keep older baked stages clear of both southern access ramps.
+   const setback=name==='Venting spire'&&Math.abs(x)===28&&z>25;
+   xf.setPosition(setback?Math.sign(x)*33.9:x,y,z);
    kits.get(name).forEach((geometry,level)=>{
      const bin=level===0?'':Math.floor(x/24)+','+Math.floor(z/24);
      const key=district+':'+name+':'+level+':'+bin;

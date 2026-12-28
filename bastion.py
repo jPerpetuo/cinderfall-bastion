@@ -836,7 +836,7 @@ for s in (-1,1):
     for j in range(2):
         put(0,'Supply catenary',s*26,20.8+j*.783,1.601+j*.734,pi/2,2.971,1+j*.26,1)
     put(0,'Supply catenary',s*17.271,21.022,-30.69,0,1.202,1.162)
-    put(0,'Venting spire',s*28,0,28.369,pi,1.05,1.022,1)
+    put(0,'Venting spire',s*33.9,0,28.369,pi,1.05,1.022,1)
     for j in range(6):
         put(0,'Aerial ore bridge',s*33.29,18.73,(j-2.5)*10,pi/2)
 for j in range(8):bay(0,(j-3.5)*7.5,34,pi,7.5,j in (1,2,5))

@@ -2,41 +2,9 @@ import * as T from 'three';
 const {abs,min,max,sin,cos,PI}=Math, V=T.Vector3;
 let seed=81224;const r=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
 export const stations=[0,-62,0,62,0], sectors=['The Foundry','Slag Vault','The Foundry','Cryo Vault','The Foundry'];
-export const boxes=[];
-for(const s of [-1,1])for(const t of [-1,1]){
- boxes.push([s*10,t*10,2.1,1.65,2.45],[s*18,t*22,1.65,2.25,3.35],[s*62,t*8,1.95,1.8,2.55],[s*70,t*4,1.4,2,1.4]);
-}
-const track=Z=>Z<4.05||abs(Z-16)<4.05;
-export function underpass(x,z){return abs(x)>=21&&abs(x)<30&&track(abs(z))}
-export function floor(x,z,y=0){
- const X=abs(x),Z=abs(z);
- if(X>=21&&X<=30&&Z<30)return Z<=20&&track(Z)&&y<3.65?0:min(4.2,(30-Z)*.42);
- if(X>=54&&X<=76&&Z>=13&&Z<=20)return min(3.45,(X-54)*.345);
- for(let i=0;i<boxes.length;i++){
-  const b=boxes[i];
-  if(abs(x-b[0])<b[2]&&abs(z-b[1])<b[3])return b[4];
- }
- return 0
-}
-export function solid(x,y,z,lock=null){
- const X=abs(x),Z=abs(z);
- if(lock!==null&&(lock===0?X>29.7:Math.sign(lock)*x<46.3))return true;
- if(X>77.75||Z>33.7||abs(x)<16&&z< -31.15)return true;
- if(X>29.82&&X<46.18){
-  if(y>7.4||Z>19.45)return true;
-  if((X<35.15||X>40.85)&&Z>3.47&&abs(Z-16)>3.47)return true;
- }else if(X>=46.18&&Z>21.75)return true;
- return (underpass(x,z)&&y>3.66&&y<=4.22)||floor(x,z,y)>y+.027
-}
-export function move(p,dx,dz,radius,lock=null){
- // Resolve each axis against a swept horizontal capsule, including diagonals on bulkheads.
- for(let a=0;a<2;a++){
-  const x=p.x+(a?0:dx),z=p.z+(a?dz:0),y=p.y+.32;
-  if(solid(x+radius,y,z,lock)||solid(x-radius,y,z,lock)||solid(x,y,z+radius,lock)||solid(x,y,z-radius,lock))continue;
-  if(p.y<3.6&&p.y>1.93&&underpass(x,z))continue;
-  if(a)p.z=z;else p.x=x;
- }
-}
+import {boxes,underpass,solid,floor,move} from 'collision';
+export {boxes,underpass,solid,floor,move};
+const track=z=>z<4.05||abs(z-16)<4.05;
 function image(w,h,fn){
  let c=document.createElement('canvas');c.width=w;c.height=h;fn(c.getContext('2d'),w,h);
  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t
@@ -105,16 +73,24 @@ export function agedMetal(source,field){
    .replace('#include <roughnessmap_fragment>',`
      #include <roughnessmap_fragment>
      float rainFilm=drizzle*(1.-smoothstep(28.,30.,abs(local.x)))*(.31+.66*vShopNormal.y);
-     float puddle=rainFilm*smoothstep(.34,.65,moisture);
+     float tread=smoothstep(.63,.94,vShopNormal.y);
+     float abrasion=texture2D(patinaField,sheet*vec2(1.72,.078)+exposure.gr*.064).g;
+     float aggregate=smoothstep(.37,.628,exposure.r*.5+pits.g*.28+streaks*.22);
+     float dust=tread*mix(.25,.95,aggregate);
+     float scuff=tread*smoothstep(.55,.71,abrasion)*(.55+.45*undercut);
+     float puddle=rainFilm*smoothstep(.475,.687,moisture)*(1.-dust*.79);
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.052,.047,.044)*(.26+pits.g),dust*.53);
+     diffuseColor.rgb*=1.-.23*dust+.19*scuff;
      diffuseColor.rgb*=1.-.38*rainFilm;
-     roughnessFactor=clamp(roughnessFactor+.38*oxidized+.09*soot-edge*.27-.32*puddle,.135,.96);
+     roughnessFactor=clamp(roughnessFactor+.38*oxidized+.09*soot-edge*.205-.17*puddle+.087*scuff,.23,.975);
+     roughnessFactor=mix(roughnessFactor,clamp(.681+.22*dust-.22*puddle+.081*scuff,.48,.962),tread*.91);
    `)
    .replace('#include <metalnessmap_fragment>',`
      #include <metalnessmap_fragment>
-     metalnessFactor=mix(metalnessFactor*(1.-oxidized*.78),.82,edge);
+     metalnessFactor=mix(metalnessFactor*(1.-oxidized*.78)*(1.-dust*.78),.74,edge);
    `);
  };
- out.customProgramCacheKey=()=>'oxidized-plate-v2';
+ out.customProgramCacheKey=()=>'oxidized-plate-v3';
  return out
 }
 
@@ -164,7 +140,7 @@ export function terrain(scene,m){
    }
  });
  const dry={transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1};
- m.blood=new T.MeshStandardMaterial({...dry,map:puddle,roughness:.205,metalness:.055,normalMap:m.steel.normalMap,normalScale:new T.Vector2(.13,.13)});
+ m.blood=new T.MeshStandardMaterial({...dry,map:puddle,roughness:.49,metalness:.025,normalMap:m.steel.normalMap,normalScale:new T.Vector2(.13,.13)});
  const charTex=image(512,512,c=>{
    const f=m.field.image.data;
    let im=c.createImageData(512,512);
@@ -180,7 +156,7 @@ export function terrain(scene,m){
    c.putImageData(im,0,0)
  });
  m.soot=new T.MeshStandardMaterial({...dry,map:charTex,metalness:.09,roughness:.91});
- const oil=new T.MeshStandardMaterial({...dry,map:charTex,color:0x777e82,opacity:.68,metalness:.52,roughness:.24,normalMap:m.deck.normalMap,normalScale:new T.Vector2(.16,.16)});
+ const oil=new T.MeshStandardMaterial({...dry,map:charTex,color:0x777e82,opacity:.64,metalness:.34,roughness:.53,normalMap:m.deck.normalMap,normalScale:new T.Vector2(.16,.16)});
  m.shadow=new T.MeshBasicMaterial({map:spot(),color:0,transparent:true,opacity:.94,depthWrite:false});
  const chevron=new T.MeshStandardMaterial({map:image(512,64,c=>{
    c.fillStyle='#171c22';c.fillRect(0,0,512,64);c.fillStyle='#ed9b36';

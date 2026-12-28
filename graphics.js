@@ -149,7 +149,7 @@ export async function finishes(renderer){
  return {map:tex(C,true),normalMap:tex(N),roughnessMap:response,metalnessMap:response}
  }
  const all={},base=finish(false),tile=finish(true);
- for(let [id,color,metalness,roughness,gain] of [['steel',0x8c99a5,.74,.97,.31],['dark',0x445365,.7,.94,.33],['black',0x202735,.58,1,.24],['paint',0xeb6426,.38,1,.27],['rust',0x96533d,.51,1,.5],['trim',0xc8c9c3,.84,.77,.24],['concrete',0x847e7b,.1,1,.77],['deck',0x83919b,.68,.98,.35]]){
+ for(let [id,color,metalness,roughness,gain] of [['steel',0x8c99a5,.74,.97,.31],['dark',0x445365,.7,.94,.33],['black',0x202735,.58,1,.24],['paint',0xeb6426,.38,1,.27],['rust',0x96533d,.51,1,.5],['trim',0xc8c9c3,.84,.77,.24],['concrete',0x847e7b,.1,1,.77],['deck',0x69747e,.52,.98,.47]]){
    all[id]=new T.MeshStandardMaterial({...(id==='deck'?tile:base),color,roughness,metalness,normalScale:new T.Vector2(gain,gain)})
  }
  const cloud=new Uint8Array(n*n*4);for(let i=0;i<f.length;i++)cloud.set([255*f[i],255*f[(i+32004)%f.length],255*f[(i+44045)%f.length],255],4*i);
@@ -373,7 +373,7 @@ const fogBuffer=rt();
  if(ssr&&abs(worldP.y-deckY)<.046&&ray.y<-.04&&z<30.){
    vec3 n=texture2D(noiseF,worldP.xz*.44).rgb-.51;
    vec2 shift=texture2D(noiseF,worldP.xz*1.4+vec2(t*.09,-t*.23)).gb-.51;
-   vec2 wavy=n.xy*.08+shift*(sheet*.084);
+   vec2 wavy=n.xy*.144+shift*(sheet*.092);
    if(sheet>0.&&z<16.)wavy+=(drops(worldP.xz*1.87,t)+drops(worldP.zx*2.41+18.27,t*.91).yx)*.039*sheet*(1.-smoothstep(7.,16.,z));
    if(sheet>0.&&z<18.)for(int j=0;j<5;j++){
      vec4 mark=tracks[j];
@@ -390,9 +390,11 @@ const fogBuffer=rt();
    vec3 refl=transpose(mat3(cw))*reflect(normalize(ray),normal);
    vec3 a=viewRay*z;
    float dist=.12+(n.r+.51)*.07,prev=0.;
-   float slick=texture2D(noiseF,worldP.xz*.084).g;float weight=(.089+.08*sheet+(.4+.16*sheet)*smoothstep(.365,.608,slick))*pow(1.+normalize(ray).y,1.41);
+   float slick=texture2D(noiseF,worldP.xz*.084).g;float matte=smoothstep(.391,.62,.72*slick+.28*(n.g+.51));
+   float weight=(.023+.027*sheet+(.077+.107*sheet)*matte)*pow(max(0.,1.+normalize(ray).y),1.63);
    c+=vec3(.22,.38,.61)*weight*strike+(vec3(.92,.088,.012)*smoothstep(.33,.95,-ray.z)*weight*.13);
-   for(int i=0;i<12;i++){
+   for(int i=0;i<11;i++){
+    if(weight<.011)break;
     vec3 q=a+dist*refl;
     vec4 h=proj*vec4(q,1.);
     vec2 st=h.xy/h.w*.5+.5;
@@ -406,7 +408,7 @@ const fogBuffer=rt();
       }
       float edge=1.-smoothstep(.33,.499,max(abs(st.x-.5),abs(st.y-.5)));
       float confidence=1.-smoothstep(.31,1.35,abs(-q.z-zAt(st)));
-      vec2 blur=px*(1.+dist*.22);
+      vec2 blur=px*(1.91+dist*.44)*(1.72-.58*matte);
       vec3 ref=(texture2D(src,st+blur).rgb+texture2D(src,st-blur).rgb+texture2D(src,st).rgb)*.333;
       c=mix(c,min(vec3(3.),ref),weight*edge*confidence);break;
     }
@@ -534,7 +536,7 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
   col=mix(col,streak*.2,dash*dot(q,q)*.39);
  }
  float r=dot(q,q);
- col=col*(1.-.95*r)*exposure;
+ col=col*(1.-.95*r)*exposure*vec3(.91,.879,.87);
  col=col*(2.51*col+.03)/(col*(2.43*col+.59)+.14);
  col=pow(max(col,vec3(0.)),vec3(.49));
  col=clamp((col-.059)*1.079,0.,1.);

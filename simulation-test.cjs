@@ -1,0 +1,200 @@
+// Exercise the linked production modules in Node. No DOM renderer, Web Audio device or browser.
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const {runInThisContext} = require('node:vm');
+let seed=6123;
+Math.random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+async function main(){
+ const html=fs.readFileSync('outputs/Cinderfall-Bastion.html','utf8');
+ const start=html.indexOf('(async function launchCinderfall()');
+ assert(start>0);
+ const code=html.slice(start,html.indexOf('// Game entry',start))+'return __bundle;})()';
+ const M=await runInThisContext(code), T=M.three,V=T.Vector3;
+ const {move,vertical,trace,solid}=M.collision;
+ const mock=new Proxy({getImageData(x,y,w,h){return {data:new Uint8ClampedArray(4*w*h)}},
+   createImageData(w,h){return this.getImageData(0,0,w,h)},createPattern(){return mock},
+   createLinearGradient(){return mock},createRadialGradient(){return mock}
+ },{get:(obj,key)=>obj[key]??(()=>{})});
+ globalThis.document={createElement:()=>({getContext:()=>mock})};
+ globalThis.innerHeight=1080;
+ const scene=new T.Scene(),cam=new T.PerspectiveCamera(78,16/9,.03,200);
+ const m={shadow:new T.MeshBasicMaterial(),steel:new T.MeshStandardMaterial(),rust:new T.MeshStandardMaterial(),blood:new T.MeshBasicMaterial(),soot:new T.MeshBasicMaterial(),field:new T.Texture(),volume:new T.Data3DTexture()};
+ const fx=M.effects.makeEffects(scene,m);
+ const played=new Set(),voices=new Set(),result=[];
+ const snd={play:id=>played.add(id),creature:k=>voices.add(k),listener(){},condition(){}};
+ const gun={fire(){},reset(){},update(){}},lights={muzzle:new T.PointLight(),flash:new T.PointLight()};
+ const g=M.battle.battle(scene,cam,gun,lights,fx,m,snd,x=>result.push(x)),s=g.s;
+ const frames=(n,dt=1/60)=>{for(let i=0;i<n;i++)g.advance(dt)};
+ g.prepareEffects()();
+ g.reset();frames(65);
+ console.log('First encounter',g.enemies.map(e=>[e.kind,e.arrival]),s.p.toArray());
+ const near=(a,b,error=.003)=>assert(Math.abs(a-b)<error,`${a} != ${b}`);
+ const r=.396,H=1.82;
+ for(const sign of [-1,1]){
+   for(const z of [-16,0,16]){
+     const p=new V(15*sign,0,z);
+     move(p,38*sign,0,r);
+     near(p.x,53*sign);
+     move(p,-38*sign,0,r);
+     near(p.x,15*sign);
+     move(p,60*sign,0,r,0);
+     near(p.x,(29.67-r)*sign);
+     p.x=53*sign;
+     move(p,-60*sign,0,r,62*sign);
+     near(p.x,(46.33+r)*sign);
+   }
+   const p=new V(38*sign,0,-16);
+   move(p,0,32,r);near(p.z,16);
+   for(const side of [-1,1]){
+     p.set(sign*26,0,side*31);
+     move(p,0,-19*side,r);near(p.y,4.2);near(p.z,side*12);
+     p.z=side*10;
+     move(p,-10*sign,0,r);near(p.x,sign*(21.32+r));
+     p.set(sign*25,4.2,side*2);move(p,-10*sign,0,r);near(p.x,sign*15);
+     p.set(sign*49,0,side*16);
+     move(p,19*sign,0,r);near(p.y,3.45);near(p.x,sign*68);
+   }
+   p.set(sign*25,0,0);
+   assert.equal(vertical(p,30,r,H),1);near(p.y,3.565-H);
+   p.set(sign*25,10,0);
+   assert.equal(vertical(p,-30,r,H),-1);near(p.y,4.2);
+   p.set(0,0,9);const v=new V(sign*40,0,2);
+   move(p,v.x,v.z,r,null,H,null,v);
+   near(p.x,sign*(7.85-r));near(p.z,11);near(v.x,0);
+   p.set(sign*10,0,10);move(p,0,0,r);assert(!solid(p.x,1,p.z));
+ }
+ const tank={hp:1,p:new V(0,0,3)},p=new V();
+ move(p,0,55,r,null,H,[tank]);near(p.z,3-.42-r);
+ const slope=trace(new V(25,9,-25),new V(0,-1,0),25);
+ near(slope.distance,6.9);assert.equal(slope.type,'ramp');near(slope.nz/slope.ny,-.42);
+ console.log('Gallery routes, all ramps, locks, slides, overlaps, tanks, ceiling and floor sweeps passed');
+ for(const hz of [30,60,144]){
+   const wait=seconds=>frames(Math.round(hz*seconds),1/hz);
+   g.reset();g.press('KeyF');assert(s.hook);wait(.43);
+   assert(s.hook?.attached&&s.p.z<13&&s.v.z< -12);
+   g.press('Space');assert(!s.hook&&s.v.y>9);wait(.07);
+   assert(s.v.z< -10&&s.p.y>0);
+   g.reset();g.press('KeyF');wait(.32);g.press('KeyF');assert(!s.hook);
+   g.reset();s.pitch=1.45;g.press('KeyF');assert(!s.hook);
+   g.reset();g.press('Space');wait(.26);g.press('Space');wait(.24);
+   assert(s.p.y>3.41);g.press('ShiftLeft');wait(.13);assert(s.dashes<2&&s.p.z<12);
+   g.reset();g.press('KeyF');wait(.41);g.press('ShiftLeft');assert(!s.hook&&s.dash>0);
+   g.reset();g.press('Digit2');g.trigger(true);wait(.5);assert(s.charge<98);
+   g.reset();s.p.set(5,0,-15);s.ammo=12;s.charge=65;
+   const a=g.supplies.find(o=>o.type==='ammo'&&o.home.x===9);
+   wait(.12);assert(a.magnet>0&&a.mesh.position.x<9&&s.ammo===12);
+   wait(.39);assert(!g.supplies.includes(a)&&s.ammo===18&&s.charge===100);
+ }
+ console.log('F attach, kick, cancel, dash, double jump, discharge and magnetic ammo passed at 30 / 60 / 144 Hz');
+ g.reset();s.armor=0;let i=0;
+ while(s.hp===100&&i++<720)frames(1);
+ assert(s.hp>0&&s.hp<100&&s.regen>3.5);
+ const low=s.hp;s.inv=16;frames(201);assert.equal(s.hp,low);frames(230);assert.equal(s.hp,100);
+ g.reset();frames(2400);assert.equal(result.pop(),false);assert.equal(s.hp,0);
+ g.reset(true);assert.equal(s.hp,100);assert.equal(s.stage,0);
+ console.log('Damage cooldown, healing, death and checkpoint reset passed');
+ const roster=new Set(),moves=new Set();let transitions=0;
+ g.reset();
+ const transitionsSeen=new Set();
+ for(let frame=0;frame<15000&&s.alive;frame++){
+   if(s.travel){
+     if(!transitionsSeen.has(s.stage)){transitionsSeen.add(s.stage);transitions++}
+     g.trigger(false);
+     const x=[-62,0,62,0][s.stage],z=s.p.z;
+     const tx=Math.abs(z)>1&&Math.abs(s.p.x)<15?0:x;
+     g.mouse(s.yaw-Math.atan2(s.p.x-tx,z),s.pitch);
+     g.keys.KeyW=true
+   }else{
+     g.keys.KeyW=false;
+     const targets=g.enemies.filter(e=>!e.dead&&!e.arrival).sort((a,b)=>a.pos.distanceTo(s.p)-b.pos.distanceTo(s.p));
+     for(const e of targets){
+       assert(Number.isFinite(e.weak.length()+e.head.length()+e.pos.length()));
+       roster.add(e.kind);if(e.action)moves.add(e.action)
+     }
+     const e=targets[0];
+     if(e){
+       const d=e.weak.clone().sub(cam.position),len=d.length();
+       g.mouse(s.yaw-Math.atan2(-d.x,-d.z),s.pitch-Math.asin(d.y/len)+s.kick);
+       if(s.charge>31&&!s.weapon&&len>8)g.press('Digit2');
+       if(s.weapon&&s.ammo&&s.charge<4)g.press('Digit1');
+       const incoming=g.bolts.some(b=>b.mesh.position.distanceTo(s.p)<5.5);
+       if(s.grounded&&(incoming||targets.some(o=>o.attack>.32&&o.attack<.55)))g.press('Space')
+     }
+     g.trigger(!!e)
+   }
+   g.advance(1/60);
+   assert(!g.supplies.some(a=>a.type==='health'));
+   assert(Number.isFinite(s.p.length())&&!solid(s.p.x,s.p.y+1.4,s.p.z,s.lock));
+ }
+ console.log({roster:[...roster],actions:[...moves],stage:s.stage,transitions,kills:s.kills,hp:s.hp,position:s.p.toArray(),result});
+ assert.equal(s.kills,15);assert.equal(transitions,4);assert.equal(roster.size,5);
+ assert.equal(result.pop(),true);
+ g.cleanup();
+ assert.equal(g.bolts.length+g.enemies.length+g.supplies.length,0);
+
+ const rosterNames=['hound','weaver','reaper','titan','seer'];
+ for(const kind of rosterNames){
+   const rig=M.battle.createDemon(kind,1),counts=[];
+   for(const band of [45,10,2]){
+     rig.reveal(band===10?.53:1);
+     rig.update(1/60,{distance:band*(kind==='hound'||kind==='weaver'?1:rig.height/2.84),time:1,age:1,speed:.76,attack:.13,action:'leap',seed:1.4});
+     rig.root.updateMatrixWorld(true);let n=0;
+     rig.root.traverse(o=>{
+       assert(o.matrixWorld.elements.every(Number.isFinite));
+       if(!o.isSkinnedMesh)return;
+       n+=o.geometry.index.count/3;
+       const base=T.ShaderLib[o.material.isMeshStandardMaterial?'standard':'basic'];
+       const shader={vertexShader:base.vertexShader,fragmentShader:base.fragmentShader,uniforms:{}};
+       o.material.onBeforeCompile(shader);
+       assert(shader.fragmentShader.includes('seamHeat')&&shader.uniforms.breach)
+     });
+     counts.push(n)
+   }
+   rig.dispose();
+   assert(counts[0]<counts[1]&&counts[1]<counts[2],kind+' LOD '+counts)
+ }
+ console.log('Mesh resolution, skin/organ ingress and joint transforms passed');
+ g.reset();for(const [i,a] of g.supplies.slice(0,3).entries()){
+   a.mesh.position.set((i-1)*1.12,.39,12.22);a.h=0
+ }
+ s.hp=58;s.regen=3.6;s.armor=22;s.ammo=3;g.press('KeyW');frames(20);
+ assert.deepEqual([s.hp,s.armor,s.ammo],[58,75,9]);
+ assert(played.has('flux')&&played.has('hook')&&played.has('clamp')&&played.has('unhook'));
+ assert.equal(voices.size,5);
+ g.cleanup();
+ let fails=0;
+ for(const [rad,height] of [[.396,1.82],[.87,1.78],[1.03,2.08],[1.15,4.73]]){
+  const p=new V();
+  let x=0,z=0,vy=0,ground=true;
+  for(let j=0;j<30000;j++){
+   if(j%1000===0){p.set((j/1000%3-1)*53,0,0);ground=true}
+   if(j%31===0){x=Math.random()*.55-.275;z=Math.random()*.55-.275}
+   if(ground&&Math.random()<.06){ground=false;vy=.04+Math.random()*.185}
+   const prev=p.toArray();
+   move(p,x,z,rad,null,height,null,null,ground?.295:.065);
+   const contact=vertical(p,vy-=.002,rad,height,null,ground?.18:0);
+   if(contact)vy=0;
+   ground=contact<0;
+   for(const h of [.003,height-.003])if(solid(p.x,p.y+h,p.z)){
+      if(fails<3)console.log('overlap',j,prev,p.toArray(),h,rad);
+      fails++;
+   }
+  }
+ }
+ console.log('120,000 randomized capsule steps, overlaps:',fails);
+ assert.equal(fails,0);
+ const audio=M.sound.makeSound([],true).waves;
+ let count=0;
+ for(const [id,channels] of audio)for(const ch of channels){
+   let peak=0;
+   for(let i=0;i<ch.length;i++)peak=Math.max(peak,Math.abs(ch[i]));
+   assert(peak>0&&Number.isFinite(peak),'Invalid clip '+id);count+=ch.length
+ }
+ for(const id of ['rupture','clamp','hook','unhook','dryHook','flux','pulse','airway'])assert(audio.some(([a])=>a===id),id);
+ for(const k of ['reaper','seer','hound','weaver','titan'])
+   for(const cue of ['death','spawn','pain','wind','strike','stagger','idle','step','guard'])
+     assert.equal(audio.filter(([id])=>id?.startsWith(k+'/'+cue+'/')).length,4,k+' '+cue);
+ console.log(audio.length+' synthesized sources / '+count+' valid samples');
+
+}
+main().catch(e=>{console.error(e.stack.split('\n').map(l=>l.slice(0,190)).join('\n'));process.exitCode=1});

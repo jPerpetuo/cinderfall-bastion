@@ -26,7 +26,7 @@ fs.mkdirSync('work',{recursive:true});
      snd.mix(1,0);snd.volume(.78);snd.start();ctx.resume=resume;snd.listener(cam);
      const startMs=performance.now()-start-readyMs;
      const {clips,choose,emitters,active,absorption}=snd.diagnostics;
-     const kinds=['reaper','seer','titan'],cues=['spawn','idle','step','wind','strike','pain','stagger','death','guard'];
+     const kinds=['reaper','seer','titan','hound','weaver'],cues=['spawn','idle','step','wind','strike','pain','stagger','death','guard'];
      const gestures=['sweep','leap','charge','volley','hex','slam','guard'];
      const keys=kinds.flatMap(kind=>cues.map(cue=>[kind+'/'+cue+'/',4]))
        .concat(gestures.flatMap(action=>['wind','strike'].map(cue=>[action+':'+cue+':',3])));
@@ -80,7 +80,7 @@ fs.mkdirSync('work',{recursive:true});
        timeline.get(quantum).push(fn)
      };
      const cue=(t,id,name,action)=>at(t,()=>snd.creature(kinds[id],name,pos[id],action));
-     // Exercise the nine cues on every body, including interrupted attacks.
+     // Render three isolated spatial references after validating all five clip banks.
      for(let i=0;i<3;i++){
        const t=i*9+.04,first=['sweep','volley','slam'][i],second=['charge','hex','leap'][i];
        cue(t,i,'spawn');cue(t+1.74,i,'idle');
@@ -139,7 +139,7 @@ fs.mkdirSync('work',{recursive:true});
    console.log(stats);
    assert.deepEqual(errors,[]);
    const [a,b,c,d]=stats.direct;
-   assert(stats.count===150&&stats.stopped);
+   assert(stats.count===222&&stats.stopped);
    assert(a.gain>b.gain&&b.gain>c.gain&&c.gain>3*d.gain&&c.cutoff>1.7*d.cutoff);
    assert(c.wet/c.gain>2*a.wet/a.gain&&stats.mix.peak<=1);
    assert(stats.pan[0].left>1.3*stats.pan[0].right&&stats.pan[1].right>1.3*stats.pan[1].left);

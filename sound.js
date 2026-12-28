@@ -136,6 +136,40 @@ export function makeSound(cover=[],baking=false){
     });
   }
   function bank(){
+    synth('rupture',.68,.59,({thud,ring,burst})=>{
+      burst(0,.106,764,13300,.97,8,.001);thud(.011,.97,.89);
+      ring(.003,.361,723,71,.65,8,4,.73);
+      burst(.013,.514,121,3310,.93,6,.005,.68);
+      ring(.06,.58,206,142,.31,6,4,1.71)
+    });
+    synth('hook',.51,.68,({ring,latch,burst,thud})=>{
+      latch(0,.88,1.31);thud(.007,.74,1.38);burst(.013,.28,520,12400,1.3,5,.002);
+      ring(.023,.39,1280,137,.61,6,5,1.35);
+      for(let k=0;k<6;k++)latch(.028+k*.021,.24-k*.024,1.76-.087*k)
+    });
+    synth('clamp',.55,.75,({ring,thud,latch})=>{
+      latch(0,.91,.82);thud(.003,.69,1.28);ring(.008,.48,2396,2090,.46,7,3,.55);
+      latch(.045,.45,.73);ring(.05,.36,438,372,.34,8,3,1.22)
+    });
+    synth('unhook',.34,.36,({latch,ring,burst})=>{
+      latch(0,.53,1.38);burst(.006,.211,590,7610,.54,6,.012);
+      ring(.008,.23,238,904,.19,5,8,1.06);latch(.17,.46,.77)
+    });
+    synth('dryHook',.12,.19,({latch})=>latch(.004,.6,1.21));
+    synth('flux',.38,.45,({latch,ring,burst})=>{
+      latch(.017,.37,1.46);burst(.003,.138,940,9700,.38,5,.003);
+      ring(.023,.212,511,899,.32,7,3,1.2);ring(.058,.264,1857,1511,.17,6,4,.98)
+    });
+    synth('pulse',.53,.61,({ring,burst})=>{
+      for(const [t,k] of [[.008,1],[.179,.69]]){
+        ring(t,.233,106,42,k,8,7,1.36);burst(t,.18,30,215,k*.63,7,.006,.84)
+      }
+    });
+    synth('airway',1.55,.22,({burst})=>{
+      burst(.006,.66,197,1344,.92,4,.171,.69);
+      burst(.66,.86,113,851,1.16,3,.162,.71);
+      burst(.74,.71,412,2140,.38,4,.18,.61)
+    });
     synth('switch',.38,.37,({burst,latch})=>{
       latch(0,.42,.81);burst(.025,.23,280,2500,1.4,3,.075,.7);
       latch(.149,.81,1.2);latch(.205,1,.69);
@@ -242,6 +276,8 @@ export function makeSound(cover=[],baking=false){
   // Three vocal tracts in metres of game space. The body cavity and
   // glottal mass vary independently of each utterance's jaw movement.
   const beasts={
+    hound: {pitch:106,size:1.08,chest:.81,lift:1.1,ref:7.45,pace:.84},
+    weaver:{pitch:139,size:1.56,chest:.54,lift:1.37,ref:8.15,pace:1.08},
     reaper:{pitch:82,size:.92,chest:.68,lift:1.91,ref:7.6,pace:1},
     seer:  {pitch:162,size:1.32,chest:.31,lift:1.28,ref:8.6,pace:.96},
     titan: {pitch:57,size:.67,chest:.94,lift:3.16,ref:11,pace:1.21}
@@ -263,7 +299,7 @@ export function makeSound(cover=[],baking=false){
   // snarls, barks and air escaping through a torn throat distinct.
   function tract(instruments,kind,cue,len,take){
     const {ring,burst,layer}=instruments;
-    const profile=beasts[kind],big=kind==='titan',thin=kind==='seer';
+    const profile=beasts[kind],big=kind==='titan',thin=kind==='seer'||kind==='weaver';
     const [, ,ratio,voicing]=calls[cue];
     const pitch=profile.pitch*ratio*(1+.084*white());
     const formants=profile.size*(.994+.086*white());
@@ -351,7 +387,7 @@ export function makeSound(cover=[],baking=false){
   }
 
   function bakeCall(kind,cue,take){
-    const profile=beasts[kind],big=kind==='titan',thin=kind==='seer';
+    const profile=beasts[kind],big=kind==='titan',thin=kind==='seer'||kind==='weaver';
     const [length,peak]=calls[cue];
     const len=length*(cue==='wind'?1:profile.pace*(1+.12*white()));
     const tune=profile.size*(.99+.06*white());
@@ -724,6 +760,25 @@ export function makeSound(cover=[],baking=false){
       }
     }catch{fallback()}
   }
+  let muffler,threshold=-1,beat=0,breath=0;
+  function condition(hp){
+    if(!muffler)return;
+    const wound=cap((65-hp)/56),now=ctx.currentTime;
+    if(Math.abs(wound-threshold)>.009||wound===0&&threshold!==0){
+      muffler.frequency.setTargetAtTime(Math.min(ctx.sampleRate*.48,21000*Math.exp(-3.17*wound*wound)),now,wound>threshold?.091:.22);
+      threshold=wound
+    }
+    if(muted||!level||!fxLevel||hp<=0||hp>=42)return;
+    const strain=cap((42-hp)/36);
+    if(now>=beat){
+      voice('pulse',null,.11+.41*strain,0,0,.025);
+      beat=now+.91-.416*strain
+    }
+    if(now>=breath){
+      voice('airway',null,.08+.39*strain,-.032,0,.08);
+      breath=now+2.48-.93*strain
+    }
+  }
   function start(){
     if(failed)return;
     try{
@@ -738,7 +793,9 @@ export function makeSound(cover=[],baking=false){
         airBus=ctx.createGain();airBus.gain.value=airLevel;airBus.connect(bus);
         const limit=ctx.createWaveShaper(),curve=new Float32Array(4097);
         for(let i=0;i<curve.length;i++){const u=i/2048-1;curve[i]=Math.tanh(u*1.25)*1.04}
-        limit.curve=curve;bus.connect(limit);limit.connect(gameplay);
+        limit.curve=curve;bus.connect(limit);muffler=ctx.createBiquadFilter();muffler.type='lowpass';muffler.Q.value=-1.4;
+        muffler.frequency.value=Math.min(ctx.sampleRate*.48,21000);
+        limit.connect(muffler);muffler.connect(gameplay);
         gameplay.connect(master);master.connect(ctx.destination);
         while(jobs.length)jobs.shift()();
         acoustics();ambience()
@@ -951,7 +1008,7 @@ export function makeSound(cover=[],baking=false){
     }
     if(!ctx||failed||muted||level===0||!clips.has(id))return;
     const now=ctx.currentTime;
-    const rest=({hit:.037,crit:.038,gib:.043,break:.05,thud:.062,bolt:.026})[id];
+    const rest=({hit:.037,crit:.038,gib:.043,break:.05,thud:.062,bolt:.026,rupture:.07})[id];
     if(rest&&now-(last.get(id)??-10)<rest)return;
     if(active.size>=48&&position)return;
     last.set(id,now);
@@ -1010,5 +1067,5 @@ export function makeSound(cover=[],baking=false){
   }
   function pause(v){muted=!!v;if(!muted)endPreview();gain()}
   function volume(v){if(Number.isFinite(v)){level=cap(v);gain()}}
-  return {start,volume,pause,listener,play,creature,mix,weather,preview};
+  return {start,volume,pause,listener,play,creature,mix,weather,preview,condition};
 }

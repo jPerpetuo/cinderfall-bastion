@@ -4,9 +4,15 @@ An original, single-player first-person shooter set in the Ares Foundry on Mars.
 
 ## Play
 
-For web playtests, open the site in a desktop browser. It takes a few seconds to compile the shaders on first load. Use headphones for directional cues. The game has no server-side saves or analytics. When reporting a problem, include your browser, graphics card, render resolution and the AA mode shown in Settings.
+For web playtests, open [Cinderfall Bastion](https://jperpetuo.github.io/cinderfall-bastion/) in a desktop browser. It takes a few seconds to compile the shaders on first load. Use headphones for directional cues. The game has no server-side saves or analytics. When reporting a problem, include your browser, graphics card, render resolution and the AA mode shown in Settings.
 
-### Motion update
+### Tether and survival
+
+Aim at solid terrain within 52 metres. When the hook symbol turns blue, tap **F** to fire. Steer with **WASD** while the reel pulls you in. Press **F** again to detach, **Space** to jump off with your momentum, or **Shift** to cancel into a dash. The chain releases when you reach the anchor or the line is obstructed. Closed arena seals and explosive tanks cannot hold a hook.
+
+The reticle shows two dash segments, armor, hook status and ammunition. Red veins at the edge of the visor indicate damage. As your condition worsens, outside sounds become muffled and your heartbeat and breath become audible. Avoid damage for 3.6 seconds to start recovering 18.5 health per second. Getting hit resets the delay.
+
+### Motion and combat
 
 - The Reaper and Warden plant their feet using a two-bone solve driven by distance travelled. Landings compress the body and disturb the wet deck. Short leaps follow a lower arc with clearance for the camera.
 - Head tracking, banked turns and delayed motion in the Seer's tail and wings follow the direction and speed of each action. The Warden braces before the slam. Each volley produces a separate recoil.
@@ -25,6 +31,8 @@ A run takes you through five encounters with 15 total enemies. You start in the 
 | Look and fire | Mouse and left button. Hold to keep firing. |
 | Jump and double-jump | Space, then Space again in the air |
 | Dash or air-dash | Shift or right mouse button |
+| Fire or detach hook | F |
+| Jump off the tether | Space |
 | Equip the twin shotgun | 1 |
 | Equip the plasma rifle | 2 |
 | Swap weapons | Q or mouse wheel |
@@ -36,15 +44,17 @@ Red pressure vessels appear in all three arenas. Fire at one from a safe distanc
 
 ## Reading the fight
 
-- The bottom left shows health and armor. The right shows shells or plasma charge. Two pairs of blue chevrons indicate available dashes. Bars beneath them show recharge progress.
+- Each blue dash bar fills independently. The ammo number switches between shells and plasma charge. The hook icon turns amber while attached.
 - Edge chevrons mark unseen threats. They brighten during attacks. A red arc points toward the source of incoming damage. Two upward chevrons below the crosshair warn of a ground attack at your feet. Jump, dash or leave the marked area.
 - A white hit mark becomes amber on a critical hit and red on a kill. The shield on an enemy signals a frontal guard. Use plasma to interrupt that stance, then close for a shotgun blast while the chest is exposed.
-- Red supplies restore health, blue supplies repair armor and gold supplies replenish shells and plasma. The rifle also recharges while holstered or when you release fire. Chain kills within 7.5 seconds to build score. The pause menu shows your score and time.
+- Each kill drops an ammo orb. Within 6.6 metres, a visible orb flies toward you if you have room for shells or plasma. Each orb gives six shells and refills plasma. Blue supplies restore 30 armor, up to 75. The rifle also recharges while holstered or when you release fire. Chain kills within 7.5 seconds to build score. The pause menu shows your score and time.
 
 | Enemy | Veteran health | What to watch | Counter |
 | --- | ---: | --- | --- |
 | Reaper | 670 | Crossed guard, shoulder charge, leap and two-part sweep | Dodge across the locked charge line. A collision can stagger the attacker. Wait for the second swing before closing. |
 | Seer | 480 | Forked salvos, delayed aimed bolt and a burning ground circle | Break line of sight with machinery, then move off the burning floor. |
+| Hound | 535 | Fast quadruped with a low charge, pounce and paired slashes | Wait for the pounce to commit, dash sideways and punish the landing. |
+| Weaver | 755 | Eight-legged flanker with violet salvos, floor traps and a close guard | Move out of the marked area and use plasma to break its guard. |
 | Warden | 3,320 | Wide volleys, heavy charges, leaps and a raised-arm slam | Jump the expanding shock front. Use the elevated side decks and fire into the core during recovery. |
 
 Recruit, Veteran and Inferno change health, speed and incoming damage. Death offers a checkpoint restart at the beginning of the current encounter. Progress lasts for the current session. Preferences persist when browser storage is available.
@@ -103,7 +113,9 @@ The central court measures 60 by 68 metres. The two 32 by 44 metre vaults connec
 
 Bastion exports 320 linked placements and 978,944 triangles across the architecture kit, including the additive detail layers. This is a scene inventory. The visible triangle count changes with position, visibility, effects, enemies and weapons. The renderer groups immutable instances by sector, casting and detail band. Distance checks with hysteresis suppress distant fasteners. Closed bulkheads hide the rooms and corridors beyond. The static Blender stage includes the walking surfaces and a reference pose for the furnace. The runtime builds the contact surfaces, working gates, moving cranes, flow shaders, decals and iris animation separately.
 
-The enemy rigs use 20, 18 and 22 bones respectively. Blender bakes local occlusion into the skin pigment. The runtime animates jaw movement, breath, strikes, stagger, exposed organs, claws, wings, grafts and constrained collapse. The three skin levels use 94,600, 24,300 and 7,500 triangles per character. The radiant organ mesh retains its geometry at all distances. Damage uses joint-following head and core spheres and a stack of body volumes. The hit silhouette is approximate.
+The Blender-authored Reaper, Seer and Warden use 20, 18 and 22 bones respectively. Blender bakes local occlusion into the skin pigment. The runtime animates jaw movement, breath, strikes, stagger, exposed organs, claws, wings, grafts and constrained collapse. The three skin levels use 94,600, 24,300 and 7,500 triangles per character. The radiant organ mesh retains its geometry at all distances. Damage uses joint-following head and core spheres and a stack of body volumes. The hit silhouette is approximate.
+
+The Hound and Weaver are built from joint-weighted muscle, tendon, chitin and organ surfaces in `beasts.js`. A shared bind-space shader reveals each enemy through a glowing fracture over 650 milliseconds. The Hound has 36,818 triangles up close and 5,210 at distance. The Weaver ranges from 34,162 to 5,634. Each species has three detail levels.
 
 ## Architecture
 
@@ -111,8 +123,9 @@ The enemy rigs use 20, 18 and 22 bones respectively. Blender bakes local occlusi
 | --- | --- |
 | game.js, screen.js, shell.html, settings.js, pointer.js | Browser input, menus, settings, overlay, status indicators and frame scheduling |
 | battle.js, tactics.js | Substepped movement, cover and route selection, telegraphs, weapon hits, hazards, supplies, encounters, scoring and retries |
-| terrain.js, foundry.js | Collision surfaces, geometry batching, architecture, articulated cranes, reactor, ventilation machinery and animated molten metal |
-| weapons.js, fiends.js | Generated meshes, bone weights, skinned enemy rigs, constrained ragdolls, inverse kinematics, spring recoil, mechanical reloads and shell ejection |
+| collision.js, tether.js | Spatial grid, swept footprints, step and ceiling clearance, ray tests, hook anchoring, cable rendering and reel forces |
+| terrain.js, foundry.js | Walkable decks, geometry batching, architecture, articulated cranes, reactor, ventilation machinery and animated molten metal |
+| weapons.js, fiends.js, beasts.js | Generated meshes, bone weights, skinned enemy rigs, constrained ragdolls, inverse kinematics, spring recoil, mechanical reloads and shell ejection |
 | bastion.py, bastion.js, architecture.js | Linked Blender stage, local occlusion, packed meshes, sector visibility, surface shaders and detail bands |
 | bestiary.py, bestiary.js, fiends.js | Blender body generation, compact geometry, rigs, deformation and reactive wounds |
 | blight.py, blight.js, storm.js | Environmental damage, instanced precipitation, splash crowns, ripples, lightning and ash |
@@ -131,7 +144,7 @@ Enemy limbs use blended skin weights and joint constraints. Death motion uses a 
 
 ## Sound
 
-A synthesis worker prepares 150 distinct creature sounds. Each species has four takes for each of nine cues covering arrival, breathing, footfalls, preparation, attack, pain, stagger, death and guard. Seven attacks have three extra accents at both windup and release. The mixer shuffles each bank and varies playback, vocal tract and chest resonances. A local fallback prepares the same sounds when a worker is unavailable. Head-relative ear delays, high-frequency absorption, distance-dependent reverb sends and portal and cover occlusion follow the listener and active creatures.
+A synthesis worker prepares 222 distinct creature sounds. Each species has four takes for each of nine cues covering arrival, breathing, footfalls, preparation, attack, pain, stagger, death and guard. Seven attacks have three extra accents at both windup and release. The mixer shuffles each bank and varies playback, vocal tract and chest resonances. A local fallback prepares the same sounds when a worker is unavailable. Head-relative ear delays, high-frequency absorption, distance-dependent reverb sends and portal and cover occlusion follow the listener and active creatures.
 
 Stereo playback is recommended. The browser activates audio on Start run. Weapon movement, mechanical clicks, ejected brass, footsteps, vocalizations and machinery use synthesized buffers. The mixer tracks moving sources and crossfades between two generated room responses near the tunnels. Wind-driven rain, metallic runoff and delayed thunder share the weather bus. The mixer filters the rain when moving under cover. Master, combat and ambient levels use short gain ramps to suppress clicks.
 
@@ -148,12 +161,13 @@ Run `node aa-test.cjs default noaa cpu` for deterministic camera positions, meta
 
 | Command | Check |
 | --- | --- |
+| `npm test` | No browser required. Build and exercise the linked modules, collision sweeps, grappling, health, pickups, the full campaign, rig LODs, audio samples and pointer filtering. This does not measure rendering performance. |
 | `node motion-test.cjs` | 1080p Ultra checks of weapon timing, foot spray, camera clearance, attacks, gates and crane movement |
 | `node bastion-test.cjs` | Gallery and lock traversal, viewpoints, attack selection, hazard timing, line of sight, routing and stagger |
 | `node enemy-audio-test.cjs` | 33-second offline stereo render, clip variety, panning, occlusion and gain. Add `--fallback` to disable the background worker. |
 | `node pointer-test.cjs --browser` | Synthetic input rates, browser pointer capture, warp rejection and fallback behavior |
 | `node options-test.cjs` | All graphics and audio controls, presets, filter switching, mouse counts, 30 FPS cap, local storage and reset |
-| `node bestiary-test.cjs` | All three enemy rigs, near and distant meshes, attack poses, finite bone transforms and lightning |
+| `node bestiary-test.cjs` | All five enemy rigs, near and distant meshes, attack poses, finite bone transforms and lightning |
 | `node profile.cjs Bastion` | Uncapped 1080p CPU submission and, if available, WebGL disjoint timer queries for the color passes. The WebGL timer excludes WebGPU work. |
 | `node stress.cjs ultra` | One real-time Warden encounter at 1920 by 1080 with a 60 FPS cap, then another with display sync. The harness grants damage protection and scripts combat inputs. It excludes warm-up and reports frame percentiles, longest frame and frames over 25 ms. Set STRESS_RUNS to repeat the capped sample. |
 | `node qa.cjs simUncapped 1920 1080` | Full accelerated campaign verification, then two display-synced real-time samples |

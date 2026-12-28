@@ -52,7 +52,7 @@ const vessel=read('vessel.json');JSON.parse(vessel);
 modules.push('__bundle.vessel={default:'+vessel+'};\n');
 declared.add('vessel');
 link('bestiary',read('bestiary.js'));
-for(const f of ['bastion','architecture','terrain','tactics','pointer','settings','blight','storm','smaa','compression','fiends','weapons','foundry','webgpu-visibility','clarity','temporal-gl','graphics','sound','equipment','effects','breakage','battle','screen','game']){
+for(const f of ['bastion','architecture','collision','terrain','tether','tactics','pointer','settings','blight','storm','smaa','compression','fiends','beasts','weapons','foundry','webgpu-visibility','clarity','temporal-gl','graphics','sound','equipment','effects','breakage','battle','screen','game']){
  link(f,read(f+'.js'))
 }
 const js='(async function launchCinderfall(){\n"use strict";\nconst __bundle=Object.create(null);\n'+modules.join('\n')+

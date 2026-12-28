@@ -3,7 +3,8 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "build": "node build.cjs"
+    "build": "node build.cjs",
+    "test": "node build.cjs && node simulation-test.cjs && node pointer-test.cjs"
   },
   "dependencies": {
     "three": "0.180.0"

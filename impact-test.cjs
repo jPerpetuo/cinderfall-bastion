@@ -31,7 +31,7 @@ const assert=require('node:assert/strict');
    await p.evaluate(()=>{
      window.stopClock=true;
      const {game:g,sim,draw,aim}=probe;
-     g.reset();sim(.22);window.first=g.enemies[0];aim(first.weak);draw()
+     g.reset();sim(.73);window.first=g.enemies[0];aim(first.weak);draw()
    });
    await snap('aim');
    const h=await p.evaluate(()=>{
@@ -77,7 +77,7 @@ const assert=require('node:assert/strict');
    console.log('reset, dash impact hp, health, armor',dash);
    assert.deepEqual(dash,[true,0,100,50]);
    await p.evaluate(()=>{
-     const {game:g,draw,sim,aim}=probe;g.reset();sim(.12);g.s.p.z=6.93;sim(.43);aim(g.enemies[0].weak);draw()
+     const {game:g,draw,sim,aim}=probe;g.reset();sim(.73);g.s.p.z=6.93;sim(.43);aim(g.enemies[0].weak);draw()
    });
    await snap('melee');
    await p.evaluate(()=>{
@@ -88,10 +88,10 @@ const assert=require('node:assert/strict');
      g.s.pitch=-.37;draw()
    });await snap('gear');
    const acquired=await p.evaluate(()=>{
-     const {game:g,draw,sim}=probe;g.s.hp=58;g.s.armor=22;g.s.ammo=3;g.press('KeyW');sim(.33);draw();
+     const {game:g,draw,sim}=probe;g.s.hp=58;g.s.regen=3.6;g.s.armor=22;g.s.ammo=3;g.press('KeyW');sim(.33);draw();
      return [g.s.hp,g.s.armor,g.s.ammo]
    });
-   assert.deepEqual(acquired,[90,47,11]);console.log('all supplies collected',acquired);
+   assert.deepEqual(acquired,[58,75,9]);console.log('all supplies collected',acquired);
    assert.deepEqual(errors,[]);console.log('PASS')
  }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

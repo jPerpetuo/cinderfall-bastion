@@ -6,12 +6,11 @@ import {clarity} from 'clarity';
 import * as T from 'three';
 import {makeWeapons} from 'weapons';
 import {makeFoundry} from 'foundry';
-import {makeFiend} from 'fiends';
 import {terrain,boxes} from 'terrain';
 import {worldLights,composite,finishes} from 'graphics';
 import {makeEffects} from 'effects';
 import {makeSound} from 'sound';
-import {battle} from 'battle';
+import {battle,createDemon} from 'battle';
 import {interfaceLayer,timer} from 'screen';
 const $=id=>document.getElementById(id),canvas=$('frame'),V=T.Vector3;
 const menu=$('menu'),modal=$('modal'),sub=$('sub'),label=$('start').firstElementChild;
@@ -38,9 +37,7 @@ const hardware=await clarity(canvas);
 const weather=storm(sc,m,cam);
 const gun=makeWeapons(view,gunCam),post=composite(r,sc,cam,view,gunCam,hardware),fx=makeEffects(sc,m);
 view.traverse(o=>{if(o.isMesh&&o.material?.isMeshStandardMaterial&&!o.material.transparent){o.castShadow=true;o.receiveShadow=true}});
-const ui=interfaceLayer($('hud'),cam),hero=makeFiend('titan');sc.add(hero.root);
-const contact=new T.Mesh(new T.PlaneGeometry(5.8,3.82),m.shadow);
-contact.rotation.x=-Math.PI/2;sc.add(contact);
+const ui=interfaceLayer($('hud'),cam);
 let state='title',time=0,prev=performance.now(),hard=1,locked=false,muted=false,released=0,fps=0,windowStart=prev,frames=0;
 const game=battle(sc,cam,gun,lights,fx,m,snd,finish),s=game.s,opts={};
 function save(){try{localStorage.setItem('cinderfall-settings',JSON.stringify({...opts,hard,muted}))}catch{}}
@@ -70,7 +67,7 @@ const look=pointer(canvas,(x,y)=>{
  const k=.0021*opts.sens/100;
  game.mouse(x*k,y*k*(opts.invert?-1:1))
 },()=>state==='play');
-function setLevel(i){hard=(i+3)%3;$('level').lastElementChild.textContent=['RECRUIT','VETERAN','INFERNO'][hard]}
+function setLevel(i){hard=(i+3)%3;document.body.dataset.level=String(hard);$('level').lastElementChild.textContent=['RECRUIT','VETERAN','INFERNO'][hard]}
 setLevel(hard);
 $('down').onclick=()=>{setLevel(hard-1);save()};$('up').onclick=()=>{setLevel(hard+1);save()};
 $('muter').onclick=()=>{opts.silence=$('silence').checked=!!opts.volume&&!muted;if(!opts.silence&&!opts.volume){opts.volume=72;$('volume').value=72;$('volume').nextElementSibling.value='72%'}volume();save()};
@@ -90,13 +87,13 @@ function scar(){
 }
 scar();
 function showMenu(which){
- look.reset();state=which;game.clearInputs();ui.clear();
+ look.reset();state=which;document.body.dataset.mode=which;game.clearInputs();ui.clear();
  let title=which==='title',pause=which==='pause',dead=which==='dead',win=which==='win';
  $('shade').hidden=menu.hidden=false;$('shade').style.opacity=title?'1':'.93';
  $('title').style.display=title?'':'none';$('result').hidden=title;$('difficulty').hidden=!title;$('quit').hidden=title;
  $('flag').textContent=title?'Bastion':pause?'ENCOUNTER 0'+(s.stage+1):win?'All sectors clear':'Encounter 0'+(s.stage+1);
  $('result').textContent=pause?'Paused':dead?'Signal lost':'Breach sealed';
- sub.textContent=title?'Ares Foundry    /    05 encounters':pause?timer(s.elapsed)+'   /   '+s.score.toLocaleString('en-US')+' points':s.kills+' kills   /   '+s.score.toLocaleString('en-US')+' points   /   '+timer(s.elapsed);
+ sub.textContent=title?'':pause?timer(s.elapsed)+'   /   '+s.score.toLocaleString('en-US')+' points':s.kills+' kills   /   '+s.score.toLocaleString('en-US')+' points   /   '+timer(s.elapsed);
  label.textContent=title?'Start run':pause?'Resume':dead?'Retry encounter':'Play again';
  canvas.style.cursor='default';
  if(document.pointerLockElement)document.exitPointerLock();
@@ -106,7 +103,7 @@ function lock(){look.lock()}
 function start(){
  if(state==='play'||!modal.hidden)return;
  let prevState=state;finale=0;nextDue=0;state='play';lock();snd.start();snd.pause(false);volume();
- hero.root.visible=contact.visible=false;
+ document.body.dataset.mode='play';
  if(prevState!=='pause')game.reset(prevState==='dead',hard);
  menu.hidden=$('shade').hidden=true;document.activeElement?.blur();canvas.style.cursor='crosshair';
  cam.fov=opts.fovy;cam.updateProjectionMatrix();prev=performance.now();windowStart=prev;frames=0
@@ -155,15 +152,11 @@ function loop(now){
  district.visible=intro||state==='win'||!s.lock||!!s.gate;
  let exposure=.754*opts.light/100;
  if(intro){
-  time+=dt;hero.root.visible=contact.visible=true;
-  const aspect=cam.aspect;
-  cam.position.set(-2.3+.13*Math.sin(time*.19),1.28+.065*Math.sin(time*.34),15);
-  cam.rotation.set(.183,.31+.014*Math.sin(time*.21),0,'YXZ');
-  cam.fov=51+Math.max(0,1.56-aspect)*18;cam.updateProjectionMatrix();
-  hero.root.position.set(-2.3+Math.max(-.58,(aspect-1.32)*1.95),0,8.13);hero.root.rotation.y=-.35+.12*Math.sin(time*.63);
-  contact.position.copy(hero.root.position);contact.position.y=.028;
-  hero.update(dt,{time,speed:0,seed:4,hurt:0,attack:0,dead:0});
-  fx.update(dt,time);map(time,0);foundry(time);lights.update(time,cam.position);exposure*=.84
+  time+=dt;
+  cam.position.set(.37*Math.sin(time*.135),2.35+.087*Math.sin(time*.34),10.9+.42*Math.cos(time*.19));
+  cam.rotation.set(.061,.009*Math.sin(time*.21),0,'YXZ');
+  cam.fov=49+Math.max(0,1.56-cam.aspect)*23;cam.updateProjectionMatrix();
+  fx.update(dt,time);map(time,0);foundry(time);lights.update(time,cam.position);exposure*=[.62,.69,.77][hard]
  }else if(state==='win'){
   finale+=dt;let close=T.MathUtils.smootherstep(finale,0,1.93);
   cam.position.set(0,2.64,-7+close*4);cam.rotation.set(.206,.34,0,'YXZ');cam.fov=51;cam.updateProjectionMatrix();
@@ -198,8 +191,9 @@ const releaseEffects=game.prepareEffects();
  // under the loader to avoid buffer creation at attack range. On reduced
  // presets prepare only the base strains to limit resident geometry.
  const warm=[];
- for(const kind of ['reaper','seer','titan'])for(const strain of (opts.preset==='low'||opts.preset==='medium'?[0]:[0,1,2])){
-   const actor=makeFiend(kind,strain);
+ for(const kind of ['reaper','seer','titan','hound','weaver'])for(const strain of (opts.preset==='low'||opts.preset==='medium'?[0]:[0,1,2])){
+   if((kind==='hound'||kind==='weaver')&&strain)continue;
+   const actor=createDemon(kind,strain);
    actor.root.position.set(.31*warm.length-1.24,0,1+.21*warm.length);
    sc.add(actor.root);warm.push(actor)
  }
@@ -210,7 +204,7 @@ const releaseEffects=game.prepareEffects();
    post.draw(0,0,0,true,.754,opts,'preload');
    // Rasterize the rare ground, directional and kill cues behind the loading screen.
    ui.draw({...s,hp:95,armor:50,dashes:2,ammo:18,charge:68,hit:.11,kill:true,
-            danger:distance===2?.94:.54,weapon,damageDir:.32,hurt:.48,
+            hookReady:true,pickupFlash:.2,danger:distance===2?.94:.54,weapon,damageDir:.32,hurt:.48,
             speed:0,kick:0,cool:.55,travel:false},[],0);
    await new Promise(done=>requestAnimationFrame(done))
  }

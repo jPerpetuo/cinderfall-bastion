@@ -8,7 +8,7 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium}=require('
   .replace('/* TEST_HOOK */',`window.m={s,r,sc,view,cam,game,opts,post,aperture:__bundle.terrain.aperture,
     stage(n=0,x=0,z=9,yaw=0,pitch=0){
      s.stage=n;game.reset(true);s.p.set(x,0,z);s.yaw=yaw;s.pitch=pitch;s.inv=99;
-     game.advance(.055);post.invalidate();opts.cap=0;
+     for(let i=0;i<44;i++)game.advance(1/60);post.invalidate();opts.cap=0;
      const e=game.enemies[0];e.delay=100;return e;
     },
     render(n){
