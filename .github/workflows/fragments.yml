@@ -1,0 +1,21 @@
+name: Fragment physics comparison
+on:
+  push:
+    branches: [codex/rapier-physics]
+permissions:
+  contents: read
+jobs:
+  fragments:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+      - run: npm test
+      - run: npm run test:pages
+      - run: node tools/bench-fragments.cjs
