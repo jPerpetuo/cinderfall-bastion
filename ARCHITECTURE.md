@@ -1,0 +1,35 @@
+# Cinderfall Bastion · mapa do projeto
+
+FPS original de campanha para um jogador na fundição Ares, em Marte. A campanha atual tem cinco encontros e cinco tipos de inimigo. O jogador usa armas, salto duplo, dash e gancho. Os ataques têm sinais visuais de antecipação. A silhueta do oponente, a cabeça e o núcleo visível precisam continuar legíveis em movimento.
+
+## Da cena ao jogo
+
+| Etapa | Arquivos | Comportamento |
+| --- | --- | --- |
+| Autoria de personagens | `bestiary.py` | O Blender cria malhas, grupos, armaduras, pigmento, níveis de detalhe e superfícies emissivas. Salva `Bestiary.blend` e `bestiary.js`. |
+| Personagens do Blender | `bestiary.js` → `fiends.js` | `makeFiend` lê os buffers, monta os ossos, aplica pesos, variantes e animação procedural. A cena Blender não é carregada no navegador. |
+| Personagens procedurais | `beasts.js` | `makeBeast` constrói Hound e Weaver diretamente em JavaScript. |
+| Combate | `battle.js` e `tactics.js` | `createDemon` escolhe a fábrica do personagem e acrescenta o efeito de aparição. A batalha mantém estado, inimigos e encontros. |
+| Movimento | `collision.js`, `tether.js` e `pointer.js` | Colisões, testes de trajetória, gancho e entrada de mouse. |
+| Ambiente | `bastion.py`, `blight.py`, `vessel.py` e seus dados gerados | Arquitetura, clima e destroços. Mantenha essas exportações separadas do bestiário. |
+| Renderização | `graphics.js`, `webgpu-visibility.js`, `temporal-gl.js`, `smaa.js` | Three.js r180 e WebGL 2 para a cena. WebGPU auxilia na geração de dados e no processamento temporal quando disponível. Há caminhos alternativos sem WebGPU. |
+| Apresentação | `shell.html`, `game.js`, `screen.js`, `settings.js` | Menu, ciclo principal, opções e visor com layout vertical ou horizontal. |
+| Empacotamento | `build.cjs` | Liga módulos locais e incorpora o conteúdo num HTML autocontido. Respeite a sintaxe de módulos já suportada pelo empacotador. |
+
+## Onde uma mudança de rig pode quebrar a jogabilidade
+
+- `fiends.js` cria a hierarquia na ordem da tabela de ossos. Os índices da pele apontam para essa ordem. O ponto fraco acompanha `heart` e a cabeça acompanha `skull`.
+- Guardas, ataques, impacto, pés plantados e morte usam código em tempo de execução. Uma pose salva no Blender não altera essas trajetórias. Para ajustar o movimento, entregue a pose problemática e os ossos envolvidos ao integrador.
+- As variantes do Reaper deformam principalmente crânio e chifres. Compare as três. Confira a leitura do núcleo ao alternar entre as malhas de perto, média distância e longe.
+- O custo da malha visível inclui a pele selecionada e a emissão. As três peles ficam disponíveis para troca de distância. A soma das três não representa o custo de um único desenho.
+
+## Como validar
+
+| Comando | Escopo |
+| --- | --- |
+| `npm run rig:check -- --base=origin/integration` | Verifica o contrato do piloto e compara com a referência local da integração. Atualize a referência quando houver acesso ao remoto. |
+| `npm run rig:export -- --base=origin/integration` | Executa o Blender numa pasta descartável, valida a saída e atualiza o pacote local se houver alterações. |
+| `npm test` | Gera `outputs/Cinderfall-Bastion.html` e roda simulações de campanha, colisões, movimento, rigs, HUD, áudio e entrada em Node. |
+| `node build.cjs --pages` | Além da cópia offline, grava o HTML público. Reservado para a integração de versões jogáveis. |
+
+Os scripts `bestiary-test.cjs`, `profile.cjs` e `stress.cjs` usam navegador. Só os execute em ambiente autorizado. Veja também [README.md](README.md) para comandos opcionais e controles.

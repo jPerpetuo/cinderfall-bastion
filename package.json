@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "build": "node build.cjs",
+    "rig:check": "node tools/rig.mjs",
+    "rig:export": "node tools/rig.mjs --export",
     "test": "node build.cjs && node simulation-test.cjs && node pointer-test.cjs"
   },
   "dependencies": {

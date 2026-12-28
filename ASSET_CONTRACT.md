@@ -1,0 +1,65 @@
+# Contrato dos personagens · piloto do Reaper
+
+A referência para a revisão é o conteúdo de `bestiary.js` na base da integração. Os números abaixo foram medidos no pacote jogável `6a7a922`. Os limites são o orçamento inicial do piloto e podem ser revistos em conjunto com a frente de motor.
+
+## Identidade e origem
+
+| No jogo | Chave de runtime | Nome no Blender | Ossos | Origem |
+| --- | --- | --- | ---: | --- |
+| Reaper | `reaper` | Ravager | 20 | `bestiary.py` |
+| Seer | `seer` | Oracle | 18 | `bestiary.py` |
+| Warden | `titan` | Warden | 22 | `bestiary.py` |
+| Hound | `hound` | — | — | `beasts.js` |
+| Weaver | `weaver` | — | — | `beasts.js` |
+
+O piloto pode mudar a forma, a distribuição dos vértices, o pigmento e os pesos do Reaper. Preserve a ordem de geração, a semente por personagem e os dados do Seer e do Warden. Use condições específicas para `kind == 'reaper'` nas rotinas compartilhadas. `not ghost` também inclui o Warden.
+
+## Escala, eixos e pontos de contato
+
+- Em `beast(kind, offset)`, os pontos são milímetros no espaço do jogo. +Y aponta para cima e +Z para a frente. No Blender, em metros, `(X, Y, Z) = (x, -z, y) / 1000`. A separação visual das armaduras na cena não faz parte da malha exportada.
+- `bones` contém `[nome, pai, x, y, z]` com pivôs absolutos em milímetros. A raiz usa `null`. O carregador subtrai o pivô do pai para calcular a translação local. Não exporte os pivôs como deslocamentos relativos.
+- No Reaper padrão, `height` é 2,84 m e `radius` é 0,47 m. São parâmetros do jogo, não a altura limite dos chifres. O ponto fraco segue `heart` com deslocamento local de 0,091 m em Z. A cabeça segue `skull` com deslocamento de 0,031 m em Y e 0,097 m em Z. Os raios básicos são 0,215 m e 0,19 m, respectivamente.
+- Não desloque o coração, a cabeça ou os pés do local em que o jogo registra o contato. Confira alinhamento das garras na varredura, contato das patas e continuidade do pescoço na abertura da boca. O Reaper usa as próprias garras e não possui um encaixe de arma de fogo.
+
+## Hierarquia exportada
+
+| Índices | Sequência exata no Reaper | Relações |
+| --- | --- | --- |
+| 0–5 | `hips`, `chest`, `heart`, `viscera`, `skull`, `jaw` | `hips` é raiz. `chest` depende de `hips`. `heart`, `viscera` e `skull` dependem de `chest`. `jaw` depende de `skull`. |
+| 6–9 | `arm-1`, `elbow-1`, `hand-1`, `claws-1` | Cadeia a partir de `chest` no lado X negativo. |
+| 10–12 | `thigh-1`, `shin-1`, `paw-1` | Cadeia a partir de `hips` no lado X negativo. |
+| 13–16 | `arm1`, `elbow1`, `hand1`, `claws1` | Cadeia a partir de `chest` no lado X positivo. |
+| 17–19 | `thigh1`, `shin1`, `paw1` | Cadeia a partir de `hips` no lado X positivo. |
+
+Conserve nomes, índices, pais e pivôs da pose de repouso. Controles auxiliares do Blender podem ser usados para inspeção se ficarem fora do esqueleto exportado. Se uma correção exigir novo osso, pivô ou novo atributo, descreva a limitação e proponha uma alteração coordenada em `fiends.js` e nos testes.
+
+## Geometria e orçamento
+
+`skins` tem quatro elementos na ordem abaixo. A emissão continua separada e é desenhada junto da pele escolhida. O orçamento inicial permite redistribuir detalhes sem aumentar os máximos de triângulos por superfície.
+
+| Superfície do Reaper | Vértices de referência | Máximo de triângulos | Vértices com dois pesos na referência |
+| --- | ---: | ---: | ---: |
+| Próxima | 48.678 | 94.600 | 8.536 |
+| Média | 13.528 | 24.300 | 2.590 |
+| Distante | 5.128 | 7.500 | 1.138 |
+| Emissiva | 1.108 | 2.160 | 0 |
+
+Cada malha deve ter menos de 65.536 vértices. As contagens de vértices e de pesos mistos acima servem para comparação. As três peles precisam diminuir em complexidade. Compare a silhueta e o volume nas transições. Preserve a máscara emissiva do núcleo e o contraste necessário para o jogador distinguir os pontos vulneráveis. Reutilize os materiais, `Pigment` e `Swatch` existentes. O piloto não requer mapas externos nem novos passes de desenho.
+
+Cada superfície é uma lista de cinco buffers em base64. Os tipos multibyte usam ordem little-endian.
+
+| Posição | Conteúdo | Codificação |
+| --- | --- | --- |
+| 0 | XYZ | 3 × Int16 por vértice em unidades de 1/8000 m no espaço do jogo. Verifique os limites antes de quantizar. |
+| 1 | Pigmento RGB | 3 × Uint8 por vértice em sRGB |
+| 2 | Coordenadas UV | 2 × Uint16 normalizados por vértice |
+| 3 | Influências | 3 × Uint8 com os índices de dois ossos e o peso do segundo. O carregador usa `1 − w/255` e `w/255`. |
+| 4 | Triângulos | 3 × Uint16 por triângulo com índices válidos |
+
+`pack` preserva as duas maiores influências e as renormaliza. Verifique a deformação depois da simplificação. Grupos extras no Blender não garantem influências adicionais no jogo. Não edite as strings em base64.
+
+## Verificação e limites
+
+`npm run rig:check -- --base=origin/integration` confere a estrutura, os ossos, o tamanho dos buffers, os índices, os pesos compactados, os orçamentos e a igualdade dos outros personagens. Use um commit explícito em `--base` se a integração já tiver avançado durante a revisão. Sem `--base` o comando compara com `HEAD`, útil antes do commit.
+
+O teste não detecta todos os problemas anatômicos, atravessamentos, vazamentos de luz, perdas de volume ou deslocamentos causados pela animação. Inspecione os perfis frontal, lateral e em três quartos, além das poses descritas em [CLAUDE.md](CLAUDE.md). O teste numérico e a revisão artística se complementam.

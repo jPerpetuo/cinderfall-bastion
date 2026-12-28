@@ -83,6 +83,10 @@ Settings apply immediately. Press **P** to change them during a run. The footer 
 - **Aim** controls sensitivity, vertical inversion, field of view and visor layout. The game requests raw movement when possible. It consumes each report once without multiplying by frame time. The filter checks both axes, discards recentering jumps and looks for a second report to confirm unusually fast swipes. An extreme isolated movement can be filtered even when intentional.
 - **Reset all** restores the controls in the settings panel. Difficulty is selected separately at the main menu.
 
+## Parallel development
+
+Use [AGENTS.md](AGENTS.md) for the branch and worktree setup, [TASKS.md](TASKS.md) for current assignments and [ARCHITECTURE.md](ARCHITECTURE.md) for the engine and asset pipeline. The [Reaper contract](ASSET_CONTRACT.md) and [art instructions](CLAUDE.md) cover Blender export and validation. The [starter prompt](PROMPT_CLAUDE.md) is ready to share with Claude. These collaboration guides are in Brazilian Portuguese.
+
 ## Build from source
 
 For a Git checkout, install Node.js and run `npm install --ignore-scripts` once to get the pinned Three.js dependency. Run `node build.cjs --pages` to rebuild the offline game and the web version in `docs/index.html`. Publish the `docs` directory on GitHub Pages from the `main` branch. The generated HTML is self-contained and also works from a subdirectory. No server or credentials are needed at runtime.
