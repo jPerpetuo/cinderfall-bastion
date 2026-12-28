@@ -561,6 +561,7 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
  renderer.autoClear=false;renderer.info.autoReset=false;
  let smaa,lastFog=-1;
  const q=new T.Quaternion(),rot=new T.Matrix4();
+ let compileQueued=false;
  function renderColor(root,camera,prepared){
    if(!prepared){renderer.render(root,camera);return}
    const auto=root.matrixWorldAutoUpdate;
@@ -600,6 +601,13 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
     jitter(cam,jx,jy);jitter(gun,jx,jy)
   }
   if(!disabled){scene.traverseVisible(polish);view.traverseVisible(polish)}
+  // Queue independent shader programs before the first blocking draw. Compile
+  // against the real render targets so the color-space variants match.
+  if(state==='preload'&&!compileQueued&&renderer.extensions.has('KHR_parallel_shader_compile')){
+    compileQueued=true;
+    renderer.setRenderTarget(world);renderer.compile(scene,cam);
+    renderer.setRenderTarget(mix);renderer.compile(view,gun)
+  }
   if(useGPU){
     scene.updateMatrixWorld();if(show)view.updateMatrixWorld();
     hardware.begin(scene,cam,view,gun,show,reset,samples||1)

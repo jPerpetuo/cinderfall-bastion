@@ -26,19 +26,22 @@ if(fs.existsSync(dir+'/assets'))for(const f of fs.readdirSync(dir+'/assets')){
     p.on('pageerror',e=>errors.push(e.message));
     p.on('response',r=>{if(r.status()>=400)errors.push(r.url())});
     await p.addInitScript(()=>{
+      window.phases={};
       const watch=new MutationObserver(()=>{
+        const phase=document.getElementById('phase')?.textContent;
+        if(phase&&!window.phases[phase])window.phases[phase]=Math.round(performance.now());
         if(document.getElementById('loading')?.hidden){
           window.bootTime=performance.now();watch.disconnect()
         }
       });
-      watch.observe(document,{subtree:true,attributes:true,attributeFilter:['hidden']});
+      watch.observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden']});
     });
     const session=await p.context().newCDPSession(p);
     for(const load of ['cold','warm']){
       await p.goto('http://127.0.0.1:'+server.address().port+'/index.html');
       await p.waitForFunction(()=>window.bootTime||/error|failed|invalid/i.test(document.querySelector('#loading')?.textContent),null,{timeout:85000});
       assert.deepEqual(errors,[]);
-      const meta=await p.evaluate(()=>({readyMs:Math.round(window.bootTime),mode:document.body.dataset.aa,
+      const meta=await p.evaluate(()=>({readyMs:Math.round(window.bootTime),phases:window.phases,mode:document.body.dataset.aa,
         materials:document.body.dataset.compute,volume:document.body.dataset.volumes,
         assets:performance.getEntriesByType('resource').filter(e=>e.name.includes('/assets/')).map(e=>[e.name.split('/').pop(),e.transferSize]),
         transfer:performance.getEntriesByType('navigation')[0].transferSize,
