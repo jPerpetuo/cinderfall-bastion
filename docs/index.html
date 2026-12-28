@@ -877,7 +877,11 @@ function vertical(p,dy,r,height,tanks=null,snap=0){
 function trace(origin,dir,len,lock=null){
  let dist=len,hit=null,norm=0,slope=null;
  if(dir.y<-.000001&&origin.y/-dir.y<dist){dist=origin.y/-dir.y;hit='deck';norm=2}
- for(const a of world){
+ // Short projectile segments usually stay in one cell. Every solid touching
+ // that cell is indexed there, including ramps and walls crossing a boundary.
+ const start=cell(origin.x,origin.z);
+ const local=dist<6&&start===cell(origin.x+dir.x*dist,origin.z+dir.z*dist);
+ for(const a of local?(bins.get(start)||none):world){
    let enter=-1e8,leave=dist,axis=0;
    for(let k=0;k<3;k++){
      const x=k===0?origin.x:k===1?origin.y:origin.z,d=k===0?dir.x:k===1?dir.y:dir.z;
@@ -887,12 +891,16 @@ function trace(origin,dir,len,lock=null){
      if(near>enter){enter=near;axis=-sign(d)*(k+1)}
      leave=min(leave,far);if(leave<enter)break
    }
-   if(enter<.0001||enter>leave)continue;
+   if(enter>leave||leave<.0001)continue;
    if(a.gradient){
+     // A ray can start inside the bounding box but above the inclined face.
+     // Clip the forward interval against that face before rejecting self-hits.
+     enter=max(0,enter);
      const f=t=>origin.y+dir.y*t-top(a,origin.x+dir.x*t,origin.z+dir.z*t);
      const h=f(enter),end=f(leave);if(h>0&&end>0)continue;
      if(h>0){enter+=h*(leave-enter)/(h-end);axis=2}
    }
+   if(enter<.0001)continue;
    dist=enter;hit=a.type;norm=axis;slope=a.gradient&&axis===2?a:null
  }
  if(lock!==null&&abs(dir.x)>1e-7){

@@ -67,6 +67,26 @@ async function main(){
  move(p,0,55,r,null,H,[tank]);near(p.z,3-.42-r);
  const slope=trace(new V(25,9,-25),new V(0,-1,0),25);
  near(slope.distance,6.9);assert.equal(slope.type,'ramp');near(slope.nz/slope.ny,-.42);
+ // From the low end, the camera and incoming bolts are already within the
+ // ramp's bounding box. Only the sloped face should stop the ray.
+ for(const side of [-1,1])for(const end of [-1,1]){
+   for(const [origin,uphill,grade] of [
+     [new V(side*25,3,end*29),new V(0,0,-end),.42],
+     [new V(side*55,3,end*16),new V(side,0,0),.345]
+   ]){
+     const down=trace(origin,new V(0,-1,0),5);
+     assert.equal(down.type,'ramp');near(down.distance,3-grade);
+     near((down.nx*uphill.x+down.nz*uphill.z)/down.ny,-grade);
+     const crossing=(3-grade)/grade;
+     assert.equal(trace(origin,uphill,crossing-.01),null);
+     near(trace(origin,uphill,crossing+.01).distance,crossing);
+     const bolt=origin.clone().addScaledVector(uphill,crossing-.04);
+     near(trace(bolt,uphill,.08).distance,.04);
+     assert.equal(trace(bolt,uphill.clone().negate(),.08),null);
+   }
+ }
+ s.p.set(25,.42,-29);s.yaw=Math.PI;s.pitch=0;g.press('KeyF');
+ assert(s.hook);near(s.hook.point.z,-30+s.hook.point.y/.42);
  console.log('Gallery routes, all ramps, locks, slides, overlaps, tanks, ceiling and floor sweeps passed');
  for(const hz of [30,60,144]){
    const wait=seconds=>frames(Math.round(hz*seconds),1/hz);
