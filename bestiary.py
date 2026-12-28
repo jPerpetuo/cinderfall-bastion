@@ -1292,6 +1292,8 @@ def ravager(offset):
             for S in (-1,1):
                 z=k[s[k]==S];A=IDX[a.replace('#',str(S))];B=IDX[b.replace('#',str(S))];W[z,A]=1-w[z];W[z,B]+=w[z]
         gird=across(q,(440,2240,-12),(.9,-.42,0),105);bend=across(q,(626,1718,-36),(.18,-.92,.36),85);wrist=across(q,(598,1288,374),(.03,-.9,.44),55)
+        # The left forearm is one bone with its blade, so nothing there follows the wrist.
+        wrist=np.where(p[:,0]>0,0,wrist)
         arm=np.isin(base,('arm','elbow','hand'))
         m=arm&(bend<=0);put(m,'chest','arm#',gird);m=arm&(bend>0)&(bend<1);put(m,'arm#','elbow#',bend);m=arm&(bend>=1);put(m,'elbow#','hand#',wrist)
         hipw=across(q,PIV['thigh1']-A3(0,17,0),(.35,-.93,.1),120);knee=across(q,PIV['shin1'],(.139,-.988,.073),105);ank=across(q,PIV['paw1'],(.03,-.93,.33),56)
@@ -1463,17 +1465,19 @@ def ravager(offset):
     J.pair('jaw',(92,2462,262),(17,92,34),(-.16,-1,.40),12,(1,0,.2)).pair('jaw',(60,2372,344),(20,82,30),(-.62,-.24,1),12,(1,0,.6)).lump('jaw',(0,2344,402),(46,34,28),(0,1,.2),14).add('jaw',[(0,2334,404,21),(0,2296,414,15),(0,2258,408,6)],12)
     J.lump('jaw',(0,2352,316),(64,20,84),(0,1,.2),16).lump('jaw',(0,2368,322),(27,13,66),(0,1,.30),7)
     flesh(J,pale=lambda x,y,z:1.0*ramp(z,.24,.33)*(1-ramp(y,2.39,2.41)*(abs(x)<.05)),raw=lambda x,y,z:.95*(abs(x)<.058)*ramp(y,2.36,2.385)*(z<.385),rough=.45,seed=13)
-    # ---- hands: a clawed right hand, a withered left hand fused to the blade --
+    # ---- hands: a clawed right hand. The left forearm has none, it grows into the blade --
     K=Clay(0,4.2)
+    FA=unit(PIV['hand1']-PIV['elbow1']);lat=A3(1,0,0);lat=unit(lat-(lat@FA)*FA);low=np.cross(FA,lat);low=low if low[1]<0 else -low
+    vt=-FA;hz=unit(-cos(.62)*low+sin(.62)*lat);side=unit(np.cross(hz,vt));O_=PIV['hand1'];at=lambda u,v,w=0:tuple(O_+hz*u+vt*v+side*w)
     K.add('hand-1',[(-598,1300,364,48),(-604,1212,412,58),(-606,1140,444,48)],14,((1,0,0),.95))
     F_=[(-548,1140,446,-520,1010,520,-512,890,512),(-596,1122,466,-590,972,548,-588,832,530),(-646,1136,452,-668,1000,520,-680,872,500)]
     for a in F_:K.add('claws-1',[(*a[:3],27),(*[(p+q)/2 for p,q in zip(a[:3],a[3:6])],22),(*a[3:6],25),(*[(p+q)/2 for p,q in zip(a[3:6],a[6:])],18),(*a[6:],19)],9)
     K.add('hand-1',[(-556,1240,412,30),(-502,1180,476,24),(-476,1110,520,19)],10)
-    K.add('hand1',[(600,1330,336,66),(612,1240,372,58),(640,1130,404,18)],22)
-    # Sinew climbs the root of the blade. No fingers are left on this side.
-    for a0,r0 in ((0.,17),(1.5,14),(3.1,18),(4.6,13)):
-        K.add('hand1',[(612+22*t*3+cos(a0+t*1.9)*(74-26*t),1330-255*t,346+96*t+sin(a0+t*1.9)*(66-34*t),r0*(1-.72*t)) for t in np.linspace(0,1,6)],9,sub=2)
-    flesh(K,raw=lambda x,y,z:.8*(x>0)*ramp(-y,-1.26,-1.16),rough=.6,seed=17)
+    # Flesh tapers onto the bone in torn tongues. Tendons run on over the flat of the blade.
+    K.add('elbow1',[(*at(6,90),70),(*at(14,-20),60),(*at(26,-130),38),(*at(34,-250),9)],22,((*side,),.80))
+    for w_,u0,u1,l,r0 in ((1,58,96,330,17),(1,8,40,430,15),(1,-34,-6,250,13),(-1,54,92,300,16),(-1,4,34,400,15),(-1,-36,-4,270,13)):
+        K.add('elbow1',[(*at(u0+(u1-u0)*t,130-(130+l)*t,w_*(58-36*min(1,t*1.5))),r0*(1-.74*t)) for t in np.linspace(0,1,7)],9,sub=2)
+    flesh(K,raw=lambda x,y,z:.95*(x>0)*ramp(-y,-1.36,-1.20),rough=.6,seed=17)
     # Ember gland on the right forearm. The engine can use its mouth as a muzzle.
     G=Clay(0,4.)
     G.add('elbow-1',[(-672,1690,20,34),(-732,1580,120,78),(-742,1450,262,98),(-712,1345,380,76)],18).add('elbow-1',[(-650,1560,130,50),(-650,1440,250,50)],24).cut([(-704,1312,424,60),(-722,1390,336,54),(-738,1470,240,24)],8)
@@ -1517,26 +1521,26 @@ def ravager(offset):
         w=band(*p.T);w=w-np.floor(w);h=ramp(abs(p[:,0]),225,262);return .80*(1-h)*np.exp(-w*13)+.75*h*ramp(np.linalg.norm(p-A3(0,2700,120),axis=1),380,560)
     hard(Q,relief=growth,edge=plate_edge,rough=.42)
     # ---- the scythe ----------------------------------------------------------
-    # The blade plane is turned outward so the crescent reads from the front.
-    Z=Clay(1,4.2);side=A3(-.30,.04,.95);side/=np.linalg.norm(side);hz=np.cross(A3(0,1,0),side);hz/=np.linalg.norm(hz);vt=np.cross(side,hz);O_=A3(610,1300,346)
+    # One bone from the elbow to the tip: it surfaces halfway down the forearm and hooks like a talon.
+    Z=Clay(1,4.2)
     def arc(a,b,sag):
         a,b=A3(*a),A3(*b);d=b-a;L=np.linalg.norm(d);m=(a+b)/2;n=A3(-d[1],d[0])/L;n=n if n[0]>0 else -n;r=(L*L/4+sag*sag)/(2*sag);return m-n*(r-sag),r
-    TIP=(-150,-1010);(cO,rO),(cI,rI)=arc((70,96),TIP,300),arc((-14,120),TIP,140)
+    TIP=(-215,-1175);(cO,rO),(cI,rI)=arc((112,330),TIP,300),arc((-40,95),TIP,150)
     def plane(X,Y,Z_):X,Y,Z_=X-O_[0],Y-O_[1],Z_-O_[2];return X*hz[0]+Y*hz[1]+Z_*hz[2],X*vt[0]+Y*vt[1]+Z_*vt[2],X*side[0]+Y*side[1]+Z_*side[2]
     def edge_gap(X,Y,Z_):u,v,w=plane(X,Y,Z_);return np.sqrt((u-cI[0])**2+(v-cI[1])**2)-rI
     def crescent(X,Y,Z_):
         u,v,w=plane(X,Y,Z_);do=np.sqrt((u-cO[0])**2+(v-cO[1])**2)-rO;di=np.sqrt((u-cI[0])**2+(v-cI[1])**2)-rI
         th=2.4+np.clip(di,0,95)*.19-np.clip(di-120,0,80)*.10;return np.maximum(np.maximum(do,-di),(np.abs(w)-th)*.93)
-    corners=np.array([O_+hz*u+vt*v+side*w for u in (-200,360) for v in (-1060,240) for w in (-40,40)])
-    Z.fn('hand1',crescent,corners.min(0),corners.max(0),4)
+    corners=np.array([O_+hz*u+vt*v+side*w for u in (-270,400) for v in (-1230,380) for w in (-44,44)])
+    Z.fn('elbow1',crescent,corners.min(0),corners.max(0),4)
     # Spurs along the spine and a knuckle of bone where the hand used to be.
-    for i in range(5):
-        v=60-190*i;u=cO[0]+math.sqrt(max(1,rO**2-(v-cO[1])**2));l=74-9*i;q=lambda a,b:tuple(O_+hz*a+vt*b);Z.add('hand1',[(*q(u-34,v-20),26),(*q(u+l*.35,v+l*.35),15),(*q(u+l*.7,v+l),3)],14,(side,.6),sub=3)
-    Z.add('hand1',[(602,1380,306,58),(612,1270,366,86),(650,1130,412,66),(712,960,446,14)],26,(side,.62))
-    Z.add('hand1',[(574,1350,330,40),(556,1240,372,40),(570,1090,404,8)],20)
+    for i in range(7):
+        v=235-185*i;u=cO[0]+math.sqrt(max(1,rO**2-(v-cO[1])**2));l=74-9*i;q=lambda a,b:tuple(O_+hz*a+vt*b);Z.add('elbow1',[(*q(u-34,v-20),26),(*q(u+l*.35,v+l*.35),15),(*q(u+l*.7,v+l),3)],14,(side,.6),sub=3)
+    Z.add('elbow1',[(*at(74,330),30),(*at(88,210),56),(*at(72,70),76),(*at(66,-90),74),(*at(84,-300),50),(*at(104,-520),16)],24,((*side,),.60))
+    Z.add('elbow1',[(*at(-22,120),34),(*at(-22,-20),44),(*at(-6,-190),24),(*at(16,-330),7)],20,((*side,),.70))
     rs=np.random.RandomState(21)
     for i in range(7):
-        v=20-880*(i+.5)/7;u=cI[0]+math.sqrt(max(1,rI**2-(v-cI[1])**2));l=9+20*rs.rand();q=lambda a,b:tuple(O_+hz*a+vt*b);Z.cut([(*q(u-6,v),l),(*q(u+l*1.2,v+l*.8),l*.3)],3,(side,3.),sub=1)
+        v=-60-960*(i+.5)/7;u=cI[0]+math.sqrt(max(1,rI**2-(v-cI[1])**2));l=9+20*rs.rand();q=lambda a,b:tuple(O_+hz*a+vt*b);Z.cut([(*q(u-6,v),l),(*q(u+l*1.2,v+l*.8),l*.3)],3,(side,3.),sub=1)
     Z.add('elbow1',[(660,1710,-30,66),(700,1800,-150,50),(730,1920,-300,28),(734,2030,-420,5)],18,((1,0,0),.7))
     S_=Clay(3,4.4)
     x,y,z,r=TAIL[-1];S_.add('hips',[(x-10,y-22,z+50,25),(x+6,y+22,z-28,34),(x+42,y+120,z-86,34),(x+92,y+238,z-64,24),(x+128,y+330,z+26,11),(x+138,y+372,z+92,2.6)],10,((1,.1,.2),.42)).add('hips',[(x,y+10,z-10,22),(x-34,y+64,z-74,13),(x-46,y+92,z-128,3)],9,sub=3)
@@ -1546,10 +1550,10 @@ def ravager(offset):
     for (c,r,t) in (((716,1640,30),(30,140,84),0),((716,1530,118),(28,140,78),1),((690,1420,214),(26,130,66),2)):S_.lump('elbow1',c,r,(.10-.12*t,-1,.75),7,(0,.6,1)).add('elbow1',[(c[0]+6,c[1]+20,c[2]-20,26),(c[0]+44,c[1]+96,c[2]-92,15),(c[0]+58,c[1]+168,c[2]-150,3)],14,sub=3)
     hard(S_,seed=81,relief=lambda p,nor:1.6*np.sin(p[:,1]/9.5+1.8*perlin(p/80,6)),edge=lambda p:.55*ramp(perlin(p/50,8),.1,.5),rough=.6)
     def blade_edge(p):
-        g=edge_gap(*p.T);u,v,w=plane(*p.T);on=(np.abs(w)<30)*(v<90)*(p[:,1]<1420);return on*(1.0*np.exp(-np.maximum(g-2,0)/34))
+        g=edge_gap(*p.T);u,v,w=plane(*p.T);on=(np.abs(w)<30)*(v<40)*(u<330);return on*(1.0*np.exp(-np.maximum(g-2,0)/34))
     def blade_relief(p,nor):
         g=edge_gap(*p.T);u,v,w=plane(*p.T);on=(np.abs(w)<30)*(v<60);return on*(2.2*np.sin(g/9.5+1.5*perlin(p/90,4))*ramp(g,40,90)-7*np.exp(-((g-52-14*perlin(p/160,9))/6)**2))
-    hard(Z,seed=60,relief=blade_relief,edge=blade_edge,rough=.45,tones=(0xc3967a,0x63402f),stain=lambda p:.88*(p[:,1]<1080)*(p[:,2]>120)*ramp(perlin(p*[1/60,1/150,1/60],91)+.75*np.exp(-np.maximum(edge_gap(*p.T),0)/46)+.35*ramp(-p[:,1],-760,-420),.42,.78))
+    hard(Z,seed=60,relief=blade_relief,edge=blade_edge,rough=.45,tones=(0xc3967a,0x63402f),stain=lambda p:.88*(plane(*p.T)[1]<-250)*(p[:,2]>300)*ramp(perlin(p*[1/60,1/150,1/60],91)+.75*np.exp(-np.maximum(edge_gap(*p.T),0)/46)+.35*ramp(-plane(*p.T)[1],600,1000),.42,.78))
     # ---- claws, teeth, dorsal thorns, ribs around the heart --------------------
     N=Clay(3,3.6)
     for a in F_:
