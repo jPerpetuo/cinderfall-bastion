@@ -54,3 +54,22 @@ node options-test.cjs
 ```
 
 Para repetir a base, copie o HTML offline da revisão anterior para `outputs/Cinderfall-Base.html` e use `node profile.cjs Base` e `node stress.cjs high Base`. O teste de abertura da base aceita o diretório HTTP anterior como argumento. A comparação de chamadas usa a mesma instrumentação nos dois arquivos.
+
+## Paredes e Reaper animado · prévia de 28/12/2026
+
+Chrome headless em GitHub Actions, WebGL 2, SwiftShader por CPU, High, TAA em GLSL e 1920 × 1080 a 100%. `tools/reaper-profile.cjs` usa a Foundry, câmera e semente fixas, primeiro Reaper em cena e simulação em passos de 1/60 s. Após a carga e dois quadros de aquecimento, mede dez quadros, cinco com atualização da sombra do cenário. A leitura de um pixel força a conclusão do trabalho de renderização. Cada par rodou sequencialmente no mesmo executor. Os dois pares usaram máquinas distintas.
+
+| Alteração | Média por quadro | Mediana | P95 | Chamadas médias | Triângulos na sombra do cenário quando atualizada |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Antes das paredes](https://github.com/jPerpetuo/cinderfall-bastion/actions/runs/52410120894/job/162119815251) · `d0a8a34` | 12.987 ms | 12.984 ms | 13.108 ms | 265,2 | 290.824 |
+| Paredes · `f7bd3fa` | 13.074 ms | 13.057 ms | 13.214 ms | 265,2 | 326.816 |
+| [Arte integrada, sem clipes](https://github.com/jPerpetuo/cinderfall-bastion/actions/runs/52410384590/job/162120693549) · `c2dfd9e` | 12.789 ms | 12.784 ms | 12.871 ms | 265,2 | 326.816 |
+| Clipes e ataques · `0966efc` | 12.872 ms | 12.871 ms | 12.940 ms | 266,0 | 326.816 |
+
+A sombra ganhou 35.992 triângulos por atualização (+12,4%). O tempo médio do par das paredes subiu 0,7%. No par com a mesma arte, a ativação dos clipes e ataques acrescentou 0,6% ao tempo médio. A amostra é pequena e o P95 coincide com o maior tempo observado. O custo de rasterização em software domina esses números. A meta de 16,67 ms em hardware físico com WebGPU continua pendente. Compare somente as linhas do mesmo par. A comparação mede a abertura da luta, sem uma sequência longa de ataques.
+
+[CPU e carregamento](https://github.com/jPerpetuo/cinderfall-bastion/actions/runs/52410670514) em testes separados
+
+- AMD EPYC 7763, Node 24.24.0. A mediana do custo de pose, hierarquia e matrizes por Reaper passou de 11,54 para 8,57 µs. Foram três rodadas de aquecimento e doze rodadas alternadas com 4.800 atualizações cada. Esse tempo exclui IA, áudio e renderização.
+- O HTML offline passou de 13.851.752 para 15.185.719 bytes. No servidor HTTP local, o pacote de animação transferiu 406.720 bytes na primeira carga. O total transferido passou de 7.049.588 bytes a frio para 8.574 com cache. Com o mesmo cache, os cinco pacotes e o motor não precisaram de nova transferência.
+- Para repetir, compile uma cópia de cada revisão com `npm run build`. Passe os caminhos dos dois HTML, primeiro a base, a `node tools/reaper-cpu.cjs` e a `node tools/reaper-profile.cjs`. Para o perfil visual use Playwright com Chrome instalado. O teste bloqueia captura do ponteiro apenas na cópia de medição.
