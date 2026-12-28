@@ -80,7 +80,7 @@ new Script(js,{filename:'cinderfall-bundle.js'});
 if(/\bimport\s*\(|<\/script/i.test(js))throw Error('Unexpected runtime import or closing script tag');
 let license='<!-- Three.js\n'+read(base+'LICENSE')+'-->';
 if(rapier)license+='\n<!-- Rapier 3D by Dimforge (Apache-2.0)\n'+
- read('node_modules/@dimforge/rapier3d-compat/LICENSE')+'-->';
+ read('RAPIER-LICENSE.txt')+'-->';
 const html=read('shell.html').replace('/*GAME_BUNDLE*/',()=>js).replace('<!--LICENSE-->',license);
 if(!html.includes(js)||/type=["'](?:importmap|module)["']/.test(html))throw Error('Incorrect offline shell');
 fs.mkdirSync('outputs',{recursive:true});
