@@ -8,7 +8,7 @@ const keys=['aa','gpu','quality','shadows','contact','reflections','fog','rain',
 export function settings($,opt,prefs,hw,post,resize,save,volume,sound){
  const all=[...document.querySelectorAll('#prefs input,#prefs select')];
  const defaults={},check=e=>e.type==='checkbox';
- const read=e=>opt[e.id]=check(e)?e.checked:['preset','aa'].includes(e.id)?e.value:Number(e.value);
+ const read=e=>opt[e.id]=check(e)?e.checked:['preset','aa','visor'].includes(e.id)?e.value:Number(e.value);
  function set(e,value){
    if(check(e))e.checked=!!value;
    else if(e.type==='range'||[...e.options].some(a=>a.value===String(value)))e.value=value;

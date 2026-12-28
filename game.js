@@ -167,7 +167,7 @@ function loop(now){
   if(state==='play'){
     let k=game.keys;game.mouse(((k.ArrowRight?1:0)-(k.ArrowLeft?1:0))*dt*2.26,((k.ArrowDown?1:0)-(k.ArrowUp?1:0))*dt*1.8);
     game.advance(dt);
-    if(state==='play')ui.draw(s,game.enemies,opts.stats?fps:0,!locked);
+    if(state==='play')ui.draw(s,game.enemies,opts.stats?fps:0,opts.visor);
     const want=opts.fovy+Math.min(s.dash*85,10);
     cam.fov+=(want-cam.fov)*(1-Math.exp(-dt*22));cam.updateProjectionMatrix()
   }else exposure*=.51;
@@ -205,7 +205,7 @@ const releaseEffects=game.prepareEffects();
    // Rasterize the rare ground, directional and kill cues behind the loading screen.
    ui.draw({...s,hp:95,armor:50,dashes:2,ammo:18,charge:68,hit:.11,kill:true,
             hookReady:true,pickupFlash:.2,danger:distance===2?.94:.54,weapon,damageDir:.32,hurt:.48,
-            speed:0,kick:0,cool:.55,travel:false},[],0);
+            speed:0,kick:0,cool:.55,travel:false},[],0,opts.visor);
    await new Promise(done=>requestAnimationFrame(done))
  }
  for(const actor of warm){sc.remove(actor.root);actor.dispose()}

@@ -45,8 +45,10 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
   await page('mix');await snap('mix');
   for(const k of ['volume','sfx','ambience'])for(const v of [0,100,51])await slide(k,v);
   await p.click('#silence');assert((await get()).silence);await p.click('#silence');
-  await page('input');await slide('sens',100);await slide('fovy',81);await p.click('#invert');await p.click('#close');
-  assert(await p.evaluate(()=>{let a=JSON.parse(localStorage.getItem('cinderfall-settings'));return a.invert&&a.sfx===51&&a.cap===30&&a.blur&&a.rain===100}));
+  await page('input');await slide('sens',100);await slide('fovy',81);await p.click('#invert');
+  assert.equal((await get()).visor,'stacked');
+  await p.selectOption('#visor','row');assert.equal((await get()).visor,'row');await p.click('#close');
+  assert(await p.evaluate(()=>{let a=JSON.parse(localStorage.getItem('cinderfall-settings'));return a.visor==='row'&&a.invert&&a.sfx===51&&a.cap===30&&a.blur&&a.rain===100}));
   await p.click('#start');await p.waitForTimeout(780);
   const test=await p.evaluate(async()=>{
     const t=testing,g=t.game,base=g.s.yaw,up=g.s.pitch;
@@ -61,7 +63,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
   await p.keyboard.down('d');await p.keyboard.press('Space');await p.keyboard.press('Shift');await p.keyboard.press('2');await p.waitForTimeout(300);
   await p.mouse.down();await p.waitForTimeout(240);await snap('combat');await p.mouse.up();await p.keyboard.up('d');
   await p.keyboard.press('p');await p.click('#settings');await p.click('#defaults');await page('video');await settle();
-  const opt=await get();assert(opt.cap===60&&opt.quality===100&&!opt.blur&&opt.preset==='high'&&!opt.invert);
+  const opt=await get();assert(opt.cap===60&&opt.quality===100&&!opt.blur&&opt.preset==='high'&&!opt.invert&&opt.visor==='stacked');
   await p.click('#close');await p.click('#start');await p.waitForTimeout(800);await snap('resume');
   assert.equal(await p.evaluate(()=>testing.state),'play');assert.deepEqual(errors,[]);
   console.log('All settings, live combat, pointer lock, saved values and reset passed.')

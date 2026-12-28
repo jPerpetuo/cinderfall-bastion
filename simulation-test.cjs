@@ -25,6 +25,32 @@ async function main(){
  const gun={fire(){},reset(){},update(){}},lights={muzzle:new T.PointLight(),flash:new T.PointLight()};
  const g=M.battle.battle(scene,cam,gun,lights,fx,m,snd,x=>result.push(x)),s=g.s;
  const frames=(n,dt=1/60)=>{for(let i=0;i<n;i++)g.advance(dt)};
+ // Exercise the actual HUD with a recording context. Track the glass origin
+ // separately from the crosshair so a layout switch cannot move the aim.
+ {
+   globalThis.innerWidth=1920;globalThis.devicePixelRatio=1;globalThis.Path2D=class {};
+   let at,film,anchor;
+   const ctx=Object.create(mock);
+   ctx.translate=(x,y)=>{at=[x,y]};
+   ctx.drawImage=img=>{film=img;anchor=at};
+   const hud=M.screen.interfaceLayer({getContext:()=>ctx},cam);
+   for(const [width,height] of [[1920,1080],[1280,720],[3440,1440]]){
+     globalThis.innerWidth=width;globalThis.innerHeight=height;hud.resize();
+     const scale=height/780;
+     for(const layout of ['stacked','row']){
+       hud.draw(s,[],0,layout);
+       assert.equal(film.width>film.height,layout==='row');
+       assert(anchor[0]>at[0]+84&&anchor[0]<at[0]+130);
+       assert(Math.abs(anchor[1]-at[1])<10);
+       assert.deepEqual(at,[width/scale/2,height/scale/2]);
+       const plate=film;
+       hud.draw({...s,weapon:1,hookReady:true,armor:0,dashes:.5},[],0,layout);
+       assert.equal(film,plate);
+     }
+   }
+   globalThis.innerHeight=1080;delete globalThis.innerWidth;delete globalThis.devicePixelRatio;delete globalThis.Path2D;
+   console.log('Vertical and horizontal visor, plate reuse and centered crosshair passed');
+ }
  g.prepareEffects()();
  g.reset();frames(65);
  console.log('First encounter',g.enemies.map(e=>[e.kind,e.arrival]),s.p.toArray());

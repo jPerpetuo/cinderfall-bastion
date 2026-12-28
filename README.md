@@ -10,7 +10,9 @@ For web playtests, open [Cinderfall Bastion](https://jperpetuo.github.io/cinderf
 
 Aim at solid terrain within 52 metres. When the hook symbol turns blue, tap **F** to fire. Steer with **WASD** while the reel pulls you in. Press **F** again to detach, **Space** to jump off with your momentum, or **Shift** to cancel into a dash. The chain releases when you reach the anchor or the line is obstructed. Closed arena seals and explosive tanks cannot hold a hook.
 
-The reticle shows two dash segments, armor, hook status and ammunition. Red veins at the edge of the visor indicate damage. As your condition worsens, outside sounds become muffled and your heartbeat and breath become audible. Avoid damage for 3.6 seconds to start recovering 18.5 health per second. Getting hit resets the delay.
+A curved, translucent display just right of the crosshair shows ammunition, two dash segments, armor and hook status. The default vertical layout keeps all four close to your aim. Choose **Settings → Aim → Visor layout → Horizontal** for a single row. You can switch during a pause without moving the crosshair.
+
+Red veins at the edge of the visor indicate damage. As your condition worsens, outside sounds become muffled and your heartbeat and breath become audible. Avoid damage for 3.6 seconds to start recovering 18.5 health per second. Getting hit resets the delay.
 
 ### Motion and combat
 
@@ -45,7 +47,7 @@ Red pressure vessels appear in all three arenas. Fire at one from a safe distanc
 ## Reading the fight
 
 - Each blue dash bar fills independently. The ammo number switches between shells and plasma charge. The hook icon turns amber while attached.
-- Edge chevrons mark unseen threats. They brighten during attacks. A red arc points toward the source of incoming damage. Two upward chevrons below the crosshair warn of a ground attack at your feet. Jump, dash or leave the marked area.
+- Edge chevrons mark unseen threats. They brighten during attacks. A red arc points toward the source of incoming damage. Two upward chevrons above the crosshair warn of a ground attack at your feet. Jump, dash or leave the marked area.
 - A white hit mark becomes amber on a critical hit and red on a kill. The shield on an enemy signals a frontal guard. Use plasma to interrupt that stance, then close for a shotgun blast while the chest is exposed.
 - Each kill drops an ammo orb. Within 6.6 metres, a visible orb flies toward you if you have room for shells or plasma. Each orb gives six shells and refills plasma. Blue supplies restore 30 armor, up to 75. The rifle also recharges while holstered or when you release fire. Chain kills within 7.5 seconds to build score. The pause menu shows your score and time.
 
@@ -78,7 +80,7 @@ Settings apply immediately. Press **P** to change them during a run. The footer 
 - **Hybrid** combines 4× MSAA and temporal reconstruction on supported hardware. The other choices are Off, SMAA, TAA, and MSAA 4×. The active readout shows sampling supported by the driver. Detail sharpening is independent. For more headroom, turn off WebGPU motion vectors to use camera reprojection, then try Medium. The game keeps the chosen scale during combat.
 - **Atmosphere** controls shadow size, contact shadows, wet reflections, fog, rain, embers, lightning, bloom and camera motion blur. Rain falls in the main foundry. The covered vaults have ash, runoff and sheltered sound. Presets leave the lightning preference and motion blur switch alone.
 - **Audio** offers three independent levels. Adjusting a slider in the menu plays a brief sample. M toggles mute in combat.
-- **Aim** controls sensitivity, vertical inversion and field of view. The game requests raw movement when possible. It consumes each report once without multiplying by frame time. The filter checks both axes, discards recentering jumps and looks for a second report to confirm unusually fast swipes. An extreme isolated movement can be filtered even when intentional.
+- **Aim** controls sensitivity, vertical inversion, field of view and visor layout. The game requests raw movement when possible. It consumes each report once without multiplying by frame time. The filter checks both axes, discards recentering jumps and looks for a second report to confirm unusually fast swipes. An extreme isolated movement can be filtered even when intentional.
 - **Reset all** restores the controls in the settings panel. Difficulty is selected separately at the main menu.
 
 ## Build from source
