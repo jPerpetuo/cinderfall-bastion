@@ -4,7 +4,7 @@ Coordinates in the sculpt functions are millimetres in game space, facing +Z.
 Convert to Blender metres before populating the armatures and bake two lower
 detail meshes per creature with Blender's topology-aware collapse modifier.
 """
-import bpy, base64, json, math, random
+import bpy, bmesh, base64, json, math, random
 import numpy as np
 from pathlib import Path
 from mathutils import Vector
@@ -62,12 +62,14 @@ blood=rgb(0x80111f); garnet=rgb(0xa62624); cooked=rgb(0x62211b)
 class Field:
     def __init__(self):
         self.vertices=[]; self.tris=[]; self.uv=[]; self.color=[];self.bones=[]
-    def vertex(self,p,color,k,uv,bone):
+        self.bridge={}
+    def vertex(self,p,color,k,uv,bone,link=None):
+        if link:self.bridge[len(self.vertices)]=link
         self.vertices.append(blender(p))
         self.color.append([min(1,c*k/255.) for c in color[:3]]+[1])
         self.uv.append(uv);self.bones.append(bone)
 def beast(kind,offset):
-    ghost=kind=='seer'; giant=kind=='titan'
+    ghost=kind=='seer'; giant=kind=='titan'; reaper=kind=='reaper'
     label={'reaper':'Ravager','seer':'Oracle','titan':'Warden'}[kind]
     rng=random.Random(1345+offset);R=rng.random
     flesh=rgb(0x8d3431 if not ghost else 0x733448)
@@ -80,9 +82,10 @@ def beast(kind,offset):
     def joint(name,parent,p):
         nonlocal active
         bones[name]=(parent,p); active=name
-    def taper(c,rows,n=8,sub=2,rib=0,rough=.045,side=0,anchor=None):
+    def taper(c,rows,n=8,sub=2,rib=0,rough=.045,side=0,anchor=None,bridge=None):
         # Parallel transport, allowing asymmetric cross sections to wind
         # around curved limbs, returning horns, and deeply folded guts.
+        # A bridge (bone, start, end) ramps a second influence along a tendon.
         sign=side or S; layer=emission if c[3]==4 else solid
         vals=[(x*sign,y,z,r,a[0] if len(a)>0 else r,a[1] if len(a)>1 else 1) for x,y,z,r,*a in rows]
         curve=[]
@@ -107,7 +110,8 @@ def beast(kind,offset):
                 m=c[3] if c[3]<4 else 0
                 uv=((m%2)*.5+.239+.212*math.asin(.997*sin(a+phase+t))*2/pi+offset*.37,(m//2)*.5+.021+.411*t+offset*.6)
                 value=k*(.92+.14*R())*(1+(ring-1)*1.9)
-                layer.vertex(point,c,value,uv,anchor or active)
+                layer.vertex(point,c,value,uv,anchor or active,
+                    bridge and (bridge[0],bridge[1]+(bridge[2]-bridge[1])*soft(t)))
                 if i:
                     a0=start+j;a1=start+(j+1)%n
                     layer.tris.extend(((a0-n,a1-n,a0),(a0,a1-n,a1)))
@@ -115,8 +119,8 @@ def beast(kind,offset):
             if i==len(curve)-1:layer.tris.extend((start,start+j,start+j+1) for j in range(1,n-1))
     def tooth(c,base,mid,tip,w,n=7):
         taper(c,[(*base,w,w,.55),(*mid,w*.67,w*.58,1),(*tip,.45,.5,1.35)],n,2)
-    def vessel(c,path,w,n=5,sub=1):
-        taper(c,[(*p,w*(.39 if i==0 or i==len(path)-1 else .85+.26*R())) for i,p in enumerate(path)],n,sub)
+    def vessel(c,path,w,n=5,sub=1,**tie):
+        taper(c,[(*p,w*(.39 if i==0 or i==len(path)-1 else .85+.26*R())) for i,p in enumerate(path)],n,sub,**tie)
     def draw(c,x,y,z,length,w):
         a=R()*18-9
         taper(c,[(x,y,z,w),(x+a*.3,y-length*.22,z+5,w*.55),(x+a,y-length*.84,z+8,w*.22),(x+a,y-length*.97,z+8,w*.53),(x+a,y-length,z+8,.75)],5,1)
@@ -191,11 +195,22 @@ def beast(kind,offset):
             if j>0:
                 vessel(fascia,[(x-53,y-35,z+46),(x-39,y-24,z+70),(x+16,y-14,z+88),(x+76,y+11,z+54)],7,5,3)
         # Stretched pectoral fibres and the exposed inner arc of the clavicle.
-        taper(muscle if S>0 else flesh,[(79,2071,159,47),(147,2147,214,129,86),(235,2184,215,134,94),
+        if reaper:
+            # The Ravager's pectoral rolls under the deltoid into the humerus,
+            # and a latissimus tendon closes the armpit from behind.
+            taper(muscle if S>0 else flesh,[(79,2071,159,47),(150,2142,212,128,88),(243,2174,214,134,95),
+                 (352,2170,172,116,88),(452,2140,122,86,68),(540,2088,80,48,42),(586,2022,48,18)],16,3)
+            taper(flesh,[(300,1880,-128,44),(392,1986,-124,82,64),(478,2040,-104,66,54),(560,2032,-62,22)],12,3)
+        else:taper(muscle if S>0 else flesh,[(79,2071,159,47),(147,2147,214,129,86),(235,2184,215,134,94),
              (344,2197,159,112,86),(431,2192,124,57),(516,2158,75,24)],16,3)
         for j in range(8):
             y=2063+j*29;z=222+46*sin(j*.45)
-            taper([flesh,muscle,cooked,stain,muscle,blood,flesh,stain][j],[(74,y,208,27),(146,y+8,z,29,39),
+            if reaper:
+                fan=y-2165
+                taper([flesh,muscle,arterial,flesh,muscle,arterial,flesh,muscle][j],[(74,y,208,24),(146,y+6,z,28,37),
+                    (231,2170+fan*.92,z+10,25,38),(330,2156+fan*.7,z-24,22,32),(424,2132+fan*.42,168-abs(fan)*.12,18,24),
+                    (512,2096+fan*.2,118,12),(566,2046+fan*.1,74,4)],7,3)
+            else:taper([flesh,muscle,cooked,stain,muscle,blood,flesh,stain][j],[(74,y,208,27),(146,y+8,z,29,39),
                 (231,y+19,z+12,24,42),(321,y+24,z-18,18,34),(408,y+32-j*8,z-92,11),(468,2188,123,4)],7,3)
             if j%2:
                 vessel(fascia if j==3 else clot,[(98,y+17,z-13),(168,y+18,z+33),(236,y+29,z+45),(334,y+37,z+9),(392,y+27,z-51)],5,5,3)
@@ -203,8 +218,16 @@ def beast(kind,offset):
                     (362,2341,142,47,36),(448,2332,72,21)],11,3)
         taper(stain,[(397,2231,-112,33),(297,2379,-80,108,142),(196,2445,-38,106,156),
              (119,2480,62,88,120),(63,2543,144,53)],11,4)
-        taper(flesh,[(89,2187,144,28),(120,2307,192,68,51),(96,2451,204,58,61),(118,2597,249,37)],10,3)
-        for j in range(3):
+        if reaper:
+            lift=('skull',0,.92)
+            taper(flesh,[(44,2236,214,18),(82,2318,216,40,34),(118,2420,182,48,42),(136,2520,132,42,38),
+                (128,2598,96,16)],12,3,anchor='chest',bridge=lift)
+            taper(muscle,[(128,2296,206,16),(142,2372,170,36,30),(148,2462,122,38,34),(138,2566,78,14)],10,3,anchor='chest',bridge=lift)
+            for j in range(3):
+                vessel([fascia,vein,arterial][j],[(52+j*24,2252,238-j*6),(92+j*20,2330,252-j*22),(132+j*12,2428,222-j*24),
+                    (152+j*4,2524,166-j*18),(138,2584,120-j*10)],9-j*1.5,6,3,anchor='chest',bridge=lift)
+        else:taper(flesh,[(89,2187,144,28),(120,2307,192,68,51),(96,2451,204,58,61),(118,2597,249,37)],10,3)
+        for j in range(0 if reaper else 3):
             x=78+j*36
             vessel([fascia,blood,horn][j],[(75+j*63,2280,245),(x,2388,243-j*21),(95+j*29,2498,261-j*31),(111,2584,279)],14,6,3)
         # Torn alternating costal cartilage embedded in flesh. The broken
@@ -412,25 +435,78 @@ def beast(kind,offset):
         for k in range(3):
             x=23+19*k
             draw(rgb(0xca908a) if k==1 else blood,x,2424,463-k*10,51+R()*114,3.8)
+    if reaper:
+        # Masseter spans zygoma to mandible. The throat floor hangs from the
+        # chin and fades into the neck, so an open mouth never shows a void.
+        S=1
+        taper(stain,[(0,2372,386,34,18),(0,2366,336,70,34),(0,2362,272,88,50),(0,2366,204,98,66),
+            (0,2384,126,98,78),(0,2424,52,74,62)],18,4,anchor='jaw',bridge=('chest',0,.96))
+        for S in (-1,1):
+            for j in range(3):
+                b=j*21
+                taper([muscle,flesh,arterial][j],[(148-j*5,2612-j*9,262+b,10),(158-j*4,2558,268+b,25,30),(151-j*4,2496,276+b,29,33),
+                    (134-j*4,2436,288+b,23,27),(112-j*3,2396,302+b,8)],9,3,anchor='skull',bridge=('jaw',0,1))
+            taper(flesh,[(92,2562,176,18),(112,2500,196,48,54),(112,2434,206,52,56),(98,2366,204,44,46),(78,2300,190,18)],12,3,
+                anchor='skull',bridge=('chest',.1,.9))
+            taper(cooked,[(122,2540,150,12),(140,2478,168,30,34),(136,2402,186,32,34),(112,2328,204,14)],10,3,
+                anchor='skull',bridge=('chest',.1,.9))
+            vessel(fascia,[(160,2590,318),(166,2530,322),(154,2464,330),(128,2408,338)],7,5,3,anchor='skull',bridge=('jaw',0,1))
+            for j in range(3):
+                taper([flesh,cooked,muscle][j],[(26+j*24,2366,378-j*22,8),(40+j*24,2346,304-j*16,21,18),(50+j*24,2330,216-j*12,26,22),
+                    (52+j*24,2314,132-j*8,24,22),(48+j*22,2282,72,8)],8,3,anchor='jaw',bridge=('chest',0,1))
     for S in (-1,1):
         q=str(S);m=scale
         joint('arm'+q,'chest',(418*S,2240,-12))
         # The deltoid wraps over the humeral head and splits into three
         # muscle groups. One shoulder grows a lamellar guard.
-        taper(hide,[(351,2340,-52,77*m),(463,2286,-47,164*m,184*m),(533,2133,-64,151*m,159*m),
+        k=.8 if reaper else 1
+        taper(hide,[(351,2340,-52,77*m*k),(463,2286,-47,164*m*k,184*m*k),(533,2133,-64,151*m*k,159*m*k),
              (571,1964,-53,117*m,134*m),(615,1773,-52,92*m,99*m),(629,1687,-13,61*m)],16,3)
-        taper(muscle,[(437,2226,55,51*m),(517,2112,89,94*m,82*m),(565,1985,76,111*m,118*m),
-             (594,1849,61,77*m,67*m),(626,1741,36,22*m)],13,4)
-        taper(flesh,[(517,2221,-132,83*m),(578,2077,-136,126*m,128*m),(620,1891,-139,99*m,102*m),(641,1723,-61,39*m)],12,3)
-        for j in range(6):
-            x=447+41*j;z=114-12*abs(j-2)
-            taper([clot,muscle,flesh,stain,blood,flesh][j],[(x-41,2224,z-52,22),(x,2108,z+34,35,34),
-                (x+21,2017,z+51,33,41),(x+32,1933,z+44,24),(598+j*14,1803,79,13),(607+9*j,1722,41,5)],8,3)
-        vessel(vein,[(488,2124,169),(509,2062,184),(563,2011,206),(581,1951,194),(597,1866,144),(611,1809,111)],9,6,3)
-        vessel(blood,[(563,2011,202),(534,1983,199),(521,1924,171),(479,1888,124)],6,5,3)
-        taper(flesh,[(345,2336,-77,48*m),(443,2314,-42,153*m,162*m),(524,2227,-5,173*m,191*m),
+        if reaper:
+            # Biceps, brachialis and a two-headed triceps taper into tendons
+            # that cross the elbow. The planar bind keeps both ends attached.
+            taper(muscle,[(500,2150,66,38),(545,2052,92,82,76),(572,1945,100,99,93),(596,1842,90,76,70),
+                 (612,1762,84,38,34),(619,1694,98,21),(622,1628,134,12)],14,4)
+            taper(cooked,[(604,1968,18,26),(654,1868,12,60,52),(664,1776,30,48,44),(650,1694,66,18)],12,3)
+            taper(flesh,[(505,2204,-128,68),(566,2084,-152,110,108),(606,1944,-162,104,98),(634,1826,-148,70,60),
+                 (650,1748,-132,38,30),(660,1690,-134,16)],14,3)
+            taper(stain,[(664,2010,-62,26),(706,1916,-84,54,50),(696,1816,-106,46,40),(672,1736,-128,16)],11,3)
+            taper(sinew,[(628,1896,-196,14),(646,1808,-192,30,17),(660,1732,-184,27,15),(664,1680,-160,10)],10,3)
+            for j in range(5):
+                x=512+30*j;z=128-9*abs(j-2)
+                taper([muscle,arterial,flesh,muscle,arterial][j],[(x-14,2136,z-40,14),(x+4,2046,z+28,25,27),(x+22,1948,z+44,26,30),
+                    (596+(x-572)*.5,1848,z+28,19),(612+(x-572)*.16,1768,102,6)],8,3)
+            vessel(vein,[(508,2124,166),(531,2062,182),(569,2004,192),(592,1931,190),(606,1846,158),(618,1764,126),(612,1672,152)],9,6,3)
+        else:
+            taper(muscle,[(437,2226,55,51*m),(517,2112,89,94*m,82*m),(565,1985,76,111*m,118*m),
+                 (594,1849,61,77*m,67*m),(626,1741,36,22*m)],13,4)
+            taper(flesh,[(517,2221,-132,83*m),(578,2077,-136,126*m,128*m),(620,1891,-139,99*m,102*m),(641,1723,-61,39*m)],12,3)
+            for j in range(6):
+                x=447+41*j;z=114-12*abs(j-2)
+                taper([clot,muscle,flesh,stain,blood,flesh][j],[(x-41,2224,z-52,22),(x,2108,z+34,35,34),
+                    (x+21,2017,z+51,33,41),(x+32,1933,z+44,24),(598+j*14,1803,79,13),(607+9*j,1722,41,5)],8,3)
+            vessel(vein,[(488,2124,169),(509,2062,184),(563,2011,206),(581,1951,194),(597,1866,144),(611,1809,111)],9,6,3)
+            vessel(blood,[(563,2011,202),(534,1983,199),(521,1924,171),(479,1888,124)],6,5,3)
+        if reaper:taper(flesh,[(345,2330,-70,44),(446,2284,-40,112,130),(528,2208,-14,136,160),
+            (598,2110,-22,100,128),(640,1993,4,30)],15,3)
+        else:taper(flesh,[(345,2336,-77,48*m),(443,2314,-42,153*m,162*m),(524,2227,-5,173*m,191*m),
             (593,2117,-24,116*m,141*m),(636,1993,24,31*m)],15,3)
-        for j in range(7):
+        if reaper:
+            # Three deltoid heads fan from clavicle, acromion and scapular
+            # spine to one insertion halfway down the humerus.
+            arc=lambda a,b,c,f:tuple((1-f)**2*u+2*f*(1-f)*(2*v-.5*(u+w))+f*f*w for u,v,w in zip(a,b,c))
+            for j in range(12):
+                f=j/11;cleft=.74 if j in (3,8) else 1
+                top=arc((342,2322,146),(505,2388,-30),(372,2326,-206),f)
+                belly=arc((462,2204,186),(688,2222,-14),(486,2190,-226),f)
+                low=arc((574,2066,124),(712,2074,0),(590,2056,-164),f)
+                taper([muscle,flesh,arterial][j%3] if cleft==1 else stain,[(*top,11),(*((a*.42+b*.58) for a,b in zip(top,belly)),29*cleft,27*cleft),
+                    (*belly,33*cleft,29*cleft),(*low,25*cleft,23*cleft),(652,1966,22-54*f,9),(648,1916,14-40*f,3)],9,3)
+            for j in range(3):
+                f=.13+j*.31
+                vessel([fascia,vein,fascia][j],[(a*1.012,b+3,c*1.07) for a,b,c in (arc((400,2262,176),(620,2322,-20),(430,2262,-222),f),
+                    arc((490,2170,186),(704,2190,-10),(510,2150,-222),f),arc((586,2050,128),(722,2060,0),(600,2040,-164),f))]+[(668,1950,20-40*f)],7,5,4)
+        for j in range(0 if reaper else 7):
             x=343+41*j;y=2271+13*j
             taper([clot,flesh,stain,arterial,cooked,muscle,blood][j],[(x,2319,-16,19),(x+11,y+16,131,26,39),
                 (x+89,y-87,171,38,39),(x+119,y-164,129,31),(x+133,y-249,71,8)],8,3)
@@ -458,15 +534,30 @@ def beast(kind,offset):
             if not ghost:
                 for j in range(4):draw(clot,443+48*j,2199-15*j,198,61+114*R(),8)
         joint('elbow'+q,'arm'+q,(626*S,1718,-36))
-        taper(hide,[(618,1811,-77,67*m),(635,1711,-7,108*m,111*m),(649,1584,105,132*m,127*m),
-            (643,1436,228,119*m,114*m),(614,1321,342,78*m,73*m),(594,1264,395,61*m)],13,4)
-        taper(flesh,[(618,1754,-21,52*m),(596,1668,117,97*m,111*m),(583,1526,242,111*m,93*m),
-             (571,1389,321,64*m),(576,1290,393,37*m)],12,3)
-        for j in range(6):
-            x=526+35*j;z=147-11*abs(j-2)
-            taper([blood,cooked,flesh,muscle,clot,stain][j],[(x,1741,51,16),(x,1683,z,34,41),
-                (x-17,1559,z+113,31,42),(x-30,1421,z+208,19),(x-26,1310,399,8)],8,3)
-            vessel(fascia if j%3==1 else clot,[(x,1696,z+21),(x-21,1571,z+163),(x-32,1437,z+224),(x-21,1323,413)],6,5,2)
+        if reaper:
+            # Olecranon and epicondyles anchor the joint. Flexors and the
+            # brachioradialis start on the humerus and run to the wrist.
+            taper(hide,[(622,1790,-82,56),(636,1716,-32,92,90),(646,1640,50,112,106),(650,1556,128,127,120),
+                (642,1440,226,115,109),(614,1321,342,78,73),(594,1264,395,61)],15,4)
+            taper(old,[(648,1780,-142,10),(660,1734,-160,31,26),(668,1682,-150,39,34),(670,1612,-98,33,28),(668,1520,-6,24,20),(652,1416,120,8)],12,3,.02)
+            for x,k in ((728,1),(536,-1)):
+                taper(old,[(x-10*k,1790,-52,12),(x,1738,-46,33,30),(x-4*k,1692,-24,24),(x-16*k,1656,2,8)],10,3,anchor='arm'+q)
+            taper(muscle,[(688,1908,-16,20),(722,1812,14,49,44),(726,1704,72,62,55),(704,1562,172,54,48),(662,1400,288,29),(630,1306,374,11)],13,4)
+            taper(flesh,[(552,1806,-18,18),(540,1722,34,49,46),(546,1602,134,62,57),(566,1460,252,41),(586,1326,364,13)],13,4)
+            for j in range(6):
+                x=536+34*j;z=140-9*abs(j-2.5)
+                taper([arterial,flesh,muscle,flesh,arterial,muscle][j],[(612+(x-621)*.42,1716,74,5),(614+(x-621)*.8,1642,z-6,23,26),
+                    (x-10,1546,z+100,27,34),(x-24,1424,z+198,19),(598+(x-621)*.3,1316,410,7)],8,3)
+        else:
+            taper(hide,[(618,1811,-77,67*m),(635,1711,-7,108*m,111*m),(649,1584,105,132*m,127*m),
+                (643,1436,228,119*m,114*m),(614,1321,342,78*m,73*m),(594,1264,395,61*m)],13,4)
+            taper(flesh,[(618,1754,-21,52*m),(596,1668,117,97*m,111*m),(583,1526,242,111*m,93*m),
+                 (571,1389,321,64*m),(576,1290,393,37*m)],12,3)
+            for j in range(6):
+                x=526+35*j;z=147-11*abs(j-2)
+                taper([blood,cooked,flesh,muscle,clot,stain][j],[(x,1741,51,16),(x,1683,z,34,41),
+                    (x-17,1559,z+113,31,42),(x-30,1421,z+208,19),(x-26,1310,399,8)],8,3)
+                vessel(fascia if j%3==1 else clot,[(x,1696,z+21),(x-21,1571,z+163),(x-32,1437,z+224),(x-21,1323,413)],6,5,2)
         plate(shell,[(619,1274,383,25,22),(687,1397,301,64,47),(747,1559,127,85,93),
             (729,1681,-67,88,72),(709,1786,-217,53,44),(666,1924,-354,1,1)])
         for j in range(3):
@@ -506,7 +597,7 @@ def beast(kind,offset):
         for j in range(6):
             x=517+j*31;y=1612+j*9
             vessel(vein if j%2 else fascia,[(x,1686,162),(x+7,1602,273),(x-11,1545,325),
-                (x+16,1463,371),(x-34,1397,403),(x-16,1289,428)],5+R()*4,6,3)
+                (x+16,1463,371),(x-34,1397,403),(x-16,1289,428)],5+R()*4,6,3,anchor='elbow'+q if reaper else None)
         if not giant:
             # Long concave ulna is the leading edge of the sweeping attack.
             plate(shell if ghost else horn,[(691,1318,319,42,39),(763,1157,401,64,81),
@@ -609,6 +700,30 @@ def beast(kind,offset):
             d=.214 if key.startswith('arm') else .102 if key.startswith('hand') or key.startswith('claws') else .157
             point=Vector(blender(p))
             adj[key].append((parent,point,d));adj[parent].append((key,point,d))
+    # Ravager soft tissue blends across the plane that bisects each hinge.
+    # Neighbouring muscles share the same weight whatever their depth, where
+    # a radial falloff left the surface of a thick limb almost rigid.
+    def across(p,pivot,axis,band):
+        return soft(.5+sum((a-b*.001)*c for a,b,c in zip(p,pivot,axis))/(2*band))
+    girdle=lambda p:across(p,(455,2240,-12),(.9,-.42,0),.09)
+    def hinge(name,p):
+        part=name.rstrip('-1');q=name[len(part):]
+        x,back,y=p;s=1 if x>0 else -1;p=(abs(x),y,-back)
+        if part in ('arm','elbow','hand'):
+            bend=across(p,(626,1718,-36),(.18,-.92,.36),.085)
+            if part!='hand' and bend<1:
+                if part=='elbow' or bend>0:return 'arm'+q,'elbow'+q,bend
+                return 'arm'+q,'chest',1-girdle(p)
+            return 'elbow'+q,'hand'+q,across(p,(598,1288,374),(.03,-.9,.44),.06)
+        if part in ('thigh','shin','paw'):
+            bend=across(p,(297,809,202),(.139,-.988,.073),.095)
+            if part=='thigh' and bend==0 or part=='paw':return None
+            if bend<1:return 'thigh'+q,'shin'+q,bend
+            return 'shin'+q,'paw'+q,across(p,(337,134,-43),(.03,-.93,.33),.05)
+        if name=='chest':
+            if y>2.38 and abs(x)<.21:return 'chest','skull',.82*soft((y-2.4)/.2)
+            w=girdle(p)*soft((y-1.95)/.14)
+            if w>0:return 'chest','arm'+str(s),w
     def mesh(data,hot):
         geom=bpy.data.meshes.new(label+(' • luminous organs' if hot else ' • musculature'))
         # Sculpt erosion, asymmetry and species-specific craniometrics
@@ -659,9 +774,15 @@ def beast(kind,offset):
             swatch=np.array(data.uv)
             red=(swatch[:,0]<.5)&(swatch[:,1]<.5)
             exposed=np.clip((.3*warp+.33*damage+sin(x*9-y*5-z*7)*.41+.2)*1.75,0,1)*red
-            aged=np.array([.74,.76,.72]) if giant else np.array([.89,.92,1.0]) if ghost else np.array([.86,.81,.79])
+            aged=np.array([.74,.76,.72]) if giant else np.array([.89,.92,1.0]) if ghost else np.array([.84,.75,.72])
             hue[:,:3]*=aged*(1+.19*damage+.082*warp)[:,None]
             hue[:,:3]*=1+exposed[:,None]*[-.18,.36,.59]
+            if reaper:
+                # Forge soot climbs from the working limbs and leaves the trunk
+                # warm, so the furnace heart stays the brightest read.
+                soot=np.clip((1.25-y)/1.05,0,1)*.42+np.clip((abs(x)-.5)*4,0,1)*np.clip((1.95-y)*2,0,1)*.3
+                soot=np.clip(soot,0,.5)*red
+                hue[:,:3]*=1-soot[:,None]*[1.,.72,.62]
             # Bone material under iron deposits and singed keratin on limbs.
             hue[:,:3]+=np.clip((damage-.18)*.81,0,.3)[:,None]*[.12,.076,.049]
             data.color=np.clip(hue,0,1).tolist()
@@ -686,6 +807,10 @@ def beast(kind,offset):
                 if name=='chest' and y<1.479:
                     other='hips';w=max(w,.52*soft((1.48-y)/.124))
                 if name=='viscera' and y>1.525:other='chest';w=soft((y-1.525)/.151)
+                if reaper:
+                    pair=hinge(name,p)
+                    if pair:name,other,w=pair
+            if i in data.bridge:other,w=data.bridge[i]
             if name.startswith('graft') and y>1.69 and negz>-.024:
                 other=name.replace('graft','arm');w=soft((y-1.69)/.291)
             q=round(w*255)
@@ -704,6 +829,33 @@ def beast(kind,offset):
             d=obj.modifiers.new('Preserve outline','DECIMATE')
             d.ratio=ratio; d.use_collapse_triangulate=True
             bpy.ops.object.modifier_apply(modifier=d.name)
+        return obj
+    def expose(obj,limit):
+        # Overlapping muscles bury much of the sculpt. Drop closed pieces whose
+        # visible area is below a limit so distant levels spend triangles on
+        # the silhouette. Whole pieces only, an open edge would crack.
+        g=obj.data;bm=bmesh.new();bm.from_mesh(g);bm.verts.ensure_lookup_table()
+        bvh=BVHTree.FromBMesh(bm);seen=set();gone=[];count=0
+        rays=[Vector((sin(2.4*i)*math.sqrt(1-h*h),cos(2.4*i)*math.sqrt(1-h*h),h)) for i in range(16) for h in [1-2*(i+.5)/16]]
+        def visible(f):
+            p=f.calc_center_median()+f.normal*.002
+            return any(f.normal.dot(d)>.05 and bvh.ray_cast(p,d,6)[0] is None for d in rays)
+        for v in bm.verts:
+            if v in seen:continue
+            seen.add(v);piece=[v];faces={}
+            for u in piece:
+                for f in u.link_faces:
+                    faces[f]=None
+                    for t in f.verts:
+                        if t not in seen:seen.add(t);piece.append(t)
+            area=0
+            for f in faces:
+                if visible(f):
+                    area+=f.calc_area()
+                    if area>limit:break
+            if area<=limit:gone.extend(piece);count+=1
+        print(label,'buried pieces removed',count,flush=True)
+        bmesh.ops.delete(bm,geom=gone,context='VERTS');bm.to_mesh(g);bm.free();g.update()
         return obj
     def finish(obj):
         mod=obj.modifiers.new('Anatomy','ARMATURE');mod.object=rig
@@ -756,9 +908,9 @@ def beast(kind,offset):
     main=simplify(mesh(solid,False),94600)
     occlusion(main)
     far=main.copy();far.data=main.data.copy();collection.objects.link(far)
-    low=simplify(far,24300)
+    low=simplify(expose(far,.0008) if reaper else far,24300)
     backup=low.copy();backup.data=low.data.copy();collection.objects.link(backup)
-    distant=simplify(backup,7500)
+    distant=simplify(expose(backup,.0036) if reaper else backup,7500)
     hot=mesh(emission,True)
     for ob in [main,low,distant,hot]:finish(ob)
     for ob,term in [(low,' • mid'),(distant,' • far')]:
