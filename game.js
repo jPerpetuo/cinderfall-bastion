@@ -20,7 +20,7 @@ const progress=async phase=>{
   $('phase').textContent=phase;
   await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))
 };
-const snd=makeSound(boxes);
+const snd=makeSound(boxes),preparingAA=clarity(canvas);
 await progress('FORGING STEEL');
 const m=await finishes(r);sc.userData.field=m.field;
 await progress("BUILDING THE FOUNDRY");
@@ -33,9 +33,9 @@ function map(t,k){
  terrainPass(t,k,wing,door);facilities(t,door?null:k,wing)
 }
 await progress("ASSEMBLING THE ARMORY");
-const hardware=await clarity(canvas);
+const hardware=await preparingAA;
 const weather=storm(sc,m,cam);
-const gun=makeWeapons(view,gunCam),post=composite(r,sc,cam,view,gunCam,hardware),fx=makeEffects(sc,m);
+const gun=makeWeapons(view,gunCam),post=composite(r,sc,cam,view,gunCam,hardware),fx=makeEffects(sc,m,cam);
 view.traverse(o=>{if(o.isMesh&&o.material?.isMeshStandardMaterial&&!o.material.transparent){o.castShadow=true;o.receiveShadow=true}});
 const ui=interfaceLayer($('hud'),cam);
 let state='title',time=0,prev=performance.now(),hard=1,locked=false,muted=false,released=0,fps=0,windowStart=prev,frames=0;
@@ -185,14 +185,17 @@ await progress('IGNITING THE BREACH');
 // both first-person rigs behind the loader. No audio or simulation advances.
 cam.position.set(0,1.64,15);cam.fov=opts.fovy;cam.updateProjectionMatrix();
 map(0,0);foundry(0);weather(0,opts);lights.update(0,cam.position);lights.adjust(opts,0,cam.position);
-const releaseEffects=game.prepareEffects();
+const releaseEffects=game.prepareEffects(),pinned=new Set();
+window.addEventListener('pagehide',e=>{if(!e.persisted){for(const mat of pinned)mat.dispose();pinned.clear()}});
 {
  // A new skin can enter view at any distance. Upload all three resolutions
  // under the loader to avoid buffer creation at attack range. On reduced
  // presets prepare only the base strains to limit resident geometry.
  const warm=[];
+ // Disposing the final material releases its program from Three's cache.
+ // Retain one pair per shader family, but free every temporary skeleton.
  for(const kind of ['reaper','seer','titan','hound','weaver'])for(const strain of (opts.preset==='low'||opts.preset==='medium'?[0]:[0,1,2])){
-   if((kind==='hound'||kind==='weaver')&&strain)continue;
+   if(kind!=='reaper'&&strain)continue;
    const actor=createDemon(kind,strain);
    actor.root.position.set(.31*warm.length-1.24,0,1+.21*warm.length);
    sc.add(actor.root);warm.push(actor)
@@ -204,11 +207,18 @@ const releaseEffects=game.prepareEffects();
    post.draw(0,0,0,true,.754,opts,'preload');
    // Rasterize the rare ground, directional and kill cues behind the loading screen.
    ui.draw({...s,hp:95,armor:50,dashes:2,ammo:18,charge:68,hit:.11,kill:true,
-            hookReady:true,pickupFlash:.2,danger:distance===2?.94:.54,weapon,damageDir:.32,hurt:.48,
+            pickupFlash:.2,danger:distance===2?.94:.54,weapon,damageDir:.32,hurt:.48,
             speed:0,kick:0,cool:.55,travel:false},[],0,opts.visor);
    await new Promise(done=>requestAnimationFrame(done))
  }
- for(const actor of warm){sc.remove(actor.root);actor.dispose()}
+ for(const [i,actor] of warm.entries()){
+   sc.remove(actor.root);
+   if(i===0||actor.root.name==='weaver'){
+     actor.root.traverse(o=>{
+       if(o.isSkinnedMesh){pinned.add(o.material);if(o.skeleton.boneTexture)o.skeleton.dispose()}
+     })
+   }else actor.dispose()
+ }
 }
 ui.clear();releaseEffects();gun.reset();post.invalidate();
 prev=performance.now();

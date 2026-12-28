@@ -1,4 +1,5 @@
 import {bestiary} from 'bestiary';
+import {bytes} from 'packed';
 import * as T from 'three';
 
 // The pelt, calcified plates, foundry iron and black horn share a UV atlas.
@@ -87,15 +88,13 @@ function materials(){
 // Import the Blender armature in bind order. Bone traversal order changes
 // when a branch is added, so the bind list itself indexes the skin palette.
 const linear=Float32Array.from({length:256},(_,i)=>{const s=i/255;return s<.04045?s/12.92:((s+.055)/1.055)**2.4});
-function bytes(s,Type){
-  const str=atob(s),raw=new Uint8Array(str.length);
-  for(let i=0;i<str.length;i++)raw[i]=str.charCodeAt(i);
-  return new Type(raw.buffer)
-}
+// Reaper strains share topology, UVs, joint indices and weights.
+const skinBuffers=new WeakMap();
 function surface(data,variant,hot){
   const p=bytes(data[0],Int16Array),tint=bytes(data[1],Uint8Array),uv=bytes(data[2],Uint16Array),weight=bytes(data[3],Uint8Array);
   const n=p.length/3,xyz=new Float32Array(p.length),color=new Float32Array(p.length);
-  const joints=new Uint16Array(4*n),influence=new Float32Array(4*n);
+  const shared=skinBuffers.get(data);
+  const joints=shared?null:new Uint16Array(4*n),influence=shared?null:new Float32Array(4*n);
   const burned=variant===1,pale=variant===2;
   for(let i=0;i<n;i++){
     const j=3*i,k=4*i;
@@ -121,16 +120,19 @@ function surface(data,variant,hot){
       color[j+1]=g*(burned?.59:pale?1.67:1.06);
       color[j+2]=f*(burned?.56:pale?1.89:1.08)
     }
-    joints[k]=weight[j];joints[k+1]=weight[j+1];
-    influence[k+1]=weight[j+2]/255;influence[k]=1-influence[k+1]
+    if(!shared){
+      joints[k]=weight[j];joints[k+1]=weight[j+1];
+      influence[k+1]=weight[j+2]/255;influence[k]=1-influence[k+1]
+    }
   }
   const g=new T.BufferGeometry();
-  g.setIndex(new T.BufferAttribute(bytes(data[4],Uint16Array),1));
+  g.setIndex(shared?shared.index:new T.BufferAttribute(bytes(data[4],Uint16Array),1));
   g.setAttribute('position',new T.BufferAttribute(xyz,3));
   g.setAttribute('color',new T.BufferAttribute(color,3));
-  g.setAttribute('uv',new T.BufferAttribute(uv,2,true));
-  g.setAttribute('skinIndex',new T.BufferAttribute(joints,4));
-  g.setAttribute('skinWeight',new T.BufferAttribute(influence,4));
+  if(!shared)skinBuffers.set(data,g);
+  g.setAttribute('uv',shared?shared.attributes.uv:new T.BufferAttribute(uv,2,true));
+  g.setAttribute('skinIndex',shared?shared.attributes.skinIndex:new T.BufferAttribute(joints,4));
+  g.setAttribute('skinWeight',shared?shared.attributes.skinWeight:new T.BufferAttribute(influence,4));
   g.computeVertexNormals();g.computeBoundingSphere();
   return g
 }

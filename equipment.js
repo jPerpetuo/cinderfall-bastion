@@ -11,9 +11,9 @@ function ammoCell(field,clock){
      varying vec2 st; varying float phase,fade;
      uniform float clock;
      void main(){
-       vec4 p=modelViewMatrix[3];
-       float size=length(modelMatrix[0].xyz);
-       phase=clock*2.86+dot(modelMatrix[3].xz,vec2(.201,.371));
+    vec4 p=modelViewMatrix*instanceMatrix[3];
+    float size=length(instanceMatrix[0].xyz);
+    phase=clock*2.86+dot(instanceMatrix[3].xz,vec2(.201,.371));
        // Grow gently in the distance without letting the glow cover a doorway.
        float radius=.307*size*(1.+.019*sin(phase))*clamp(.94-.038*p.z,1.,2.1);
        st=(2.*uv-1.)*2.04;
@@ -64,7 +64,7 @@ function ammoCell(field,clock){
  })
 }
 
-export function fieldKits(scene,m,clock={value:0}){
+export function fieldKits(scene,m,clock={value:0},camera){
  const metal=m.steel.clone();metal.vertexColors=true;metal.color.set(0xffffff);metal.metalness=.51;
  const bright=new T.MeshBasicMaterial({vertexColors:true});
  const shade=new T.PlaneGeometry(1.44,1.44),gradient=spot();
@@ -134,12 +134,50 @@ export function fieldKits(scene,m,clock={value:0}){
    });
    model.add(floorLight(flux));return model
  }
- const ammo=new T.Group(),cell=new T.Mesh(shade,ammoCell(m.field,clock));
- cell.renderOrder=7;cell.name='Ammunition / flux cell';cell.frustumCulled=false;
- ammo.add(cell,floorLight(new T.Color(2.71,.71,.038)));
- const stock={shield:armor(0x1c6cac,new T.Color(.03,2.58,6)),ammo};
- forms.clear();
- return function supply(type,p){
-   const g=stock[type].clone();g.position.copy(p);scene.add(g);return g
+ // The two translucent batches use the same transforms as the original
+ // pickup nodes, sorted back to front. No new materials or lights per drop.
+ const cells=new T.InstancedMesh(shade,ammoCell(m.field,clock),32);
+ const foot=floorLight(new T.Color(2.71,.71,.038));foot.updateMatrix();
+ const pools=new T.InstancedMesh(shade,foot.material,32);
+ cells.renderOrder=7;cells.name='Ammunition / flux cells';pools.name='Ammunition / floor';
+ for(const mesh of [cells,pools]){
+   mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;
+   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(mesh)
  }
+ const shield=armor(0x1c6cac,new T.Color(.03,2.58,6));
+ const active=[],matrix=new T.Matrix4();
+ const byDepth=(a,b)=>a.userData.depth-b.userData.depth;
+ forms.clear();
+ function sync(){
+   cells.count=pools.count=0;
+   const e=camera?.matrixWorldInverse.elements;
+   if(e&&active.length>1){
+     for(const item of active){
+       const p=item.position;item.userData.depth=e[2]*p.x+e[6]*p.y+e[10]*p.z
+     }
+     active.sort(byDepth)
+   }
+   for(const item of active){
+     item.updateMatrix();
+     cells.setMatrixAt(cells.count++,item.matrix);
+     if(item.userData.grounded)pools.setMatrixAt(pools.count++,matrix.multiplyMatrices(item.matrix,foot.matrix))
+   }
+   cells.visible=cells.count>0;pools.visible=pools.count>0;
+   if(cells.visible)cells.instanceMatrix.needsUpdate=true;
+   if(pools.visible)pools.instanceMatrix.needsUpdate=true
+ }
+ function removed(event){
+   const i=active.indexOf(event.target);
+   if(i>=0){active.splice(i,1);sync()}
+ }
+ function supply(type,p){
+   const g=type==='ammo'?new T.Object3D():shield.clone();
+   g.position.copy(p);scene.add(g);
+   if(type==='ammo'){
+     g.userData.grounded=true;g.matrixAutoUpdate=false;
+     g.addEventListener('removed',removed);active.push(g);sync()
+   }
+   return g
+ }
+ supply.sync=sync;return supply
 }

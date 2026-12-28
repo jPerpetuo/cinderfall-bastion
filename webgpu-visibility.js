@@ -72,7 +72,7 @@ fn encode(now:vec3f,old:vec3f,layer:f32)->vec4f {
 `;
 
 export function visibility(device,format){
- const target='rgba16float',samples=4;
+ const target='rgba16float';let samples=1;
  const shader=device.createShaderModule({code:velocitySource,label:'Motion and coverage'});
  const streamLayout=device.createBindGroupLayout({entries:[{binding:0,visibility:GPUShaderStage.VERTEX,buffer:{type:'read-only-storage'}}]});
  const mapLayout=device.createBindGroupLayout({entries:[
@@ -88,7 +88,7 @@ export function visibility(device,format){
  const staticObjects=new WeakMap();
  const pipelines=new Map();
  function pipeline(kind,side){
-   const key=kind*3+side;
+   const key=kind*3+side+(samples===4?12:0);
    if(!pipelines.has(key)){
      const cut=kind===1;
      pipelines.set(key,device.createRenderPipeline({
@@ -162,10 +162,10 @@ export function visibility(device,format){
  function allocate(w,h){
    freeTargets();W=w;H=h;
    const usage=GPUTextureUsage.RENDER_ATTACHMENT,size=[w,h],sampleCount=samples;
-   ms=device.createTexture({label:'4x geometry motion',size,sampleCount,format:target,usage});
-   depth=device.createTexture({label:'4x geometry depth',size,sampleCount,format:'depth32float',usage});
+   ms=samples===4?device.createTexture({label:'Hybrid geometry motion',size,sampleCount,format:target,usage}):null;
+   depth=device.createTexture({label:'Geometry depth',size,sampleCount,format:'depth32float',usage});
    resolved=device.createTexture({label:'Visibility resolve',size,format:target,usage:usage|GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_SRC});
-   msView=ms.createView();zView=depth.createView();output=resolved.createView()
+   msView=ms?.createView();zView=depth.createView();output=resolved.createView()
  }
  let jitterX=0,jitterY=0;
  const history=new WeakMap(),skeletonStamp=new WeakMap(),commands=[];
@@ -230,9 +230,10 @@ export function visibility(device,format){
    if(!count)put(vp,count++,cut?-1:0);
    frustum.setFromProjectionMatrix(vp);scene.traverseVisible(gather)
  }
- function draw(encoder,scene,cam,view,gun,show,width,height,reset=false){
-   cut=!!reset||width!==W||height!==H;
-   if(width!==W||height!==H)allocate(width,height);
+ function draw(encoder,scene,cam,view,gun,show,width,height,reset=false,countAA=1){
+   const changed=width!==W||height!==H||samples!==countAA;
+   cut=!!reset||changed;
+   if(changed){samples=countAA;allocate(width,height)}
    count=0;used=0;frame++;
    // The color renderer has updated both scene graphs before this pass.
    // Subtract the change of Halton sample, never the actual camera or rig motion.
@@ -248,8 +249,10 @@ export function visibility(device,format){
    }
    device.queue.writeBuffer(storage,0,stream.buffer,0,(4+count*32)*4);
    const pass=encoder.beginRenderPass({
-     label:'4x scene and weapon visibility',
-     colorAttachments:[{view:msView,resolveTarget:output,loadOp:'clear',storeOp:'discard',clearValue:[0,0,160,0]}],
+    label:'Scene and weapon visibility',
+    colorAttachments:[samples===4?
+      {view:msView,resolveTarget:output,loadOp:'clear',storeOp:'discard',clearValue:[0,0,160,0]}:
+      {view:output,loadOp:'clear',storeOp:'store',clearValue:[0,0,160,0]}],
      depthStencilAttachment:{view:zView,depthLoadOp:'clear',depthStoreOp:'discard',depthClearValue:1}
    });
    // Disjoint hardware depth ranges provide the weapon's separate depth layer

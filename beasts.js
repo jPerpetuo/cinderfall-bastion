@@ -67,7 +67,7 @@ function striations(){
  const norm=new Uint8Array(a.length);
  for(let i=w+1;i<n-w-1;i++){
    const dx=relief[i-1]-relief[i+1],dy=relief[i-w]-relief[i+w],z=127/hypot(dx,dy,1);
-   norm.set([128+dx*z,128+dy*z,128+z,255],i*4)
+   const p=4*i;norm[p]=128+dx*z;norm[p+1]=128+dy*z;norm[p+2]=128+z;norm[p+3]=255
  }
  function tex(bytes){
     const t=new T.DataTexture(bytes,w,w);

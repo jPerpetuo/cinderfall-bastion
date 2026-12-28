@@ -11,7 +11,7 @@ void main(){vec3 p=position;float u=time*(.28+fract(w*7.))*1.36;
 }`;
 const frag=`varying vec3 tint;void main(){vec2 d=gl_PointCoord-.5;
 float l=1.-length(d*vec2(2.7,1.8));gl_FragColor=vec4(tint*max(l,0.),1.);}`;
-export function makeEffects(scene,m){
+export function makeEffects(scene,m,camera){
  const g=new T.BufferGeometry(),n=690,ar=new Float32Array(n*3),colors=new Float32Array(n*3),sizes=new Float32Array(n);
  for(let i=0;i<n;i++){
    let x=R()<.7?(R()-.5)*60:(R()-.5)*156;
@@ -35,20 +35,30 @@ export function makeEffects(scene,m){
  const tissue=new T.MeshStandardMaterial({color:0xa51a17,metalness:.07,roughness:.216,map:m.rust.map,normalMap:m.rust.normalMap,normalScale:new T.Vector2(.16,.16)});
  const pools=[pool(chunk,tissue,980),pool(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({color:0xffffff}),980)];
  const red=new T.Color(13,1.79,.088),cyan=new T.Color(.06,5.5,11),orange=new T.Color(14,5.5,.68);
+ // Prime the colored spark shader during the existing warmup draws.
+ pools[1].setColorAt(0,orange);pools[1].setMatrixAt(0,dummy.matrix);pools[1].count=1;
+ const freeParticles=[],freeSmoke=[];
+ function particle(p){
+   const o=freeParticles.pop()||{p:new V(),v:new V()};
+   o.p.copy(p);o.len=0;o.float=false;o.big=false;o.bounces=0;particles.push(o);
+   return o
+ }
  function burst(p,kind,num,dir=null){
    const gore=kind==='flesh'||kind==='gib',gib=kind==='gib',plasma=kind==='plasma';
    num=Math.ceil(num*(scene.userData.fxDensity??1));
    for(let i=0;i<num&&particles.length<916;i++){
     const big=gib&&i%7===0;
-    let v=new V(R()-.5,R()-.36,R()-.5).normalize().multiplyScalar(1+R()*(gore?6.6:16));
-    if(dir)v.addScaledVector(dir,(gore?4:7)*R());
-    const life=big?3.35+R()*1.8:(gore?.99:.31)*(.52+1.45*R());
-    particles.push({p:p.clone(),v,life,max:life,big,bounces:0,size:(gore?.043:.013)*(.45+R())*(big?2.7:1),i:gore?0:1,color:plasma?cyan:R()<.6?orange:red})
+    const o=particle(p);
+    o.v.set(R()-.5,R()-.36,R()-.5).normalize().multiplyScalar(1+R()*(gore?6.6:16));
+    if(dir)o.v.addScaledVector(dir,(gore?4:7)*R());
+    o.life=o.max=big?3.35+R()*1.8:(gore?.99:.31)*(.52+1.45*R());
+    o.big=big;o.size=(gore?.043:.013)*(.45+R())*(big?2.7:1);
+    o.i=gore?0:1;o.color=plasma?cyan:R()<.6?orange:red;
    }
  }
  function trace(a,b,plasma){
-   const v=b.clone().sub(a),len=v.length();v.normalize();
-   particles.push({p:a.clone().lerp(b,.5),v,life:plasma?.056:.023,max:.056,size:plasma?.018:.006,i:1,color:plasma?cyan:orange,len:len*.54})
+   const o=particle(a);o.p.lerp(b,.5);o.v.subVectors(b,a);o.len=o.v.length()*.54;o.v.normalize();
+   o.life=plasma?.056:.023;o.max=.056;o.size=plasma?.018:.006;o.i=1;o.color=plasma?cyan:orange;
  }
  const splashGeo=new T.PlaneGeometry(1,1);
  const stain=m.soot;
@@ -103,16 +113,18 @@ export function makeEffects(scene,m){
  const cloud=pool(fogGeo,fogMat,156),attrs=new T.InstancedBufferAttribute(new Float32Array(156*4),4);
  fogGeo.setAttribute('detail',attrs);cloud.renderOrder=5;
  const illumination=new T.PointLight(0xff5e18,0,15,1.76),projectile=new T.PointLight(0xff4313,0,7,1.8);
- scene.add(illumination,projectile);scene.userData.blast=illumination;
+ illumination.castShadow=projectile.castShadow=false;scene.add(illumination,projectile);scene.userData.blast=illumination;
  let hot=0;
  function plume(p,kind,size=1,dir){
    let k={gun:0,gore:1,ion:2,blast:3,impact:4}[kind],big=k===3;
    let n=big?25:k===0?5:k===1?3:2;
    for(let i=0;i<n;i++){
-     if(smoke.length>=154)smoke.shift();
-     const v=new V(R()-.5,R()*.8+.26,R()-.5).multiplyScalar(big?5:1.63);
-     if(dir)v.addScaledVector(dir,1+4*R());
-     smoke.push({p:p.clone(),v,age:0,max:(big?1.44:k===2?.235:k===1?.43:.78)*(.61+R()*.7),start:5*R(),size:size*(.68+R()*.64),k,opacity:big?1.15:k===1?.82:k===4?.51:.46})
+    const o=smoke.length>=154?smoke.shift():freeSmoke.pop()||{p:new V(),v:new V()};
+    o.p.copy(p);o.v.set(R()-.5,R()*.8+.26,R()-.5).multiplyScalar(big?5:1.63);
+    if(dir)o.v.addScaledVector(dir,1+4*R());
+    o.age=0;o.max=(big?1.44:k===2?.235:k===1?.43:.78)*(.61+R()*.7);
+    o.start=5*R();o.size=size*(.68+R()*.64);o.k=k;o.opacity=big?1.15:k===1?.82:k===4?.51:.46;
+    smoke.push(o);
    }
  }
  function explode(p){
@@ -124,11 +136,11 @@ export function makeEffects(scene,m){
    ash.material.uniforms.time.value=fogMat.uniforms.tm.value=t;ash.material.uniforms.scale.value=innerHeight*.018;
    hot=Math.max(0,hot-dt);
    illumination.color.setHex(0xff5e18);illumination.intensity=1400*(hot/.55)**2;
-   volley(t,bolts);ingress(dt);
+   volley(t,bolts);ingress(dt);supply.sync();
    cloud.count=0;
    for(let i=smoke.length-1;i>=0;i--){
       const c=smoke[i];c.age+=dt;
-      if(c.age>c.max){smoke.splice(i,1);continue}
+    if(c.age>c.max){freeSmoke.push(c);for(let j=i;j<smoke.length-1;j++)smoke[j]=smoke[j+1];smoke.pop();continue}
       const u=c.age/c.max;
       c.v.multiplyScalar(Math.exp(-1.55*dt));c.v.y+=dt*.79;
       c.p.addScaledVector(c.v,dt);
@@ -139,7 +151,7 @@ export function makeEffects(scene,m){
    for(let q of pools)q.count=0;
    for(let i=particles.length-1;i>=0;i--){
      let o=particles[i],mesh=pools[o.i];o.life-=dt;
-     if(o.life<=0||o.p.y<-.3){particles[i]=particles[particles.length-1];particles.pop();continue}
+    if(o.life<=0||o.p.y<-.3){particles[i]=particles[particles.length-1];particles.pop();freeParticles.push(o);continue}
      if(!o.len&&o.float){o.p.addScaledVector(o.v,dt)}else if(!o.len&&o.bounces<3){
        o.v.y-=21.2*dt;o.p.addScaledVector(o.v,dt);
        let h=floor(o.p.x,o.p.z,o.p.y);
@@ -437,13 +449,16 @@ export function makeEffects(scene,m){
  function collect(p){
    // Brief gold afterimage. Keep the emitter clear of the camera near plane.
    for(let i=0;i<9&&particles.length<916;i++){
-     const a=i*2.4,v=new V(Math.cos(a),.42+Math.sin(a),Math.cos(i*.86)).multiplyScalar(1.1+R()*1.3);
-     particles.push({p:p.clone(),v,life:.13,max:.13,big:false,bounces:0,float:true,size:.006,i:1,color:orange})
+   const a=i*2.4,o=particle(p);
+   o.v.set(Math.cos(a),.42+Math.sin(a),Math.cos(i*.86)).multiplyScalar(1.1+R()*1.3);
+   o.life=o.max=.13;o.float=true;o.size=.006;o.i=1;o.color=orange;
    }
  }
- const supply=fieldKits(scene,m,clock);
+ const supply=fieldKits(scene,m,clock,camera);
  function clear(){
-   poolsOfBlood.userData.next=charring.userData.next=poolsOfBlood.count=charring.count=hot=smoke.length=particles.length=0;
+   while(smoke.length)freeSmoke.push(smoke.pop());
+   while(particles.length)freeParticles.push(particles.pop());
+   poolsOfBlood.userData.next=charring.userData.next=poolsOfBlood.count=charring.count=hot=0;
    for(const e of portals){e.mesh.visible=false;e.hit=false;e.age=2}
    for(const mesh of pools)mesh.count=0;
    litBolt=null;cloud.count=illumination.intensity=projectile.intensity=0;

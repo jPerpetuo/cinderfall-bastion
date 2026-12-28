@@ -1,5 +1,7 @@
 * -text
 docs/index.html -diff
+docs/assets/*.bin binary
+docs/assets/game.*.js -diff
 bestiary.js -diff
 bastion.js -diff
 blight.js -diff

@@ -5,7 +5,7 @@ const clamp=(x,l,r)=>min(r,max(l,x));
 export const boxes=[];
 const world=[],bins=new Map();
 function block(x0,x1,z0,z1,lo,hi,type='steel',gradient=0){
- const a={x0:min(x0,x1),x1:max(x0,x1),z0:min(z0,z1),z1:max(z0,z1),lo,hi,type,gradient};
+ const a={x0:min(x0,x1),x1:max(x0,x1),z0:min(z0,z1),z1:max(z0,z1),lo,hi,type,gradient,stamp:0};
  world.push(a);
  for(let i=Math.floor(a.x0/6);i<=Math.floor(a.x1/6);i++)
  for(let j=Math.floor(a.z0/6);j<=Math.floor(a.z1/6);j++){
@@ -73,12 +73,12 @@ export function solid(x,y,z,lock=null){
  return false
 }
 // Reuse a local shortlist across penetration, sweeps and floor/crown queries.
-const candidates=[],seen=new Set();
+const candidates=[];let sweepId=0;
 function gather(p,x,z,r){
- candidates.length=0;seen.clear();
+ candidates.length=0;sweepId++;
  for(let i=Math.floor((min(x,p.x)-r)/6);i<=Math.floor((max(x,p.x)+r)/6);i++)
  for(let j=Math.floor((min(z,p.z)-r)/6);j<=Math.floor((max(z,p.z)+r)/6);j++)
- for(const a of bins.get(i+64*j)||none)if(!seen.has(a)){seen.add(a);candidates.push(a)}
+ for(const a of bins.get(i+64*j)||none)if(a.stamp!==sweepId){a.stamp=sweepId;candidates.push(a)}
 }
 const d2=(x,z,a)=>(x-clamp(x,a.x0,a.x1))**2+(z-clamp(z,a.z0,a.z1))**2;
 // Earliest hit on the four straight sides or the cylindrical corner arcs.
@@ -175,7 +175,9 @@ export function move(p,dx,dz,r,lock=null,height=1.81,tanks=null,velocity=null,cl
      if(lift>p.y){
        // Commit the horizontal step and its rise together. A girder above
        // the lip can prevent a legal rise even if the old crown cleared it.
-       if(candidates.some(a=>a.lo>=p.y+height-.0001&&a.lo<lift+height&&d2(p.x,p.z,a)<r*r)){
+       let blockedAbove=false;
+       for(const a of candidates)if(a.lo>=p.y+height-.0001&&a.lo<lift+height&&d2(p.x,p.z,a)<r*r){blockedAbove=true;break}
+       if(blockedAbove){
          p.x=safeX;p.z=safeZ;blocked=true
        }else p.y=lift
      }

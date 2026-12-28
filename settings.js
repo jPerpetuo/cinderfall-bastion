@@ -1,7 +1,7 @@
 const presets={
  low:   ['smaa',false,65,0,false,1,1,30,30,false,48],
  medium:['taa',false,85,1,true,1,2,60,55,true,56],
- high:  ['hybrid',true,100,1,true,2,2,80,75,true,66],
+ high:  ['taa',true,100,1,true,2,2,80,75,true,66],
  ultra: ['hybrid',true,100,2,true,2,3,100,100,true,72]
 };
 const keys=['aa','gpu','quality','shadows','contact','reflections','fog','rain','particles','bloom','sharpness'];
@@ -24,6 +24,8 @@ export function settings($,opt,prefs,hw,post,resize,save,volume,sound){
  for(const e of all){
     defaults[e.id]=read(e);
     let v=prefs[e.id]??defaults[e.id];
+    // Migrate the former High preset but respect an explicitly customized mix.
+    if(e.id==='aa'&&prefs.preset==='high'&&v==='hybrid')v='taa';
     if(e.id==='quality'&&prefs.quality===undefined)v=defaultScale;
     if(e.id==='silence')v=prefs.muted??v;
     set(e,v);

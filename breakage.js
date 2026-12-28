@@ -46,11 +46,43 @@ export function makeBreakage(scene,mat){
    return batch
  });
  const matrix=new T.Matrix4(),size=new V(1,1,1),dq=new T.Quaternion();
+ // The shell panels and dome share a material, shadow policy and rest pose.
+ // Use one indexed mesh per intact tank batch. Preserve the original per-panel
+ // transforms, contact samples and physics while fragments are in motion.
+ const panels=targets[0].parts.filter(a=>a.batch.castShadow);
+ const hull=new T.BufferGeometry(),index=[];
+ for(const name of Object.keys(panels[0].batch.geometry.attributes)){
+   const data=[];let base=0;
+   for(const {batch,mid} of panels){
+     const g=batch.geometry,a=g.attributes[name],v=a.array;
+     if(name==='position'){
+       for(let j=0;j<v.length;j+=3)data.push(v[j]+mid.x,v[j+1]+mid.y,v[j+2]+mid.z);
+       for(const k of g.index.array)index.push(k+base);
+       base+=a.count
+     }else for(const x of v)data.push(x)
+   }
+   hull.setAttribute(name,new T.Float32BufferAttribute(data,panels[0].batch.geometry.attributes[name].itemSize))
+ }
+ hull.setIndex(index);
+ const shell=new T.InstancedMesh(hull,tankMat,targets.length);
+ shell.name='Vessels / intact shells';shell.castShadow=shell.receiveShadow=true;
+ shell.frustumCulled=false;scene.add(shell);
+ function showFragments(moving){
+   shell.visible=!moving;
+   for(const {batch} of panels)batch.visible=moving;
+   if(moving)return;
+   for(let i=0;i<targets.length;i++){
+     const tank=targets[i],k=tank.hp?1:0;
+     shell.setMatrixAt(i,matrix.makeScale(k,k,k).setPosition(tank.p))
+   }
+   shell.instanceMatrix.needsUpdate=true
+ }
  function sync(part,scale=1){
    matrix.compose(part.p,part.q,size.setScalar(scale));part.batch.setMatrixAt(part.i,matrix);part.batch.instanceMatrix.needsUpdate=true
  }
  function reset(){
    for(let o of targets){o.hp=1;o.age=0;for(let part of o.parts){part.p.copy(o.p).add(part.mid);part.done=false;part.q.identity();sync(part)}}
+   showFragments(false)
  }
  reset();
  function probe(ray,maxD){
@@ -73,7 +105,7 @@ export function makeBreakage(scene,mat){
  }
  function breakTank(o,dir){
    if(!o.hp)return;
-   o.hp=0;
+   o.hp=0;showFragments(true);
    for(let a of o.parts){
     if(a.foot){a.done=true;continue}
     a.v.copy(a.mid);a.v.y=0;
@@ -83,9 +115,11 @@ export function makeBreakage(scene,mat){
  }
  const temp=new V(),offset=new V();
  function tick(dt){
+   let moving=false;
    for(let o of targets){
-    if(o.hp||o.age>=8)continue;
-    o.age+=dt;
+     if(o.hp||o.age>=8)continue;
+     o.age+=dt;
+     moving=moving||o.age<8;
     for(let a of o.parts){
      if(a.foot)continue;
      if(a.done&&o.age<7.6)continue;
@@ -117,6 +151,7 @@ export function makeBreakage(scene,mat){
      sync(a,min(1,max(0,(8-o.age)*2.5)))
     }
    }
+   if(!shell.visible&&!moving)showFragments(false);
  }
  function collide(p,r,activeDash,callback){
    for(let o of targets)if(o.hp&&p.y<o.p.y+1.72&&p.y>o.p.y-.45){

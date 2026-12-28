@@ -910,7 +910,12 @@ export function makeSound(cover=[],baking=false){
     }
     e.prev=d
   }
-  function voice(id,p,volume=1,pan=0,delay=0,variation=.057,options=null){
+  // A BufferSource is single-use. Reuse its buffer, and reject excess layers
+ // before allocating a graph. Preserve eight slots for first-person feedback.
+ const spatialCap=48,totalCap=56;
+ const minimumGap={hit:.037,crit:.038,gib:.043,break:.05,thud:.062,bolt:.026,rupture:.07};
+ function voice(id,p,volume=1,pan=0,delay=0,variation=.057,options=null){
+   if(active.size>=(p?spatialCap:totalCap))return null;
     const node=ctx.createBufferSource();node.buffer=clips.get(id);
     node.playbackRate.value=(options?.tune??1)*(1+white()*variation);
     const dry=ctx.createGain();dry.gain.value=volume;
@@ -969,7 +974,7 @@ export function makeSound(cover=[],baking=false){
     let actor=actors.get(pos);
     if(!actor){actor={tune:1+white()*.047,last:{},muteUntil:0,throat:[]};actors.set(pos,actor)}
     const minor=cue==='step'||cue==='idle'||cue==='pain'||cue==='guard';
-    if(active.size>=(minor?32:48)||now-(actor.last[cue]??-10)<throttle[cue])return;
+    if(active.size>=(minor?32:spatialCap)||now-(actor.last[cue]??-10)<throttle[cue])return;
     if(now<actor.muteUntil&&(cue==='idle'||cue==='pain'))return;
     const deflect=cue==='guard'&&now-(actor.last.guard??-10)<1.17;
     actor.last[cue]=now;
@@ -992,13 +997,14 @@ export function makeSound(cover=[],baking=false){
     const key=choose(kind+'/'+cue+'/',takes);
     const main=voice(key,point,.88+.12*rand(),0,0,foot?.092:.048,{ref,lift,tune});
     if(cue==='idle')actor.throat=actor.throat.filter(part=>active.has(part.node));
-    if(!minor||cue==='idle')actor.throat.push(main);
+    if(main&&(!minor||cue==='idle'))actor.throat.push(main);
     if(cue==='guard'){
       const extra=choose(deflect?'guard:strike:':'guard:wind:',accents);
       voice(extra,point,deflect?.91:.72,0,0,.023,{ref,lift:lift*.79})
     }else if(attack&&warning[action]){
       const extra=choose(action+':'+cue+':',accents);
-      actor.throat.push(voice(extra,point,wind?.89:.85,0,0,.014,{ref,lift:lift*.79}))
+      const layer=voice(extra,point,wind?.89:.85,0,0,.014,{ref,lift:lift*.79});
+     if(layer)actor.throat.push(layer)
     }
   }
   function play(id,position){
@@ -1008,9 +1014,9 @@ export function makeSound(cover=[],baking=false){
     }
     if(!ctx||failed||muted||level===0||!clips.has(id))return;
     const now=ctx.currentTime;
-    const rest=({hit:.037,crit:.038,gib:.043,break:.05,thud:.062,bolt:.026,rupture:.07})[id];
+    const rest=minimumGap[id];
     if(rest&&now-(last.get(id)??-10)<rest)return;
-    if(active.size>=48&&position)return;
+    if(active.size>=spatialCap&&position)return;
     last.set(id,now);
     if(id==='step'){
       stepSide*=-1;boot=(boot+1+(rand()>.65?1:0))%4;
