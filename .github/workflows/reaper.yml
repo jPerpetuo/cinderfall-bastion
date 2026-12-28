@@ -30,15 +30,8 @@ jobs:
       - run: npm run test:pages
       - uses: actions/upload-artifact@v4
         with:
-          name: Cinderfall-Base
+          name: Cinderfall-Walls
           if-no-files-found: error
           path: outputs/Cinderfall-Bastion.html
-      - name: Review clip timings
-        run: |
-          node --input-type=module <<'JS'
-          import {motion} from './motion.js';
-          const {bones,sockets,clips}=motion.reaper;
-          console.log('rig',JSON.stringify({bones,sockets}));
-          for (const [key,{lead,end,marks,arc,frames}] of Object.entries(clips))
-            console.log('clip',key,JSON.stringify({lead,end,marks,arc,frames:typeof frames==='number'?frames:0}).slice(0,480));
-          JS
+      - run: npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.56.1
+      - run: node tools/reaper-profile.cjs work/beasts/outputs/Cinderfall-Bastion.html outputs/Cinderfall-Bastion.html
