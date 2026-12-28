@@ -20,7 +20,7 @@ if(fs.existsSync(dir+'/assets'))for(const f of fs.readdirSync(dir+'/assets')){
 (async()=>{
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const browser=await chromium.launch({channel:process.env.QA_BROWSER||'chrome',headless:true,
-    args:['--enable-precise-memory-info']});
+    args:['--enable-precise-memory-info',...(process.env.CI?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:[])]});
   try{
     const p=await browser.newPage({viewport:{width:1920,height:1080}}),errors=[];
     p.on('pageerror',e=>errors.push(e.message));
@@ -39,7 +39,7 @@ if(fs.existsSync(dir+'/assets'))for(const f of fs.readdirSync(dir+'/assets')){
     const session=await p.context().newCDPSession(p);
     for(const load of ['cold','warm']){
       await p.goto('http://127.0.0.1:'+server.address().port+'/index.html');
-      await p.waitForFunction(()=>window.bootTime||/error|failed|invalid/i.test(document.querySelector('#loading')?.textContent),null,{timeout:85000});
+      await p.waitForFunction(()=>window.bootTime||/error|failed|invalid/i.test(document.querySelector('#loading')?.textContent),null,{timeout:process.env.CI?240000:85000});
       assert.deepEqual(errors,[]);
       const meta=await p.evaluate(()=>({readyMs:Math.round(window.bootTime),phases:window.phases,mode:document.body.dataset.aa,
         materials:document.body.dataset.compute,volume:document.body.dataset.volumes,

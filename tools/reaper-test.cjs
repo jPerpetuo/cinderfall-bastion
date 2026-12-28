@@ -133,6 +133,10 @@ module.exports=async function checkReaper(M,g,snd){
   g.s.p.x=5;tick(155);snd.creature=voice;
   assert.equal(events.length,4);
   events.forEach((t,i)=>near(t,set.clips.charge.marks.steps[i],dt));
+  const blocked=setup(0);
+  tick(145);
+  assert.ok(blocked.didStrike,'early charge contact');
+  const stopped=blocked.pos.clone();tick(10);near(blocked.pos.distanceTo(stopped),0);
   const e=setup(7);
   assert.equal(e.action,'volley');
   let shots=0;
@@ -146,6 +150,19 @@ module.exports=async function checkReaper(M,g,snd){
     }
   }
   assert.equal(shots,2);
+  const victim=setup(1),sounds=[],playSound=snd.play;
+  victim.hp=1;
+  snd.play=(id,point)=>{
+    if(id==='knees'||id==='thud')sounds.push([id,victim.deathTime]);
+    playSound(id,point)
+  };
+  const d=victim.weak.clone().sub(new V(0,1.62,15));
+  g.mouse(g.s.yaw-Math.atan2(-d.x,-d.z),g.s.pitch-Math.asin(d.y/d.length()));
+  g.trigger(true);tick(1);g.trigger(false);
+  assert.ok(victim.dead&&victim.flatDeath);
+  tick(155);snd.play=playSound;
+  assert.deepEqual(sounds.map(s=>s[0]),['knees','thud']);
+  near(sounds[0][1],.6,dt);near(sounds[1][1],1.12,dt);
   g.cleanup();
   console.log('Reaper reference samples, weights, blends, death modes and paired gland shots passed')
 };

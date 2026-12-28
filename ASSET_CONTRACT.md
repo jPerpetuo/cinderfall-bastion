@@ -21,7 +21,15 @@ A 3D-01 autoriza mudanças de forma, distribuição dos vértices, pigmento e pe
 - No Reaper padrão, `height` é 2,84 m e `radius` é 0,47 m. São parâmetros do jogo, não a altura limite dos chifres. O ponto fraco segue `heart` com deslocamento local de 0,091 m em Z. A cabeça segue `skull` com deslocamento de 0,031 m em Y e 0,097 m em Z. Os raios básicos são 0,215 m e 0,19 m, respectivamente.
 - Não desloque o coração, a cabeça ou os pés do local em que o jogo registra o contato. Confira alinhamento das garras na varredura, contato das patas e continuidade do pescoço na abertura da boca. O Reaper usa as próprias garras e não possui um encaixe de arma de fogo.
 
-## Hierarquia exportada
+## Animação do Reaper no jogo
+
+A hierarquia de 20 ossos abaixo descreve `bestiary.js`. Em execução, o Reaper usa a tabela de 34 ossos de `motion.reaper` e as quatro superfícies de `motion.reaper.skins`, na mesma ordem das malhas de origem. Cada vértice recebe quatro índices Uint8 seguidos de quatro pesos Uint8 cuja soma é 255. Substituem apenas as influências do buffer 3. O pivô de `chest` sobe a 1.960 mm. A cadeia inclui duas vértebras, pescoço, clavículas, dedos dos pés e sete segmentos de cauda. Seer e Warden continuam com 18 e 22 ossos.
+
+O [guia da arte](animation/README.md) define os doze clipes a 60 Hz, os encaixes, as marcas de tempo e a ordem dos dados. `reaper.js` interpola as rotações locais, o quadril e a emissão. `fiends.js` monta os ossos e aplica olhar, impactos e apoio em rampas. A corrida usa 3,56 m por ciclo. A raiz e o relógio das ações pertencem a `battle.js`. A glândula usa `sockets.muzzle` no cotovelo direito. O centro do peito e do abdome acompanha os ossos. A cauda continua fora do volume de acerto.
+
+A arte mantém os geradores e os dados exportados. Ao mudar o Reaper, a arte deve regenerar `motion.js` e verificar a assinatura de origem com `node animation/check.mjs`. O comando também roda em `npm test`. Compare a reprodução com `animation/player.mjs`, incluindo interrupções, e confira os encaixes nas três variantes. Não converta o pacote para 30 Hz.
+
+## Hierarquia exportada em `bestiary.js`
 
 | Índices | Sequência exata no Reaper | Relações |
 | --- | --- | --- |
@@ -53,7 +61,7 @@ Cada superfície é uma lista de cinco buffers em base64. Os tipos multibyte usa
 | 0 | XYZ | 3 × Int16 por vértice em unidades de 1/8000 m no espaço do jogo. Verifique os limites antes de quantizar. |
 | 1 | Pigmento RGB | 3 × Uint8 por vértice em sRGB |
 | 2 | Coordenadas UV | 2 × Uint16 normalizados por vértice |
-| 3 | Influências | 3 × Uint8 com os índices de dois ossos e o peso do segundo. O carregador usa `1 − w/255` e `w/255`. |
+| 3 | Influências | 3 × Uint8 com os índices de dois ossos e o peso do segundo. O leitor de dois pesos usa `1 − w/255` e `w/255`. O Reaper animado usa o pacote de quatro pesos descrito acima. |
 | 4 | Triângulos | 3 × Uint16 por triângulo com índices válidos |
 
 `pack` preserva as duas maiores influências e as renormaliza. Verifique a deformação depois da simplificação. Grupos extras no Blender não garantem influências adicionais no jogo. Não edite as strings em base64.

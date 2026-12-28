@@ -16,7 +16,7 @@ Red veins at the edge of the visor indicate damage. As your condition worsens, o
 
 ### Motion and combat
 
-- The Reaper and Warden plant their feet using a two-bone solve driven by distance travelled. Landings compress the body and disturb the wet deck. Short leaps follow a lower arc with clearance for the camera.
+- The Reaper's running cycle follows distance travelled. A two-bone solver adapts its feet to slopes. The Warden keeps its procedural stride. Landings compress the body and disturb the wet deck. Short leaps follow a lower arc with clearance for the camera.
 - Head tracking, banked turns and delayed motion in the Seer's tail and wings follow the direction and speed of each action. The Warden braces before the slam. Each volley produces a separate recoil.
 - The shotgun unlocks, opens, ejects the spent pair and seats new rounds. The plasma rifle alternates actuators and cools through moving vents. The arms react to the stock, breathing, footfalls, dashes and damage direction.
 - The overhead inspection cranes reach a sequence of stops, move their hydraulic rods and sweep light across the steel. Pressure doors retract into wall pockets as you clear each arena.
@@ -53,7 +53,7 @@ Red pressure vessels appear in all three arenas. Fire at one from a safe distanc
 
 | Enemy | Veteran health | What to watch | Counter |
 | --- | ---: | --- | --- |
-| Reaper | 670 | Crossed guard, shoulder charge, leap and two-part sweep | Dodge across the locked charge line. A collision can stagger the attacker. Wait for the second swing before closing. |
+| Reaper | 670 | Guard, charge, leap, double sweep, claw waves and paired gland shots | Step sideways for a vertical cut, jump over a horizontal cut and dash across a diagonal or jump over its low tip. Wait for the second swing before closing. |
 | Seer | 480 | Forked salvos, delayed aimed bolt and a burning ground circle | Break line of sight with machinery, then move off the burning floor. |
 | Hound | 535 | Fast quadruped with a low charge, pounce and paired slashes | Wait for the pounce to commit, dash sideways and punish the landing. |
 | Weaver | 755 | Eight-legged flanker with violet salvos, floor traps and a close guard | Move out of the marked area and use plasma to break its guard. |
@@ -91,7 +91,7 @@ Use [AGENTS.md](AGENTS.md) for the branch and worktree setup, [TASKS.md](TASKS.m
 
 Install Node.js 24 and run `npm install --ignore-scripts --no-package-lock` once for Three.js r180. Run `npm run build` to produce the self-contained `outputs/Cinderfall-Bastion.html` for offline play. Run `npm run test:pages` to create a staging build in `work/site` and verify every asset against its source.
 
-For integration, `npm run build:pages` generates the offline HTML, the Pages shell, a versioned engine script and four independently cached geometry packs in `docs/assets/`. Commit the complete `docs/` release. Serve it over HTTP(S) using a browser with WebGL 2 and DecompressionStream. The static host needs no special headers. The loader fetches the packs in parallel, decompresses them with the browser's gzip stream and maps their aligned binary slices directly into typed arrays. Procedural sound and texture generators remain part of the engine. Old hash-named packs can remain available while previous HTML entries age out.
+For integration, `npm run build:pages` generates the offline HTML, the Pages shell, a versioned engine script and five independently cached asset packs in `docs/assets/`. Commit the complete `docs/` release. Serve it over HTTP(S) using a browser with WebGL 2 and DecompressionStream. The static host needs no special headers. The loader fetches the packs in parallel, decompresses them with the browser's gzip stream and maps their aligned binary slices directly into typed arrays. Procedural sound and texture generators remain part of the engine. Old hash-named packs can remain available while previous HTML entries age out.
 
 
 The separate offline source archive includes the game modules, all baked game data and Three.js r180 with its MIT license. Run `node build.cjs` inside the extracted source directory to create `outputs/Cinderfall-Bastion.html`. The build uses a recent Node.js installation and needs no package downloads. The builder links the engine and the game into one inline script. Opening the result directly avoids web server, import map and module resolution dependencies.
@@ -121,7 +121,7 @@ The central court measures 60 by 68 metres. The two 32 by 44 metre vaults connec
 
 Bastion exports 320 linked placements and 978,944 triangles across the architecture kit, including the additive detail layers. This is a scene inventory. The visible triangle count changes with position, visibility, effects, enemies and weapons. The renderer groups immutable instances by sector, casting and detail band. Distance checks with hysteresis suppress distant fasteners. Closed bulkheads hide the rooms and corridors beyond. The static Blender stage includes the walking surfaces and a reference pose for the furnace. The runtime builds the contact surfaces, working gates, moving cranes, flow shaders, decals and iris animation separately.
 
-The Blender-authored Reaper, Seer and Warden use 20, 18 and 22 bones respectively. Blender bakes local occlusion into the skin pigment. The runtime animates jaw movement, breath, strikes, stagger, exposed organs, claws, wings, grafts and constrained collapse. The three skin levels use 94,600, 24,300 and 7,500 triangles per character. The radiant organ mesh retains its geometry at all distances. Damage uses joint-following head and core spheres and a stack of body volumes. The hit silhouette is approximate.
+The Blender exports use 20, 18 and 22 bones for the Reaper, Seer and Warden. The game uses the 34-bone Reaper from `motion.js` with four weights per vertex and twelve clips. See [animation notes](animation/README.md). Blender bakes local occlusion into the skin pigment. The runtime animates jaw movement, breath, strikes, stagger, exposed organs, claws, wings, grafts and constrained collapse. The three skin levels use 94,600, 24,300 and 7,500 triangles per character. The radiant organ mesh retains its geometry at all distances. Damage uses joint-following head and core spheres and a stack of body volumes. The hit silhouette is approximate.
 
 The Hound and Weaver are built from joint-weighted muscle, tendon, chitin and organ surfaces in `beasts.js`. A shared bind-space shader reveals each enemy through a glowing fracture over 650 milliseconds. The Hound has 36,818 triangles up close and 5,210 at distance. The Weaver ranges from 34,162 to 5,634. Each species has three detail levels.
 
@@ -135,7 +135,7 @@ The Hound and Weaver are built from joint-weighted muscle, tendon, chitin and or
 | terrain.js, foundry.js | Walkable decks, geometry batching, architecture, articulated cranes, reactor, ventilation machinery and animated molten metal |
 | weapons.js, fiends.js, beasts.js | Generated meshes, bone weights, skinned enemy rigs, constrained ragdolls, inverse kinematics, spring recoil, mechanical reloads and shell ejection |
 | bastion.py, bastion.js, architecture.js | Linked Blender stage, local occlusion, packed meshes, sector visibility, surface shaders and detail bands |
-| bestiary.py, bestiary.js, fiends.js | Blender body generation, compact geometry, rigs, deformation and reactive wounds |
+| bestiary.py, bestiary.js, motion.js, reaper.js, fiends.js | Blender body generation, compact geometry, rigs, deformation and reactive wounds |
 | blight.py, blight.js, storm.js | Environmental damage, instanced precipitation, splash crowns, ripples, lightning and ash |
 | webgpu-visibility.js, clarity.js, temporal-gl.js, smaa.js | Multisampled visibility, motion, temporal reconstruction and contrast-adaptive sharpening |
 | graphics.js, compression.js | WGSL compute texture synthesis, PBR materials and environment, shadow maps, GLSL lighting passes, deck reflections, atmospheric scattering, bloom and tone mapping |

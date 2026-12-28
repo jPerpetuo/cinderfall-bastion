@@ -7,14 +7,14 @@ FPS original de campanha para um jogador na fundição Ares, em Marte. A campanh
 | Etapa | Arquivos | Comportamento |
 | --- | --- | --- |
 | Autoria de personagens | `bestiary.py` | O Blender cria malhas, grupos, armaduras, pigmento, níveis de detalhe e superfícies emissivas. Salva `Bestiary.blend` e `bestiary.js`. |
-| Personagens do Blender | `bestiary.js` → `fiends.js` | `makeFiend` lê os buffers, monta os ossos, aplica pesos, variantes e animação procedural. A cena Blender não é carregada no navegador. |
+| Personagens do Blender | `bestiary.js`, `motion.js` → `reaper.js`, `fiends.js` | `makeFiend` monta o Reaper com 34 ossos e quatro influências por vértice. Seer e Warden mantêm a animação procedural. A cena Blender não é carregada no navegador. |
 | Personagens procedurais | `beasts.js` | `makeBeast` constrói Hound e Weaver diretamente em JavaScript. |
 | Combate | `battle.js` e `tactics.js` | `createDemon` escolhe a fábrica do personagem e acrescenta o efeito de aparição. A batalha mantém estado, inimigos e encontros. |
 | Movimento | `collision.js`, `tether.js` e `pointer.js` | Colisões, testes de trajetória, gancho e entrada de mouse. |
 | Ambiente | `bastion.py`, `blight.py`, `vessel.py` e seus dados gerados | Arquitetura, clima e destroços. Mantenha essas exportações separadas do bestiário. |
 | Renderização | `graphics.js`, `webgpu-visibility.js`, `temporal-gl.js`, `smaa.js` | Three.js r180 e WebGL 2 para a cena. WebGPU auxilia na geração de dados e no processamento temporal quando disponível. Há caminhos alternativos sem WebGPU. |
 | Apresentação | `shell.html`, `game.js`, `screen.js`, `settings.js` | Menu, ciclo principal, opções e visor com layout vertical ou horizontal. |
-| Empacotamento | `build.cjs` | A versão offline incorpora tudo no HTML. A versão web usa `pages-loader.js`, código e quatro pacotes de dados com nomes derivados do conteúdo. Respeite a sintaxe de módulos já suportada pelo empacotador. |
+| Empacotamento | `build.cjs` | A versão offline incorpora tudo no HTML. A versão web usa `pages-loader.js`, código e cinco pacotes de dados com nomes derivados do conteúdo. Respeite a sintaxe de módulos já suportada pelo empacotador. |
 
 ## Onde uma mudança de rig pode quebrar a jogabilidade
 

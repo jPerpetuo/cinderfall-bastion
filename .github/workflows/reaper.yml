@@ -22,6 +22,13 @@ jobs:
       - run: npm test
       - run: npm run test:pages
       - run: git -c core.whitespace=cr-at-eol diff --check c2dfd9e HEAD
+      - name: Compare pose update cost with merged art
+        run: |
+          mkdir -p work/baseline
+          git archive c2dfd9e | tar -x -C work/baseline
+          ln -s "$GITHUB_WORKSPACE/node_modules" work/baseline/node_modules
+          (cd work/baseline && npm run build)
+          node tools/reaper-cpu.cjs work/baseline/outputs/Cinderfall-Bastion.html outputs/Cinderfall-Bastion.html
       - uses: actions/upload-artifact@v4
         with:
           name: Cinderfall-Reaper
@@ -69,3 +76,17 @@ jobs:
       - run: node audio-test.cjs
       - run: node enemy-audio-test.cjs
       - run: node enemy-audio-test.cjs --fallback
+  startup:
+    if: contains(github.event.head_commit.message, '[startup]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.56.1
+      - run: npm run test:pages
+      - run: node tools/startup.cjs work/site
