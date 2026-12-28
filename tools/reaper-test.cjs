@@ -60,6 +60,24 @@ module.exports=async function checkReaper(M,g,snd){
     }
     actor.dispose()
   }
+  // The same distance yields the same running pose even at different clocks.
+  const pair=[0,1].map(()=>M.battle.createDemon('reaper',0));
+  pair[0].update(dt,{time:.2,speed:1,strideDistance:1.3});
+  pair[1].update(dt,{time:3.8,speed:1,strideDistance:1.3});
+  const paw=actor=>actor.root.getObjectByName('paw1');
+  near(paw(pair[0]).quaternion.angleTo(paw(pair[1]).quaternion),0);
+  for(const actor of pair)actor.dispose();
+  const flat=M.battle.createDemon('reaper',0),slope=M.battle.createDemon('reaper',0);
+  flat.update(dt,{time:1,distance:6});
+  slope.update(dt,{time:1,distance:6,floor:x=>.24*x,targetYaw:1.2,targetY:1});
+  assert.ok(paw(slope).quaternion.angleTo(paw(flat).quaternion)>.03);
+  const neck=actor=>actor.root.getObjectByName('neck').quaternion;
+  assert.ok(neck(slope).angleTo(neck(flat))>.01);
+  const torso=flat.torso.clone();
+  flat.wound(new V(.33,1.68,.27),52,false);
+  flat.update(dt,{time:1,distance:6});
+  assert.ok(flat.torso.distanceTo(torso)>.001);
+  flat.dispose();slope.dispose();
   const tick=n=>{for(let i=0;i<n;i++)g.advance(dt)};
   function setup(ranged){
     g.reset();tick(100);
@@ -99,6 +117,22 @@ module.exports=async function checkReaper(M,g,snd){
     }
     console.log(name,dodge,'standing hit and dodge passed')
   }
+  const leap=setup(2);
+  assert.equal(leap.action,'leap');
+  tick(114);
+  const plant=leap.pos.clone();
+  g.s.p.copy(plant).add(new V(0,0,1.35));
+  tick(68);near(leap.pos.distanceTo(plant),0);
+  const events=[],voice=snd.creature;
+  snd.creature=(kind,cue,p,action)=>{
+    if(cue==='step'&&action==='charge')events.push(g.enemies[0].attack*g.enemies[0].wind);
+    voice(kind,cue,p,action)
+  };
+  const charge=setup(0);
+  assert.equal(charge.action,'charge');
+  g.s.p.x=5;tick(155);snd.creature=voice;
+  assert.equal(events.length,4);
+  events.forEach((t,i)=>near(t,set.clips.charge.marks.steps[i],dt));
   const e=setup(7);
   assert.equal(e.action,'volley');
   let shots=0;

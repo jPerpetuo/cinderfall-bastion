@@ -2,7 +2,8 @@ const {chromium}=require('playwright'),fs=require('node:fs'),{pathToFileURL}=req
 (async()=>{
  fs.mkdirSync('work',{recursive:true});
  const file='work/bestiary-test.html';
- const code=fs.readFileSync('outputs/Cinderfall-Bastion.html','utf8').replace('function loop(now){','function loop(now){if(window.stopped)return;')
+ const code=fs.readFileSync('outputs/Cinderfall-Bastion.html','utf8').replace('function lock(){look.lock()}','function lock(){}')
+   .replace('function loop(now){','function loop(now){if(window.stopped)return;')
    .replace('/* TEST_HOOK */',`window.exhibit={sc,cam,show(kind,range,pose=0,clock=5.2){
    if(!this.rig||this.kind!==kind){
      if(this.rig){sc.remove(this.rig.root);this.rig.dispose()}
@@ -12,7 +13,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),{pathToFileURL}=req
    game.s.pitch=Math.atan2((kind==='seer'?1.15:kind==='titan'?1.12:-.025),range);game.s.note=0;
    for(const e of game.enemies)e.rig.root.visible=e.shade.visible=false;
    game.s.t=clock;
-   model.update(.016,{time:clock,seed:.61,attack:pose,action:kind==='titan'?'slam':kind==='seer'||kind==='weaver'?'volley':'sweep',speed:.6,distance:range});
+   model.update(.016,{time:clock,seed:.61,attack:pose,wind:.5/.55,action:kind==='titan'?'slam':kind==='seer'||kind==='weaver'?'volley':'sweep',speed:.6,distance:range});
    window.stopped=false;opts.cap=0;const now=performance.now();prev=now-4;loop(now);window.stopped=true;
    let count=0,bones=0;
    model.root.traverse(o=>{if(o.isBone)bones++;if(o.isSkinnedMesh)count+=o.geometry.index.count/3;if(!o.matrixWorld.elements.every(Number.isFinite))throw Error('Invalid '+kind+' '+o.name)});
@@ -32,6 +33,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),{pathToFileURL}=req
        for(let i=0;i<11;i++){await new Promise(requestAnimationFrame);exhibit.show(kind,d,a,5.2+i/80)}
        return levels
      },[kind,dist,attack]);
+     if(kind==='reaper')assert(levels.every(o=>o.bones===34));
      console.log(kind,levels);assert(levels[0].count<levels[1].count&&levels[1].count<levels[2].count);
      await p.screenshot({path:'work/rig-'+kind+'.jpg',quality:97})
    }

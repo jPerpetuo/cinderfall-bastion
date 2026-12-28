@@ -362,8 +362,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
    if(reaches(.55)){
      if(name!=='guard')voice(e,'strike');
      if(name==='sweep'&&inRange(e.boss?4.85:3.43,e.boss?3.4:1.94,-.12))damage(e.boss?38:20,e.pos);
-     if(e.kind==='reaper'&&(name==='volley'||reaper.clips[name]?.arc))e.release=true;
-     else if(name==='volley'){
+     if(e.kind!=='reaper'&&name==='volley'){
        const k=e.boss?2:1;
        for(let i=-k;i<=k;i++)launch(e,i*(e.boss?.155:.125))
      }
@@ -375,12 +374,12 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
        if(e.boss)shock(e.pos)
      }
    }
-   if(name==='volley'){
-     if(e.kind==='reaper'){
-       if(reaches(reaper.clips.volley.marks.shots[1]/e.wind))e.release=true
-     }else if(reaches(.729)||e.enraged&&reaches(.853))launch(e,0)
-   }
-   if(name==='sweep'&&reaches(.953)){
+   if(e.kind==='reaper'){
+     const clip=reaper.clips[name];
+     if(clip?.arc&&reaches(clip.marks.release/e.wind))e.release=true;
+     if(name==='volley')for(const mark of clip.marks.shots)if(reaches(mark/e.wind))e.release=true
+   }else if(name==='volley'&&(reaches(.729)||e.enraged&&reaches(.853)))launch(e,0);
+   if(name==='sweep'&&reaches(e.kind==='reaper'?reaper.clips.sweep.marks.hits[1]/e.wind:.953)){
      voice(e,'strike');if(inRange(e.boss?5.38:3.75,e.boss?2.9:1.61,.11))damage(e.boss?29:16,e.pos)
    }
    if(name==='charge'&&a>=.54&&a<.886&&!e.didStrike&&inRange(e.boss?3.39:2.19,2.17,.04)){

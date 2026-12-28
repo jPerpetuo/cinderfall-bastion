@@ -5,7 +5,8 @@ const assert=require('node:assert/strict');
  const file='work/impact-test.html';
  const src=fs.readFileSync('outputs/Cinderfall-Bastion.html','utf8');
  // The harness owns the clock. Game logic, rendering, audio and input remain in the production bundle.
- const test=src.replace('function loop(now){','function loop(now){ if(window.stopClock)return;')
+ const test=src.replace('function lock(){look.lock()}','function lock(){}')
+   .replace('function loop(now){','function loop(now){ if(window.stopClock)return;')
     .replace('/* TEST_HOOK */',`window.probe={game,cam,sc,r,draw(dt=.008){
      opts.cap=0;window.stopClock=false;
      const tm=performance.now();prev=tm-dt*1000;loop(tm);
@@ -55,7 +56,7 @@ const assert=require('node:assert/strict');
        first.rig.root.traverse(o=>{if(o.isBone)bones++;if(!o.matrixWorld.elements.every(Number.isFinite))invalid++});
        return [first.deathTime,bones,invalid]
      },t);
-     console.log(n,pose);assert.equal(pose[2],0);await snap(n)
+     console.log(n,pose);assert.equal(pose[1],34);assert.equal(pose[2],0);await snap(n)
    }
    await p.evaluate(()=>{
      const {game:g,draw,sim,aim}=probe;

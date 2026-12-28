@@ -11,6 +11,7 @@ const fs=require('fs'),{chromium}=require('playwright'),assert=require('node:ass
  fs.mkdirSync('work',{recursive:true});
  const file='work/field-test.html';
  const code=fs.readFileSync('outputs/Cinderfall-Bastion.html','utf8')
+  .replace('function lock(){look.lock()}','function lock(){}')
   .replace('function loop(now){','function loop(now){if(window.stopClock)return;')
   .replace('/* TEST_HOOK */',`window.field={game,cam,s,opts,sc,snd,terrain:__bundle.terrain,
    render(){
@@ -70,7 +71,7 @@ const fs=require('fs'),{chromium}=require('playwright'),assert=require('node:ass
     const start=await p.evaluate(([stage,turns,range])=>{
      const {game:g,s,position,sim,render}=field;s.stage=stage;g.reset(true,1);
      const x=stage===1?-62:0;position(x,0,4,0,stage===1?.24:stage===4?.25:.073);
-     sim(.73);const e=g.enemies[0];e.pos.set(x,e.flying?2.3:0,4-range);e.rig.root.rotation.y=0;e.nav=0;e.turns=turns;e.delay=.018;
+     sim(.73);const e=g.enemies[0];e.pos.set(x,e.flying?2.3:0,4-range);e.rig.root.rotation.y=0;e.nav=0;e.turns=turns;e.ranged=turns===1?2:0;e.delay=.018;
      sim(.057);const tag=e.action;sim(e.wind*.37);render();return [tag,e.wind,e.attack,e.guard,e.open,s.danger]
     },[stage,turns,range]);
     assert.equal(start[0],name==='rush'?'charge':name,name+' select');await snap(name);

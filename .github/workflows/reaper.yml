@@ -28,14 +28,13 @@ jobs:
           if-no-files-found: error
           path: outputs/Cinderfall-Bastion.html
   compare:
+    if: contains(github.event.head_commit.message, '[profile]')
     strategy:
       fail-fast: false
       matrix:
         include:
           - before: c2dfd9e
             after: HEAD
-          - before: d0a8a34
-            after: f7bd3fa
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -56,3 +55,17 @@ jobs:
             (cd "work/$revision" && npm run build)
           done
       - run: node tools/reaper-profile.cjs work/${{ matrix.before }}/outputs/Cinderfall-Bastion.html work/${{ matrix.after }}/outputs/Cinderfall-Bastion.html
+  audio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.56.1
+      - run: node audio-test.cjs
+      - run: node enemy-audio-test.cjs
+      - run: node enemy-audio-test.cjs --fallback
