@@ -58,6 +58,11 @@ async function main(){
  Math.random=random;
  console.log(process.version,process.platform,cpus()[0]?.model);
  const variants=[await load('Bastion')];
+ if(process.argv.includes('--compare')){
+   const rapier=await load('Rapier');
+   assert(rapier.game.targets[0].parts.some(p=>p.body));
+   variants.push(rapier)
+ }
  const rounds=12;
  for(const count of [1,4,10]){
    const stats=variants.map(()=>({spawn:[],early:[],full:[],frames:[]}));
@@ -78,5 +83,6 @@ async function main(){
        first2sMedianMs:pct(early,.5),full8sMedianMs:pct(full,.5)}))
    });
  }
+ for(const {game} of variants)game.dispose()
 }
 main().catch(e=>{console.error(e.stack?.slice(-1400));process.exitCode=1});

@@ -61,6 +61,11 @@ for(const s of [-1,1]){
 block(-16.1,16.1,-38,-31.17,-4,23,'furnace');
 const span=(x,z,a)=>x>=a.x0&&x<=a.x1&&z>=a.z0&&z<=a.z1;
 const top=(a,x,z)=>a.gradient===0?a.hi:a.gradient===.42?clamp((30-abs(z))*.42,0,4.2):clamp((abs(x)-54)*.345,0,3.45);
+// Read-only access for the experimental debris world. Keep the broad phase
+// and the floor profile in one place; no second hand-authored map.
+export function visitTankSolids(visit){
+ for(const box of world)visit(box,top)
+}
 export function underpass(x,z){return abs(x)>=20.89&&abs(x)<30&&(abs(z)<3.96||abs(abs(z)-16)<3.96)}
 export function floor(x,z,y=0){
  let h=0;

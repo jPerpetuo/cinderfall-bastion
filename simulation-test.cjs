@@ -5,7 +5,8 @@ const {runInThisContext} = require('node:vm');
 let seed=6123;
 Math.random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
 async function main(){
- const html=fs.readFileSync('outputs/Cinderfall-Bastion.html','utf8');
+ const name=process.argv.includes('--rapier')?'Rapier':'Bastion';
+ const html=fs.readFileSync('outputs/Cinderfall-'+name+'.html','utf8');
  const start=html.indexOf('(async function launchCinderfall()');
  assert(start>0);
  const code=html.slice(start,html.indexOf('// Game entry',start))+'return __bundle;})()';
