@@ -20,7 +20,7 @@ const assert=require('node:assert/strict');
  const b=await chromium.launch({channel:process.env.QA_BROWSER||'chrome',headless:true,args:['--enable-unsafe-swiftshader']});
  const errors=[];
  try{
-   const p=await b.newPage({viewport:{width:1440,height:810}});
+   const p=await b.newPage({viewport:{width:1440,height:810},deviceScaleFactor:process.env.QA_SMALL?1/3:1});
    await p.context().setOffline(true);
    p.on('pageerror',e=>errors.push(e.message));
    p.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,800))});

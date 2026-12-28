@@ -19,9 +19,9 @@ const {chromium}=require('playwright'),fs=require('node:fs'),{pathToFileURL}=req
    model.root.traverse(o=>{if(o.isBone)bones++;if(o.isSkinnedMesh)count+=o.geometry.index.count/3;if(!o.matrixWorld.elements.every(Number.isFinite))throw Error('Invalid '+kind+' '+o.name)});
    return {bones,count}
  }}`);
- fs.writeFileSync(file,code);const b=await chromium.launch({channel:'chrome',headless:true});
+ fs.writeFileSync(file,code);const b=await chromium.launch({channel:'chrome',headless:true,args:process.env.CI?['--enable-unsafe-swiftshader']:[]});
  try{
-   const p=await b.newPage({viewport:{width:1440,height:810}}),errors=[];
+   const p=await b.newPage({viewport:{width:1440,height:810},deviceScaleFactor:process.env.QA_SMALL?1/3:1}),errors=[];
    await p.context().setOffline(true);p.on('pageerror',e=>errors.push(e.message));
    p.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
    await p.goto(pathToFileURL(file).href);await p.waitForFunction(()=>document.getElementById('loading').hidden,null,{timeout:60000});

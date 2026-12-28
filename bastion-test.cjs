@@ -2,10 +2,10 @@
 // collision, natural attack selection and the visible windups can be replayed.
 const fs=require('fs'),{chromium}=require('playwright'),assert=require('node:assert/strict'),{pathToFileURL}=require('url');
 (async()=>{
- const b=await chromium.launch({channel:process.env.QA_BROWSER||'chrome',headless:true});
+ const b=await chromium.launch({channel:process.env.QA_BROWSER||'chrome',headless:true,args:process.env.CI?['--enable-unsafe-swiftshader']:[]});
  const errors=[];
  try{
- const p=await b.newPage({viewport:{width:1440,height:810}});await p.context().setOffline(true);
+ const p=await b.newPage({viewport:{width:1440,height:810},deviceScaleFactor:process.env.QA_SMALL?1/3:1});await p.context().setOffline(true);
  p.on('pageerror',e=>{console.error(e);errors.push(e.message)});
  p.on('console',m=>{if(m.type()==='error'||/uncaptured|device lost/i.test(m.text()))errors.push(m.text().slice(0,650))});
  fs.mkdirSync('work',{recursive:true});
