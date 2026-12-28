@@ -1,4 +1,4 @@
-# Contrato dos personagens · piloto do Reaper
+# Contrato dos personagens · 3D-01
 
 A referência para a revisão é o conteúdo de `bestiary.js` na base da integração. Os números abaixo foram medidos no pacote jogável `6a7a922`. Os limites são o orçamento inicial do piloto e podem ser revistos em conjunto com a frente de motor.
 
@@ -12,7 +12,7 @@ A referência para a revisão é o conteúdo de `bestiary.js` na base da integra
 | Hound | `hound` | — | — | `beasts.js` |
 | Weaver | `weaver` | — | — | `beasts.js` |
 
-O piloto pode mudar a forma, a distribuição dos vértices, o pigmento e os pesos do Reaper. Preserve a ordem de geração, a semente por personagem e os dados do Seer e do Warden. Use condições específicas para `kind == 'reaper'` nas rotinas compartilhadas. `not ghost` também inclui o Warden.
+A 3D-01 autoriza mudanças de forma, distribuição dos vértices, pigmento e pesos no Reaper (`reaper`), Seer (`seer`) e Warden (`titan`). Preserve a ordem de geração, a semente de cada personagem, os ossos e os pivôs. Confira o efeito das rotinas compartilhadas nos três. Hound e Weaver são uma entrega separada.
 
 ## Escala, eixos e pontos de contato
 
@@ -60,6 +60,6 @@ Cada superfície é uma lista de cinco buffers em base64. Os tipos multibyte usa
 
 ## Verificação e limites
 
-`npm run rig:check -- --base=origin/integration` confere a estrutura, os ossos, o tamanho dos buffers, os índices, os pesos compactados, os orçamentos e a igualdade dos outros personagens. Use um commit explícito em `--base` se a integração já tiver avançado durante a revisão. Sem `--base` o comando compara com `HEAD`, útil antes do commit.
+`npm run rig:check -- --base=4b2b05f` confere a estrutura, os ossos, o tamanho dos buffers, os índices, os pesos compactados e os orçamentos dos três personagens. O verificador e o exportador exigem igualdade integral para quem estiver fora da lista em `tools/rig.mjs`. A autorização ampliada vale para o conteúdo de `bestiary.js` de `4b2b05f`, inclusive em revisões que mantêm esse arquivo intacto. Em bases com outro pacote, só o Reaper pode mudar até nova autorização da integração. Sem `--base`, a comparação usa `HEAD`. Na revisão, escolha sempre a base anterior às mudanças.
 
 O teste não detecta todos os problemas anatômicos, atravessamentos, vazamentos de luz, perdas de volume ou deslocamentos causados pela animação. Inspecione os perfis frontal, lateral e em três quartos, além das poses descritas em [CLAUDE.md](CLAUDE.md). O teste numérico e a revisão artística se complementam.

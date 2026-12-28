@@ -70,7 +70,14 @@ function validateMesh(data, joints, label, limit) {
 assert(/^[a-zA-Z0-9_][a-zA-Z0-9_./-]*$/.test(options.base), 'Use a branch or commit ID');
 const ref = execFileSync('git', ['rev-parse', '--verify', options.base + '^{commit}'],
   { encoding: 'utf8' }).trim();
-const before = unpack(execFileSync('git', ['show', ref + ':bestiary.js'],
+// Scope the expanded 3D-01 brief to the asset at 4b2b05f, including engine-only
+// descendants. A new baseline must not inherit permission to edit Seer and Warden.
+const baseBlob = execFileSync('git', ['rev-parse', '--verify', ref + ':bestiary.js'],
+  { encoding: 'utf8' }).trim();
+const allowedChanges = new Set(baseBlob === '07e739715536a27c082746d53bc757b474fa8230'
+  ? ['reaper', 'seer', 'titan']
+  : ['reaper']);
+const before = unpack(execFileSync('git', ['cat-file', 'blob', baseBlob],
   { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }));
 const current = readFileSync('bestiary.js', 'utf8');
 const candidate = options.export ? generate() : 'bestiary.js';
@@ -94,8 +101,8 @@ for (const [kind, count, hot] of [['reaper', 20, 2160], ['seer', 18, 3104], ['ti
   const tris = skins.map((mesh, i) =>
     validateMesh(mesh, count, kind + '/' + names[i], caps[i] ?? hot));
   assert(tris[0] > tris[1] && tris[1] > tris[2], kind + ' LOD order');
-  if (kind !== 'reaper') {
-    assert(isDeepStrictEqual(after[kind], before[kind]), kind + ' changed outside the Reaper pilot');
+  if (!allowedChanges.has(kind)) {
+    assert(isDeepStrictEqual(after[kind], before[kind]), kind + ' changed outside the approved scope');
   }
 }
 console.log('Rig contract passed against', options.base, ref.slice(0, 8));

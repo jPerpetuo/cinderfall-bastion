@@ -2,7 +2,9 @@
 
 Leia [AGENTS.md](AGENTS.md), [ASSET_CONTRACT.md](ASSET_CONTRACT.md), [ARCHITECTURE.md](ARCHITECTURE.md) e a tarefa 3D-01 em [TASKS.md](TASKS.md). Trabalhe em português com o usuário. Mantenha comentários no código em inglês, seguindo os fontes existentes.
 
-## Primeiro trabalho · Reaper
+## 3D-01 · Reaper, Seer e Warden
+
+A autorização inclui os três personagens do Blender sobre a base `4b2b05f`. Aplique os critérios de [TASKS.md](TASKS.md) aos três. As orientações específicas do Reaper seguem abaixo.
 
 Abra a pasta da branch `claude/3d-assets`. Confira `git status -sb` e `git branch --show-current`. Em outra máquina, siga o clone dedicado descrito em AGENTS.md. Não troque a branch da pasta de outro agente.
 

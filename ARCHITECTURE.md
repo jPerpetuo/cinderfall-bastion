@@ -27,7 +27,7 @@ FPS original de campanha para um jogador na fundição Ares, em Marte. A campanh
 
 | Comando | Escopo |
 | --- | --- |
-| `npm run rig:check -- --base=origin/integration` | Verifica o contrato do piloto e compara com a referência local da integração. Atualize a referência quando houver acesso ao remoto. |
+| `npm run rig:check -- --base=4b2b05f` | Compara a 3D-01 com o pacote anterior. A lista em `tools/rig.mjs` autoriza Reaper, Seer e Warden nessa base. O contrato de ossos, pesos, buffers e orçamentos continua obrigatório para todos. |
 | `npm run rig:export -- --base=origin/integration` | Executa o Blender numa pasta descartável, valida a saída e atualiza o pacote local se houver alterações. |
 | `npm test` | Gera `outputs/Cinderfall-Bastion.html` e roda simulações de campanha, colisões, movimento, rigs, HUD, áudio e entrada em Node. |
 | `npm run build:pages` | Além da cópia offline, grava e verifica a página, o script e os dados públicos. Reservado para a integração de versões jogáveis. |

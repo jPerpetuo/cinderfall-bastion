@@ -4,17 +4,18 @@ Ponto de partida jogável em [6a7a922](https://github.com/jPerpetuo/cinderfall-b
 
 | ID | Responsável | Estado | Entrega verificável |
 | --- | --- | --- | --- |
-| 3D-01 | Claude · `claude/3d-assets` | Pronta para começar | Reaper. Melhorar a modelagem e a deformação em ombros, cotovelos e mandíbula. Entregar gerador e pacote validados conforme [CLAUDE.md](CLAUDE.md). |
+| 3D-01 | Claude · `claude/3d-assets` | [PR #1](https://github.com/jPerpetuo/cinderfall-bastion/pull/1) em revisão | Remodelar Reaper, Seer e Warden. Entregar gerador e pacote conforme o [contrato](ASSET_CONTRACT.md). |
 | OPT-01 | Codex · `codex/optimization` | Concluída | [HUD, carregamento, renderização e medições](PERFORMANCE.md) em 1080p. |
-| INT-01 | Codex · `integration` | Motor integrado | Verificar a entrega 3D-01 separadamente e repetir o teste com a nova geometria. |
-| 3D-02 | Arte e integração | Após a revisão de 3D-01 | Decidir quais melhorias devem passar para Seer e Warden. Tratar Hound e Weaver separadamente. |
+| INT-01 | Codex · `integration` | Em revisão | Validar a 3D-01 em uma cópia isolada, reproduzir a exportação e comparar os três inimigos com `4b2b05f` em 1080p High. Aguardar aprovação antes do merge e da publicação. |
+| 3D-02 | Arte e integração | Após o PR #1 | Avaliar Hound e Weaver em branch e PR próprios. Medir custo de montagem e luminosidade do Hound à distância. |
 
 ## 3D-01 · critérios de aceite
 
 - A nova anatomia deve manter a identidade do Reaper, a leitura da guarda e da abertura para atacar o núcleo.
+- Verificar as três variantes do Reaper, as asas do Seer e a leitura dos olhos, núcleo, canhões e golpes do Warden. Observar a axila no salto, as trocas de nível de detalhe e a estabilidade de peças finas com TAA na Foundry e no Cryo Vault.
 - Comparar repouso, guarda, ataque, reação a impacto e queda. Registrar evidências disponíveis e o que ainda exige validação humana. Não afirmar que poses foram verificadas visualmente com base apenas no teste numérico.
-- O pacote deve ser reproduzível pelo gerador. Preservar o contrato, os limites por malha e os dados dos outros dois inimigos do Blender.
-- Entregar métricas por nível de detalhe, variação em bytes e resultados de `rig:check` e `npm test`. A integração avalia qualquer mudança na animação procedural.
+- Reproduzir o pacote com Blender 5.3.1 usando `npm run rig:export -- --base=4b2b05f`. Preservar ossos, pivôs, formato e limites por malha. Apenas `reaper`, `seer` e `titan` estão autorizados nessa base.
+- Entregar métricas por nível de detalhe, variação em bytes e resultados de `npm run rig:check -- --base=4b2b05f`, `npm test` e `npm run test:pages`. A integração avalia qualquer mudança na animação procedural.
 
 ## OPT-01 · comparação controlada
 

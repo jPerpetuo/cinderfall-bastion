@@ -7,7 +7,7 @@ Confira `git status -sb`, `git branch --show-current` e `git worktree list` ante
 | `main` | `cinderfall-bastion` | Versão pública. O Pages publica `docs/`. |
 | `integration` | `cinderfall-integration` | Codex reúne as mudanças, testa e prepara o HTML final. |
 | `codex/optimization` | `cinderfall-optimization` | Codex mede e otimiza o motor, preservando o comportamento. |
-| `claude/3d-assets` | `cinderfall-3d` | Claude cuida do modelo e dos pesos do Reaper. |
+| `claude/3d-assets` | `cinderfall-3d` | Claude cuida dos modelos e pesos indicados na tarefa 3D-01. |
 
 **Leia primeiro** [tarefas](TASKS.md) e a seção relevante da [arquitetura](ARCHITECTURE.md). Para modelos, consulte também o [contrato de assets](ASSET_CONTRACT.md) e as [instruções para Claude](CLAUDE.md). Responda ao usuário em português brasileiro.
 
