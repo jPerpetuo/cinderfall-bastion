@@ -6,7 +6,7 @@ path=Path(__file__).resolve().parent
 rng=random.Random(1828)
 body=[]
 # Color is in sRGB. Portable mesh stores solid panels with their own pivot points.
-swatches={'enamel':'ad2417','chip':'74180d','iron':'393f48','rim':'87949d','zinc':'adb1ac','gold':'bf7731','seal':'151921','hot':'ff4a0d','warning':'efa752'}
+swatches={'enamel':'b3200f','chip':'6b150b','iron':'393f48','rim':'87949d','zinc':'adb1ac','gold':'bf7731','seal':'151921','hot':'ff4a0d','warning':'efa752'}
 def group(name):
     global obj
     obj=dict(name=name,xyz=[],faces=[])
@@ -61,7 +61,7 @@ for i in range(8):
     a=i*pi/4
     rail(a,.806,.371,.041,1.26,.069,'iron')
     rail(a,.811,.396,.017,.79,.038,'seal')
-    rail(a,.828,.409,.012,.64,.018,'hot')
+    rail(a,.828,.409,.012,.64,.018,'zinc')
     for y in [.208,.392,1.232,1.413]:
         rail(a,y,.402,.053,.088,.096,'rim')
         rail(a,y,.431,.024,.043,.047,'seal')

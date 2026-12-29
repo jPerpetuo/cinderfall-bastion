@@ -124,7 +124,7 @@ export function terrain(scene,m){
  const face=(id,x,y,z,w,h,angle=-PI/2,ry=0)=>add(id,x,y,z,w,h,1,angle,ry,0,plane);
  const pipe=(id,x,y,z,w,h,d,ax=0,az=0)=>add(id,x,y,z,w,h,d,ax,0,az,cyl);
  const basic=(a,b,c)=>new T.MeshBasicMaterial({color:new T.Color(a,b,c)});
- m.hot=basic(6,.42,.037);m.lamp=basic(2.2,4.5,6);m.white=basic(2.8,2.25,1.9);
+ m.hot=basic(2.6,.2,.03);
  // The high-gloss pool, drag marks and spray have separate scales. Keep the
  // construction sequence local so that changing a paint stroke never moves props.
  let stainSeed=71022;
@@ -172,7 +172,7 @@ export function terrain(scene,m){
  const oil=new T.MeshStandardMaterial({...dry,map:charTex,color:0x777e82,opacity:.64,metalness:.34,roughness:.53,normalMap:m.steel.normalMap,normalScale:new T.Vector2(.16,.16)});
  m.shadow=new T.MeshBasicMaterial({map:spot(),color:0,transparent:true,opacity:.94,depthWrite:false});
  const chevron=new T.MeshStandardMaterial({map:image(512,64,c=>{
-   c.fillStyle='#171c22';c.fillRect(0,0,512,64);c.fillStyle='#ed9b36';
+   c.fillStyle='#171c22';c.fillRect(0,0,512,64);c.fillStyle='#8a6a3a';
    for(let i=-1;i<9;i++){c.beginPath();c.moveTo(i*64,0);c.lineTo(i*64+32,0);c.lineTo(i*64,64);c.lineTo(i*64-32,64);c.fill()}
    for(let i=0;i<3000;i++){c.fillStyle=r()>.6?'#11131a49':'#62462c99';c.fillRect(r()*512,r()*64,r()*6,r()*3)}
  }),roughness:.64,metalness:.47});
@@ -183,7 +183,7 @@ export function terrain(scene,m){
  const grid=new T.MeshStandardMaterial({map:grate,alphaTest:.43,metalness:.85,roughness:.52,side:T.DoubleSide});
  const lava=new T.ShaderMaterial({uniforms:{f:{value:m.field},t:{value:0}},
  vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
- fragmentShader:'varying vec2 v;uniform sampler2D f;uniform float t;void main(){vec2 p=v*vec2(.47,1.8);float h=texture2D(f,p+vec2(t*.03,t*.19)).r;h+=texture2D(f,p*2.-vec2(t*.07,t*.11)).g*.36;gl_FragColor=vec4(mix(vec3(.31,.004,0.),vec3(6.,.96,.032),smoothstep(.44,.83,h)),1.);}'});
+ fragmentShader:'varying vec2 v;uniform sampler2D f;uniform float t;void main(){vec2 p=v*vec2(.47,1.8);float h=texture2D(f,p+vec2(t*.03,t*.19)).r;h+=texture2D(f,p*2.-vec2(t*.07,t*.11)).g*.36;gl_FragColor=vec4(mix(vec3(.05,.0035,.001),vec3(4.4,.62,.03),smoothstep(.60,.90,h)),1.);}'});
  function deck(x,z,nx,nz){
    add('black',x,-.55,z,4*nx,.58,4*nz);
    for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){
@@ -223,7 +223,7 @@ export function terrain(scene,m){
        add('black',s*20.94,1.68,z,.12,2.92,1.61);
        for(let k=0;k<11;k++)add(k===0?'rust':'dark',s*20.82,.51+k*.232,z,.2,.119,1.69,0,0,s*.24);
        add('rust',s*20.91,1.73,z+t*.876,.36,3.46,.135);
-       add('hot',s*20.74,3.22,z,.04,.075,1.33);
+       add('trim',s*20.74,3.22,z,.04,.075,1.33);
      }
      // ramp from the outer cross aisle
      const a=Math.atan(.42);
@@ -251,7 +251,7 @@ export function terrain(scene,m){
        add('dark',a,1.68,12.86*t,1.62,2.29,.12);
        add('trim',a,2.93,12.75*t,1.74,.12,.08);
        for(let k=0;k<5;k++)add('black',a-.6+.3*k,1.67,12.73*t,.11,2.26,.11);
-       add(s===1?'lamp':'hot',a,3.26,12.88*t,.61,.052,.041);
+       add('rust',a,3.26,12.88*t,.61,.052,.041);
      }
    }
    for(let i=-5;i<5;i++){
@@ -376,7 +376,7 @@ export function terrain(scene,m){
        part(aged.trim,y,z+j*3.24,.438,.405,.187);
        part(aged.black,y,z+j*1.81,.405,.168,1.78);
        part(aged.rust,y,z+j*.102,.46,1.24,.197);
-       part(m.hot,y,z+j*.063,.5,.62,.038);
+       part(aged.steel,y,z+j*.063,.5,.62,.038);
        for(const k of [-1,1]){
          part(aged.trim,y+.34*k,z+j*.36,.449,.084,.084);
          part(aged.trim,y+.34*k,z+j*2.99,.449,.084,.084);
@@ -384,7 +384,9 @@ export function terrain(scene,m){
        }
       }
       part(aged.black,3.75,z+j*3.47,.565,7.51,.231);
-      part(m.hot,3.75,z+j*3.47,.581,5.969,.048);
+      part(aged.dark,3.75,z+j*3.47,.581,5.969,.048);
+      // One status lamp per leaf tells a sealed door from an open lane.
+      part(aged.black,4.86,z+j*.62,.47,.2,.2);part(m.hot,4.86,z+j*.62,.5,.09,.09);
       part(chevron,3.75,z+j*2.61,.438,.21,1.13);
     }
     for(const [mat,list] of parts){

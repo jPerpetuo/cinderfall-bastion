@@ -30,7 +30,7 @@ void main(){
  age=fract(cycle);
  float wind=.292+.054*sin(hitTime*1.13+X.x*.136);
  float lava=exp(-.41*abs(q.x-13.48))*.73+smoothstep(12.,27.,-X.y);
- hue=mix(vec3(.44,.66,.95),vec3(1.46,.42,.125),min(1.,lava));
+ hue=mix(vec3(.20,.24,.28),vec3(.95,.30,.10),min(1.,lava));
  hue+=vec3(.62,.79,1.)*flash;
  vec3 base=vec3(X.x,h+.019,X.y);
  p=uv*2.-1.;
@@ -418,7 +418,7 @@ function makeTracks(scene,clock,flash){
      float d=distance(cameraPosition,center);
      if(d>23.)return;
      float hot=clamp(.85*exp(-.46*abs(q.x-13.48))+smoothstep(13.,25.,-mark.y),0.,1.);
-     light=mix(vec3(.53,.76,1.09),vec3(1.65,.48,.118),hot)+flash*.92;
+     light=mix(vec3(.24,.29,.34),vec3(1.1,.34,.09),hot)+flash*.92;
      st=uv*2.-1.;alpha=rain*(1.-smoothstep(11.,23.,d));
      int id=gl_InstanceID%22;
      if(id==0){

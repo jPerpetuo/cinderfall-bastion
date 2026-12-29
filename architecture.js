@@ -25,7 +25,8 @@ function decode([count,text],palette){
    paint[s+1]=metal;
    paint[s+2]=rough;
    // Negative flags mark copper seals and thermal sources in the cryo variant.
-   paint[s+3]=finish===4?-100:finish===9||finish===13||finish===17?-light:light
+   // Banked coals only live on the hot side. Lamp glass takes its colour from the fixture.
+   paint[s+3]=finish===4?-100:finish===19?-200-light:finish===9||finish===13||finish===17?-light:light
  }
  const g=new T.BufferGeometry();
  for(const [id,a,n] of [['position',pos,3],['normal',norm,3],['uv',uv,2],['color',color,3],['finish',paint,4]])
@@ -54,7 +55,10 @@ function steel(m){
        vFinish=finish;
        bool ice=instanceMatrix[3].x>28.||abs(instanceMatrix[3].x-30.)<.1;
        if(finish.w<0.){
-         if(finish.w< -30.){
+         if(finish.w< -150.){
+            if(ice)vColor.rgb=vec3(.012,.014,.016);
+            vFinish.w=ice?0.:-finish.w-200.;
+         }else if(finish.w< -30.){
             if(ice)vColor.rgb=vec3(.035,.107,.182);
             vFinish.w=0.;
          }else{
@@ -92,18 +96,20 @@ function steel(m){
     `)
     .replace('#include <emissivemap_fragment>',`
        #include <emissivemap_fragment>
-       // Low-frequency indirect kick from open slag channels and vault lamps.
-       float lightF=1.-smoothstep(.03,5.8,posF.y);
-       vec3 bounceF=posF.x>30.?vec3(.094,.197,.36):vec3(.39,.084,.017);
-       totalEmissiveRadiance+=vColor.rgb*vFinish.w*(.84+patinaF.g*.31);
-       totalEmissiveRadiance+=diffuseColor.rgb*access*(vec3(.053,.074,.116)+lightF*bounceF);
+       // Coals are lumpy: most of the bed is ash, a few seams still burn.
+       float coalF=texture2D(forgeField,stainUV*2.3).r*.6+texture2D(forgeField,stainUV*6.1).g*.4;
+       float bedF=vFinish.w<1.3?.05+2.2*smoothstep(.50,.66,coalF):.84+patinaF.g*.31;
+       totalEmissiveRadiance+=vColor.rgb*vFinish.w*bedF;
+       // Just enough bounce to keep a silhouette in the unlit bays.
+       totalEmissiveRadiance+=diffuseColor.rgb*access*vec3(.030,.033,.037);
     `);
  };
- mat.customProgramCacheKey=()=>'forge-casting-v1';
+ mat.customProgramCacheKey=()=>'forge-casting-v3';
  return mat
 }
 
 export function architecture(scene,m,camera){
+ const practical=scene.userData.lamps,fixtures=[],tint=new T.Color();
  const palette=bastion.palette.map(([,hex,mt,r,l])=>[new T.Color('#'+hex),mt,r,l]),kits=new Map(),draws=new Map();
  const mat=steel(m);
  for(const [name,parts] of Object.entries(bastion.kit)){
@@ -120,20 +126,22 @@ export function architecture(scene,m,camera){
    kits.get(name).forEach((geometry,level)=>{
      const bin=level===0?'':Math.floor(x/24)+','+Math.floor(z/24);
      const key=district+':'+name+':'+level+':'+bin;
-     if(!draws.has(key))draws.set(key,{district,level,name,geometry,placements:[]});
-     draws.get(key).placements.push(xf)
+     if(!draws.has(key))draws.set(key,{district,level,name,geometry,placements:[],ids:[]});
+     draws.get(key).placements.push(xf);draws.get(key).ids.push(variant)
    })
  }
  const batches=[],groups=new Map();
- for(const [key,{district,level,name,geometry,placements}] of draws){
+ for(const [key,{district,level,name,geometry,placements,ids}] of draws){
    let layer=groups.get(district);
    if(!layer){layer=new T.Group();layer.name='Foundry shell '+district;scene.add(layer);groups.set(district,layer)}
    const mesh=new T.InstancedMesh(geometry,mat,placements.length);
    mesh.name=key;mesh.userData.staticBatch=true;mesh.matrixAutoUpdate=false;
-   mesh.castShadow=level===0&&name!=='Venting spire'&&name!=='Vault rafters'&&name!=='Supply catenary'&&name!=='Chiller roof';
+   mesh.castShadow=level===0&&name!=='Venting spire'&&name!=='Vault rafters'&&name!=='Supply catenary'&&name!=='Chiller roof'&&!/^(Pendant|Bulkhead)/.test(name);
    mesh.receiveShadow=true;
    const spheres=placements.map((xf,i)=>{mesh.setMatrixAt(i,xf);return geometry.boundingSphere.clone().applyMatrix4(xf)});
    mesh.computeBoundingSphere();layer.add(mesh);
+   // Working fixtures glow with the lamp they belong to, flicker included.
+   if(practical&&level===0&&(name==='Pendant'||name==='Bulkhead'))fixtures.push({mesh,ids,layer});
    const radius=level===1?(name==='Venting spire'?31:36):13.5;
    if(level)batches.push({mesh,spheres,radius,layer})
  }
@@ -141,6 +149,11 @@ export function architecture(scene,m,camera){
    // A closed shutter hides both lateral loops and the opposing halls.
    for(const [district,group] of groups)
      group.visible=lock==null?(!wing||!district||Math.sign(district)===wing):district===Math.sign(lock);
+   for(const {mesh,ids,layer} of fixtures){
+     if(!layer.visible)continue;
+     ids.forEach((id,i)=>{const l=practical.lamps[id-1];mesh.setColorAt(i,tint.copy(l.color).multiplyScalar(.05+.95*l.level))});
+     mesh.instanceColor.needsUpdate=true
+   }
    for(const part of batches){
      if(!part.layer.visible)continue;
      const distance=part.radius+(part.mesh.visible?1.9:0);

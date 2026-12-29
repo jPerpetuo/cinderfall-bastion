@@ -71,7 +71,8 @@ export function makeWeapons(scene, camera) {
   const mats=[
     new T.MeshStandardMaterial({...shared,metalness:.88,roughness:.69}),
     new T.MeshStandardMaterial({...surface(true),metalness:.09,roughness:1}),
-    new T.MeshBasicMaterial({vertexColors:true}),
+    // Tell-tales, toned down for a dark world.
+    new T.MeshBasicMaterial({vertexColors:true,color:new T.Color(.42,.42,.42)}),
     new T.MeshStandardMaterial({...shared,metalness:.46,roughness:.86})
   ];
   // Compact bind-space atlas. A maximal-coverage raster of the two assembled

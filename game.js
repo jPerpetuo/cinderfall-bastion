@@ -156,7 +156,7 @@ function loop(now){
   cam.position.set(.37*Math.sin(time*.135),2.35+.087*Math.sin(time*.34),10.9+.42*Math.cos(time*.19));
   cam.rotation.set(.061,.009*Math.sin(time*.21),0,'YXZ');
   cam.fov=49+Math.max(0,1.56-cam.aspect)*23;cam.updateProjectionMatrix();
-  fx.update(dt,time);map(time,0);foundry(time);lights.update(time,cam.position);exposure*=[.62,.69,.77][hard]
+  fx.update(dt,time);map(time,0);foundry(time);lights.update(time,cam.position);exposure*=[1.25,1.4,1.55][hard]
  }else if(state==='win'){
   finale+=dt;let close=T.MathUtils.smootherstep(finale,0,1.93);
   cam.position.set(0,2.64,-7+close*4);cam.rotation.set(.206,.34,0,'YXZ');cam.fov=51;cam.updateProjectionMatrix();
@@ -220,6 +220,11 @@ window.addEventListener('pagehide',e=>{if(!e.persisted){for(const mat of pinned)
    }else actor.dispose()
  }
 }
+// Reflections: capture each chamber once, with its own lamps burning and the others closed off.
+lights.capture([[0,5.2,4,0],[-62,5,0,-62],[62,5,0,62]].map(([x,y,z,lock])=>({at:new V(x,y,z),prepare(at){
+ district.visible=!lock;map(0,lock);lights.settle(at);lights.adjust(opts,0,at)
+}})));
+district.visible=true;map(0,0);lights.settle(cam.position);
 ui.clear();releaseEffects();gun.reset();post.invalidate();
 prev=performance.now();
 showMenu('title');requestAnimationFrame(loop);
