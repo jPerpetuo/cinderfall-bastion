@@ -155,7 +155,7 @@ export function worldLights(renderer,scene,view,mat){
  Object.assign(key.shadow.camera,{left:-26,right:26,bottom:-26,top:26,near:.3,far:104});key.shadow.camera.updateProjectionMatrix();
  key.shadow.normalBias=.029;key.shadow.bias=-.00013;key.shadow.radius=1.52;
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;renderer.shadowMap.autoUpdate=true;renderer.shadowMap.needsUpdate=true;
- direct(scene,0xff481b,1.2,2,8,-22);scene.add(new T.HemisphereLight(0xcce6ff,0x632126,.28));
+ direct(scene,0xff481b,1.6,2,8,-22);scene.add(new T.HemisphereLight(0xcce6ff,0x632126,.6));
  const steelLight=direct(view,0xbdeaff,3.45,-4,7,1),hotLight=direct(view,0xff621e,3.48,6,3,-5);
  steelLight.castShadow=true;steelLight.shadow.mapSize.set(1024,1024);
  Object.assign(steelLight.shadow.camera,{left:-.78,right:.78,top:.78,bottom:-.78,near:4,far:11});steelLight.shadow.camera.updateProjectionMatrix();
@@ -163,8 +163,8 @@ export function worldLights(renderer,scene,view,mat){
  steelLight.target.position.z=-.48;view.add(steelLight.target);
  view.add(new T.HemisphereLight(0x9ccfff,0xb85528,.68));
  const point=(sc,c,p,r,x,y,z)=>{const l=new T.PointLight(c,p,r,1.8);l.castShadow=false;l.position.set(x,y,z);sc.add(l);return l};
- const gate=point(scene,0xff5314,660,48,0,7,-27);
- const side=point(scene,0x5abbff,130,32,62,6,0);
+ const gate=point(scene,0xff5314,1160,48,0,7,-27);
+ const side=point(scene,0x5abbff,360,32,62,6,0);
  const flash=point(scene,0xff8732,0,13,0,0,0),muzzle=point(view,0xffaf54,0,2,.02,.01,-.82);
  scene.userData.flash=flash;
  const sky=new T.Mesh(new T.SphereGeometry(138,40,22),new T.ShaderMaterial({
@@ -206,9 +206,11 @@ export function worldLights(renderer,scene,view,mat){
    steelLight.shadow.needsUpdate=steelLight.castShadow;last=shadows;
    side.position.x=pos.x<0?-62:62;side.color.set(pos.x<0?0xff4c1b:0x5abbff);
    const open=Math.max(0,Math.min(1,(40-Math.abs(pos.x))/10));
-   key.intensity=.7+.7*open+bolt*10.8;steelLight.intensity+=bolt*3.2;
+   key.intensity=1.5+.1*open+bolt*10.8;steelLight.intensity+=bolt*3.2;
    sky.material.uniforms.strike.value=bolt;
-   scene.environmentIntensity=opts.reflections?.355+.04*(1.-open)+bolt*.38:0;
+   // Bare metal walls answer to the environment, not to the lamps. Keep a
+   // floor under it so they stay readable with reflections turned off.
+   scene.environmentIntensity=opts.reflections?1.15+bolt*.38:.6;
    view.environmentIntensity=opts.reflections?.91+bolt*.26:0;
    scene.userData.field.rainUniform.value=open*opts.rain*.01;
    scene.fog.color.setRGB(.010+bolt*.134,.022+bolt*.225,.043+bolt*.39)
@@ -225,7 +227,7 @@ export function worldLights(renderer,scene,view,mat){
   hotLight.intensity=2.3+1.71*Math.max(0,Math.cos(angle))+.17*Math.sin(t*13);
   view.environmentRotation.y=angle;
   steelLight.intensity=2.88+.43*Math.cos(pos.z*.78)+.47*Math.cos(pos.x*.49);
-  sky.material.uniforms.t.value=t;sky.position.copy(pos);gate.color.set(0xff4611);if(seal)gate.color.lerp(new T.Color(0x55aaff),seal);gate.intensity=(660+Math.sin(t*18)*31+Math.sin(t*9)*50)*(1.-.59*seal);}}
+  sky.material.uniforms.t.value=t;sky.position.copy(pos);gate.color.set(0xff4611);if(seal)gate.color.lerp(new T.Color(0x55aaff),seal);gate.intensity=(1160+Math.sin(t*18)*55+Math.sin(t*9)*87)*(1.-.59*seal);}}
 }
 const vs=`varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`;
 export function composite(renderer,scene,cam,view,gun,hardware=null){
