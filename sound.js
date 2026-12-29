@@ -337,6 +337,30 @@ export function makeSound(cover=[],baking=false){
       });
       for(let j=0;j<46;j++)burst(.05+rand()*2.2,.012+rand()*.02,900,7600,.25+rand()*.7,5,.0002)
     });
+    // A throat fills, then empties: bubbles under a wet cough.
+    synth('spit',.62,.62,({layer,ring,burst})=>{
+      let phase=0;
+      layer(0,.34,(t,p)=>{phase+=tau*(74+46*Math.sin(t*39)+90*p)/rate;return Math.sin(phase+1.9*Math.sin(phase*.49))*Math.sin(Math.PI*p)*.55});
+      for(let j=0;j<7;j++)ring(.01+.05*j+rand()*.03,.06,240+420*rand(),520+500*rand(),.16+.14*rand(),-9,7,.7,1.4);
+      burst(.055,.21,160,2300,2.2,6,.006,.7);burst(.07,.30,900,5200,.75,7,.012,.8);
+      ring(.055,.16,210,82,.8,14,6,1.2,.6)
+    });
+    // A slap of thick liquid, drops falling around it, and the hiss of what it eats.
+    synth('splash',1.7,.66,({layer,ring,burst})=>{
+      burst(0,.13,90,1500,3.1,6,.0012,.75);ring(0,.15,190,58,1.1,16,6,1.1,.7);burst(.006,.2,700,6100,.85,7,.002,.7);
+      for(let j=0;j<15;j++){const t=.03+.42*rand();ring(t,.035+.03*rand(),420+900*rand(),900+1100*rand(),.05+.14*rand()*(1-t),-7,6,.4)}
+      let a=0,b=0,crackle=0;
+      layer(.05,1.62,(t,p)=>{
+        const n=white();a+=.62*(n-a);b+=.21*(a-b);if(rand()<.004)crackle=.6+rand();crackle*=.995;
+        return (a-b)*(.42+.75*crackle)*Math.min(1,t/.07)*(1-p)**1.7*.62
+      })
+    });
+    // Venom at work under the skin.
+    synth('sear',.34,.2,({layer,burst})=>{
+      let a=0,b=0;
+      layer(0,.32,(t,p)=>{a+=.5*(white()-a);b+=.12*(a-b);return (a-b)*(.7+.3*Math.sin(t*230))*Math.min(1,t/.02)*(1-p)**2});
+      burst(.0,.08,110,640,.9,6,.003,.5)
+    });
     synth('hurt',.48,.54,({thud,ring,burst})=>{
       thud(0,.92);burst(0,.2,130,8350,.97,7,.00031);
       ring(.018,.345,166,68,.54,3,6,2,.68);

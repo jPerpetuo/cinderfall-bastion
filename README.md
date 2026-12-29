@@ -67,7 +67,7 @@ Red pressure vessels appear in all three arenas. Fire at one from a safe distanc
 | Reaper | 670 | Guard, charge, leap, double sweep, claw waves and paired gland shots | Step sideways for a vertical cut, jump over a horizontal cut and dash across a diagonal or jump over its low tip. Wait for the second swing before closing. |
 | Seer | 480 | Forked salvos, delayed aimed bolt and a burning ground circle | Break line of sight with machinery, then move off the burning floor. |
 | Hound | 535 | Fast quadruped with a low charge, pounce and paired slashes | Wait for the pounce to commit, dash sideways and punish the landing. |
-| Weaver | 755 | Eight-legged flanker with violet salvos, floor traps and a close guard | Move out of the marked area and use plasma to break its guard. |
+| Weaver | 755 | Eight-legged flanker that pounces, spits venom and guards up close | Sidestep the spit, stay out of the pools and use plasma to break its guard. |
 | Warden | 3,320 | Explosive shells from the arm gun, heavy charges, leaps and a raised-arm slam | Step across the line of fire when the gun comes up. Jump the wall of fire or stand behind cover, where it dies. Use the elevated side decks and fire into the core during recovery. |
 
 Recruit, Veteran and Inferno change health, speed and incoming damage. Death offers a checkpoint restart at the beginning of the current encounter. Progress lasts for the current session. Preferences persist when browser storage is available.

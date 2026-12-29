@@ -66,13 +66,13 @@ export function makeEffects(scene,m,camera){
  const sprayGeo=new T.InstancedBufferGeometry(),quad=new T.PlaneGeometry(2,2);
  sprayGeo.index=quad.index;sprayGeo.setAttribute('position',quad.attributes.position);
  const lane=k=>new T.InstancedBufferAttribute(new Float32Array(DROPLETS*k),k).setUsage(T.DynamicDrawUsage);
- const from=lane(4),go=lane(4),fate=lane(2);
+ const from=lane(4),go=lane(4),fate=lane(3);
  sprayGeo.setAttribute('from',from);sprayGeo.setAttribute('go',go);sprayGeo.setAttribute('fate',fate);sprayGeo.instanceCount=DROPLETS;
  const spray=new T.Mesh(sprayGeo,new T.ShaderMaterial({
    transparent:true,depthWrite:false,uniforms:{time:{value:0}},
    vertexShader:`
-    attribute vec4 from,go;attribute vec2 fate;uniform float time;
-    varying vec2 q;varying vec2 look;
+    attribute vec4 from,go;attribute vec3 fate;uniform float time;
+    varying vec2 q;varying vec3 look;varying float near;
     const float drag=1.35,pull=15.5;
     void main(){
       q=position.xy;
@@ -86,27 +86,30 @@ export function makeEffects(scene,m,camera){
       // Never thinner than a pixel or so. Distant drops fade instead of flickering.
       float thin=-at.z*.0011,fat=max(go.w,thin);
       at.xy+=(along*q.y*(fat+min(.17,pace*.0125))+vec2(along.y,-along.x)*q.x*fat)*live;
-      look=vec2(t/fate.y,exp(-24.*t));
+      look=vec3(t/fate.y,exp(-24.*t),fate.z);
+      near=mix(1.,smoothstep(.45,1.7,-at.z),fate.z);
       gl_Position=projectionMatrix*at;
     }`,
    fragmentShader:`
-    varying vec2 q;varying vec2 look;
+    varying vec2 q;varying vec3 look;varying float near;
     void main(){
       // A round head with a drawn-out tail.
       float w=q.y>.35?sqrt(max(0.,1.-pow((q.y-.35)/.65,2.))):mix(.06,1.,(q.y+1.)/1.35);
       float x=abs(q.x),a=1.-smoothstep(w*.62,w,x);
       if(a<.02)discard;
       vec3 c=mix(vec3(.70,.018,.011),vec3(.16,.0045,.003),x/max(w,.01));
+      // Venom is the same liquid in another ink.
+      c=mix(c,mix(vec3(.205,.150,.012),vec3(.026,.022,.002),x/max(w,.01)),look.z);
       c*=1.+1.9*look.y;
       c+=vec3(.34,.13,.11)*(1.-smoothstep(.05,.42,length(q-vec2(-.24,.42))));
-      gl_FragColor=vec4(c,a*(1.-smoothstep(.78,1.,look.x)));
+      gl_FragColor=vec4(c,a*near*(1.-smoothstep(.78,1.,look.x)));
     }`
  }));
  spray.name='Blood / spray';spray.frustumCulled=false;spray.renderOrder=4;scene.add(spray);
- let drop=0,moment=0,wet=0;
+ let drop=0,moment=0,wet=0,ink=0;
  function fling(p,x,y,z,size,life,base){
    const i=drop;drop=(drop+1)%DROPLETS;
-   from.setXYZW(i,p.x,p.y,p.z,moment);go.setXYZW(i,x,y,z,size);fate.setXY(i,base,life);
+   from.setXYZW(i,p.x,p.y,p.z,moment);go.setXYZW(i,x,y,z,size);fate.setXYZ(i,base,life,ink);
    for(const a of [from,go,fate])a.addUpdateRange(i*a.itemSize,a.itemSize);
    wet=1
  }
@@ -137,6 +140,24 @@ export function makeEffects(scene,m,camera){
      sideways.addScaledVector(dir,R()<.62?.75:-.5).normalize();
      string(p,sideways,speed*(.6+.7*R()),size,base)
    }
+ }
+ // Venom leaves a mouth as a jet, or bursts where it lands into a low crown.
+ function spill(p,dir,num){
+   const base=floor(p.x,p.z,p.y)+.01;ink=1;
+   if(dir){
+     last.copy(dir).normalize();mist(p,last,num,9,.42,.011,base);strings(p,last,num*.07,5.6,.012,base)
+   }else{
+     for(let i=thinned(num);i>0;i--){
+       const a=R()*6.283,out=1.1+4.6*R(),heavy=R()**3;
+       fling(p,Math.cos(a)*out,1.2+4.4*R()*(1-out*.1),Math.sin(a)*out,.0085*(.4+1.9*heavy),.34+.6*R(),base)
+     }
+     for(let i=thinned(num*.13);i>0;i--){
+       const a=R()*6.283;sideways.set(Math.cos(a),.5+.9*R(),Math.sin(a)).normalize();
+       string(p,sideways,3.4+4.2*R(),.0115,base)
+     }
+     for(let i=0;i<2;i++)plume(p,'fume',.55+.012*num)
+   }
+   ink=0
  }
  // A handful of solid drops land and stain the deck.
  function drip(p,dir,num,speed){
@@ -306,7 +327,12 @@ export function makeEffects(scene,m,camera){
       float ember=max(0.,1.-age*3.6);
       base=base*vec3(.33,.275,.235)+vec3(1.9,.36,.03)*ember*ember*smoothstep(.4,.7,noise);
     }else if(typ<7.5)base=base*vec3(.46,.4,.34);
-    else if(typ>8.5){
+    else if(typ>9.5){
+      // Venom vapour: thin, low and a little sick.
+      base=mix(vec3(.022,.021,.008),vec3(.080,.074,.028),smoothstep(.3,.8,noise));
+      alpha=smoothstep(.24,.78,noise+.2-r*.95)*(1.-smoothstep(.12,.5,r))*sin(3.1416*min(1.,age))*params.w;
+      alpha*=smoothstep(.12,.65,fading*4.);
+    }else if(typ>8.5){
       // Ground mist. It swells and thins with no hard side, and the heat below tints it.
       base=mix(vec3(.10,.056,.047),vec3(.36,.19,.15),smoothstep(.3,.8,noise));
       alpha=smoothstep(.2,.75,noise+.2-r*.9)*(1.-smoothstep(.12,.5,r))*sin(3.1416*min(1.,age))*params.w;
@@ -329,10 +355,10 @@ export function makeEffects(scene,m,camera){
    o.p.copy(p);o.age=0;o.start=5*R();o.heavy=false;smoke.push(o);return o
  }
  function plume(p,kind,size=1,dir){
-   let k={gun:0,gore:1,ion:2,blast:3,impact:4,dust:7,flame:8,mist:9}[kind],big=k===3;
-   if(k===9){
-     const o=puff(p);o.v.set(R()-.5,.1*R(),R()-.5).multiplyScalar(.7);
-     o.max=.8+.6*R();o.size=size*(.8+.5*R());o.k=9;o.opacity=.6;return
+   let k={gun:0,gore:1,ion:2,blast:3,impact:4,dust:7,flame:8,mist:9,fume:10}[kind],big=k===3;
+   if(k>8){
+     const o=puff(p);o.v.set(R()-.5,k>9?.45+.5*R():.1*R(),R()-.5).multiplyScalar(.7);
+     o.max=.8+.6*R();o.size=size*(.8+.5*R());o.k=k;o.opacity=.6;return
    }
    if(k>6){
      const o=puff(p);
@@ -743,6 +769,78 @@ export function makeEffects(scene,m,camera){
    }
    last.copy(p)
  }
+ // Venom in flight: a clot of bile dragging a beaded string behind it. Thin parts let light through.
+ const bead=new T.BufferGeometry();
+ {
+   const rings=52,around=20,at=[],index=[];
+   for(let i=0;i<=rings;i++)for(let j=0;j<=around;j++)at.push(j/around*Math.PI*2,(i/rings)**1.25,0);
+   for(let i=0;i<rings;i++)for(let j=0;j<around;j++){const a=i*(around+1)+j,b=a+around+1;index.push(a,b,a+1,a+1,b,b+1)}
+   bead.setAttribute('position',new T.Float32BufferAttribute(at,3));bead.setIndex(index)
+ }
+ const slick=new T.ShaderMaterial({
+   side:T.DoubleSide,uniforms:{time:clock,field:{value:m.field}},
+   vertexShader:`
+    uniform float time;varying vec3 at,out_,body;varying float thin;
+    vec3 skin(float a,float u,float s,float pull){
+      float z=1.-u*pull,t=time*9.+s*40.,back=max(0.,-z);
+      float head=z>0.?pow(max(0.,1.-z*z),.62):exp(-1.7*back*back-.2*back);
+      // Clots hang on the string and slide back along it.
+      float knots=pow(.5+.5*sin(back*2.9-time*7.+s*9.),4.)*.30+pow(.5+.5*sin(back*5.3-time*4.+s*3.),6.)*.16;
+      float r=max(head*(.88+.21*sin(2.*a+z*2.3+t*.7)+.11*sin(3.*a-z*3.7-t*.5)+.05*sin(5.*a+z*6.1+t*.9)),(.055+knots)*(1.-u)*smoothstep(-.1,.7,back));
+      vec2 sway=vec2(sin(back*1.5-t*.45),cos(back*1.2-t*.37+s*6.))*.17*back/(1.+.3*back);
+      return vec3(cos(a)*r+sway.x,sin(a)*r+sway.y,z);
+    }
+    void main(){
+      float s=fract(length(modelMatrix[0].xyz)*97.),pull=2.+4.6*min(1.,length(modelMatrix[2].xyz)/max(length(modelMatrix[0].xyz),.001)-1.);
+      float a=position.x,u=position.y;
+      vec3 p=skin(a,u,s,pull),q=skin(a+.09,u,s,pull)-p,r=skin(a,u+.012,s,pull)-p;
+      p.z/=max(1.,length(modelMatrix[2].xyz)/max(length(modelMatrix[0].xyz),.001));
+      vec3 n=u<.004?vec3(0.,0.,1.):normalize(cross(r,q)+vec3(0.,0.,1e-6));
+      vec4 w=modelMatrix*vec4(p,1.);at=w.xyz;body=vec3(p.xy,1.-u*pull);
+      thin=smoothstep(.2,1.6,-body.z);
+      out_=normalize(mat3(normalize(modelMatrix[0].xyz),normalize(modelMatrix[1].xyz),normalize(modelMatrix[2].xyz))*n);
+      gl_Position=projectionMatrix*viewMatrix*w;
+    }`,
+   fragmentShader:`
+    uniform float time;uniform sampler2D field;varying vec3 at,out_,body;varying float thin;
+    void main(){
+      vec3 n=normalize(out_),v=normalize(cameraPosition-at);if(dot(n,v)<0.)n=-n;vec3 l=reflect(-v,n);
+      float facing=max(dot(n,v),0.),rim=pow(1.-facing,2.);
+      float clot=texture2D(field,vec2(body.x+body.z*.55,body.y-body.z*.35)*.15+vec2(0.,time*.03),2.5).r;
+      float fine=texture2D(field,vec2(body.x-body.z*.4,body.y+body.z*.6)*.42-vec2(time*.05,0.),1.5).g;
+      // Dark clotted core, a sick yellow where the wall is thin, a little blood through it.
+      float lit=clamp(rim*.75+thin*.5+.42*smoothstep(.42,.66,fine)*facing,0.,1.);
+      vec3 c=mix(vec3(.030,.028,.004),vec3(.52,.40,.030),lit);
+      c=mix(c,vec3(.062,.008,.003),smoothstep(.50,.62,clot)*.6);
+      c+=vec3(1.0,.70,.38)*pow(max(dot(l,normalize(vec3(.42,.80,-.43))),0.),44.)*.8;
+      c+=vec3(.50,.55,.60)*pow(max(dot(l,normalize(vec3(-.55,.74,.38))),0.),90.);
+      c+=vec3(.55,.12,.02)*pow(max(dot(l,normalize(vec3(.05,.12,-1.))),0.),14.)*.6;
+      gl_FragColor=vec4(c,1.);
+    }`
+ });
+ const BILE={fire:new T.Color(.62,.47,.04),size:.62};
+ function glob(p,size=1){
+   const mesh=new T.Mesh(bead,slick);mesh.name='Projectile / venom';mesh.position.copy(p);
+   mesh.scale.setScalar(.17*size*(.93+.14*R()));mesh.userData.heat=BILE;mesh.frustumCulled=false;mesh.userData.left=0;
+   scene.add(mesh);return mesh
+ }
+ // Drops shake loose along the arc and fall behind it.
+ function drool(b){
+   const {position:p,userData:u}=b.mesh,step=.17/Math.max(.3,scene.userData.fxDensity??1);
+   if(b.v.lengthSq())b.mesh.quaternion.setFromUnitVectors(axis,vec.copy(b.v).normalize());
+   const last=u.last||(u.last=p.clone());vec.subVectors(p,last);
+   const far=vec.length();if(far<1e-4)return;vec.divideScalar(far);
+   const base=floor(p.x,p.z,p.y)+.01,wide=b.mesh.scale.x;ink=1;
+   // The string pays out as the clot leaves the mouth.
+   b.mesh.scale.z=wide*(1+Math.min(1,p.distanceTo(u.start||(u.start=p.clone()))/2.2));
+   for(u.left+=far;u.left>step;u.left-=step){
+     spread.copy(p).addScaledVector(vec,-wide*1.4-u.left);
+     const pace=.42+.3*R();
+     fling(spread,b.v.x*pace+(R()-.5)*1.5,b.v.y*pace+(R()-.5)*1.5,b.v.z*pace+(R()-.5)*1.5,wide*(.035+.10*R()*R()),.3+.4*R(),base);
+     if(R()<.12)plume(spread,'fume',wide*3)
+   }
+   ink=0;last.copy(p)
+ }
  // A tongue of fire down the line of the bore and a collar of smoke around it.
  function blaze_(p,dir){
    illumination.position.copy(p);hot=Math.max(hot,.36);
@@ -834,6 +932,7 @@ export function makeEffects(scene,m,camera){
    if(bolts)for(const b of bolts){
      const mesh=b.mesh,p=mesh.position;
      if(b.shell)wake(b);
+     else if(b.venom)drool(b);
      else if(!b.arc){
        mesh.scale.z=Math.max(.001,p.distanceTo(mesh.userData.start));
        if(b.v?.lengthSq())mesh.quaternion.setFromUnitVectors(axis,vec.copy(b.v).normalize())
@@ -995,5 +1094,5 @@ export function makeEffects(scene,m,camera){
    gazes.length=0;streaks.setDrawRange(0,0);
    litBolt=null;cloud.count=illumination.intensity=projectile.intensity=0;
  }
- return {roll:R,aim:p=>bore.copy(p),burst,muzzle,bleed,gush,glance,coals,fork,trace,plume,explode,splat,mark,wave,update,orb,shell,blaze:blaze_,gaze,arc,supply,collect,arrive,impact,clear}
+ return {roll:R,aim:p=>bore.copy(p),burst,muzzle,bleed,gush,glance,coals,fork,trace,plume,explode,splat,mark,wave,update,orb,shell,glob,spill,blaze:blaze_,gaze,arc,supply,collect,arrive,impact,clear}
 }

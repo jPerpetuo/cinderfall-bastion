@@ -80,17 +80,17 @@ export function route(from,to,out){
 // Then the deck breaks for real, and later closes again. Only an active burn and the
 // Reaper's thorns can hurt after the strike. A canceled cast leaves no damage.
 const at=new V();
-export function groundEffects(scene,mat,damage,fx,snd,throwDebris=null){
+export function groundEffects(scene,mat,damage,fx,snd,throwDebris=null,envenom=null){
  const list=[],free=[],cooling=[],ground=upheaval(scene,mat);
  // Looks here must not consume the dice that decide a fight.
  let own=5113;const chance=()=>((own=Math.imul(own,1664525)+1013904223>>>0)/4294967296);
  const shader=new T.ShaderMaterial({
    transparent:true,depthWrite:false,premultipliedAlpha:true,
-   uniforms:{stamp:{value:0},field:{value:mat.field},power:{value:0},hot:{value:0},span:{value:3},seen:{value:1}},
+   uniforms:{stamp:{value:0},field:{value:mat.field},power:{value:0},hot:{value:0},span:{value:3},seen:{value:1},bile:{value:0}},
    vertexShader:`varying vec2 q;
     void main(){q=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
    // Before the blow: mist creeping over the plates. After it: the pit under them.
-   fragmentShader:`varying vec2 q;uniform float stamp,power,hot,span,seen;uniform sampler2D field;
+   fragmentShader:`varying vec2 q;uniform float stamp,power,hot,span,seen,bile;uniform sampler2D field;
     void main(){
      float r=length(q);if(r>1.)discard;
      vec2 w=q*span;
@@ -100,7 +100,7 @@ export function groundEffects(scene,mat,damage,fx,snd,throwDebris=null){
      float fog=smoothstep(.34,.72,body+.2-r*.33)*(1.-smoothstep(.45,1.,r+(slow.b-.5)*.5));
      fog*=power*(1.-hot);
      // Heat is only guessed through the mist, and grows as the blow comes near.
-     vec3 c=vec3(.125,.06,.047)*fog+vec3(.85,.085,.012)*fog*pow(fine.b,3.)*power*power*.5;
+     vec3 c=mix(vec3(.125,.06,.047),vec3(.07,.078,.022),bile)*fog+mix(vec3(.85,.085,.012),vec3(.24,.26,.02),bile)*fog*pow(fine.b,3.)*power*power*.5;
      float shade=fog*.62;
      vec3 still=texture2D(field,w*.071+.31).rgb,crust=texture2D(field,w*.37+still.rg*.3).rgb;
      float pit=(1.-smoothstep(.5,.72,r+(still.g-.5)*.5))*hot;
@@ -123,17 +123,104 @@ export function groundEffects(scene,mat,damage,fx,snd,throwDebris=null){
    }
    const uniforms=mesh.material.uniforms;
    uniforms.field.value=mat.field;uniforms.power.value=uniforms.hot.value=uniforms.stamp.value=0;
-   uniforms.span.value=r;uniforms.seen.value=1;
+   uniforms.span.value=r;uniforms.seen.value=1;uniforms.bile.value=kind==='venom'?1:0;
    const patch=footprint(target.x,target.z,target.y,r),buffer=mesh.userData.surface;
    mesh.position.set(patch.x,patch.h+.04,patch.z);
    buffer.begin(patch.tiles.length);buffer.write(patch,mesh.position,.04);buffer.finish();
    scene.add(mesh);list.push({mesh,patch,e,r,age:0,duration,persist,kind,next:duration,puff:0});
-   snd.play('tremor',mesh.position);
+   if(kind!=='venom')snd.play('tremor',mesh.position);
    return patch
  }
  function remove(i){const m=list[i].mesh;scene.remove(m);free.push(m);list.splice(i,1)}
  // A spent zone no longer hurts by itself. The pit goes cold while the plates settle.
  function cool(i){const v=list[i],left=v.kind==='spikes'?4.9:v.persist?1.5:2.9;cooling.push({mesh:v.mesh,left,all:left});list.splice(i,1)}
+ // Venom on the floor: thick, wet and nearly black, with a sick gleam where it is thin. It spreads in
+ // a moment, simmers, and dries from the rim inward.
+ const pools=[],spare=[],POOLS=9;
+ // It is lit like the wet deck around it, so the gate, the lamps and the muzzle flash all show in it.
+ function slime(){
+   const own={stamp:{value:0},field:{value:mat.field},fill:{value:0},span:{value:1},seed:{value:0}};
+   const skin=new T.MeshStandardMaterial({roughness:.1,metalness:0,flatShading:true,transparent:true,depthWrite:false});
+   skin.userData.own=own;
+   skin.onBeforeCompile=shader=>{
+     Object.assign(shader.uniforms,own);
+     shader.vertexShader='varying vec2 slimeAt;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nslimeAt=uv*2.-1.;');
+     shader.fragmentShader=`varying vec2 slimeAt;uniform float stamp,fill,span,seed;uniform sampler2D field;
+      float slimeRoll(vec2 i){return fract(sin(dot(i,vec2(127.1,311.7))+seed*91.)*43758.5453);}
+      float slimeDepth(vec2 w){
+        // Broad lobes first. Loose drops lie around them where the splash threw them.
+        float a=texture2D(field,w*.10+seed,3.4).r,b=texture2D(field,w*.27-seed,3.).g,far=length(w)/span;
+        float h=fill*.94-far*1.02-(a-.5)*1.25-(b-.5)*.5;
+        vec2 g=w/.31,i=floor(g);float size=slimeRoll(i+3.);
+        vec2 c=(i+.5+(vec2(slimeRoll(i),slimeRoll(i+9.))-.5)*.55)*.31;
+        float drop=(.115*size*size*size*fill-length(w-c))*2.2*step(length(c),span*.93);
+        return max(h,drop);
+      }
+      vec2 slimeTilt;float slimeThick,slimeFoam;
+`+shader.fragmentShader.replace('#include <map_fragment>',`
+      float slimeR=length(slimeAt);if(slimeR>1.)discard;
+      vec2 slimeW=vec2(slimeAt.x,-slimeAt.y)*span;
+      float slimeH=slimeDepth(slimeW)*(1.-smoothstep(.9,1.,slimeR));
+      if(slimeH<.002)discard;
+      {
+        vec2 w=slimeW;float h=slimeH;
+        // The rim stands up like a drop. The middle lies flat and heaves slowly.
+        vec2 slope=(vec2(slimeDepth(w+vec2(.012,0.)),slimeDepth(w+vec2(0.,.012)))-slimeDepth(w))/.012;
+        slimeTilt=-slope*1.15*exp(-h*13.)*min(1.,span*.8);
+        slimeTilt+=.026*vec2(sin(w.x*5.1+w.y*2.3+stamp*1.1),cos(w.y*4.7-w.x*2.9-stamp*.9))+.016*vec2(cos(w.y*11.3+stamp*1.7),sin(w.x*12.1-stamp*1.3));
+        slimeThick=smoothstep(.0,.20,h);slimeFoam=0.;
+        // Gas comes up in slow bubbles, each on its own clock.
+        vec2 g=w/.27,i=floor(g),f=fract(g)-.5;
+        float n=slimeRoll(i+21.),m=slimeRoll(i+37.),phase=fract(stamp*(.16+.34*n)+m*9.);
+        if(n>.62&&h>.12&&phase<.92){
+          vec2 off=f-(vec2(m,slimeRoll(i+5.))-.5)*.5;float size=.27*sqrt(phase)*(.25+.75*m*m),d=length(off)/max(size,.001);
+          if(d<1.){slimeTilt+=off/max(size,.001)*1.25*d*d;slimeFoam=.35*smoothstep(.72,.98,d);}
+        }
+        // Pale scum drifts in threads on the surface.
+        float s=texture2D(field,w*.21+vec2(.006,-.004)*stamp+slimeTilt*.03,2.).b;
+        slimeFoam+=.55*(1.-smoothstep(.0,.055,abs(s-.5)))*smoothstep(.05,.2,h);
+        diffuseColor.rgb=mix(vec3(.090,.074,.010),vec3(.008,.010,.0025),slimeThick)+vec3(.075,.068,.020)*slimeFoam;
+        diffuseColor.a*=smoothstep(.002,.03,h)*(.80+.19*slimeThick);
+      }`)
+     .replace('#include <roughnessmap_fragment>','float roughnessFactor=roughness+.22*slimeFoam;')
+     .replace('#include <normal_fragment_maps>','normal=normalize(normal+mat3(viewMatrix)*vec3(slimeTilt.x,0.,slimeTilt.y));')
+     .replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=vec3(.052,.046,.003)*(1.-slimeThick)*(1.-slimeThick)+vec3(.012,.011,.001)*slimeFoam;')
+   };
+   return skin
+ }
+ function pool(p,r,life){
+   // A splash on wet floor feeds the pool that is already there.
+   if(pools.length>=POOLS){let old=pools[0];for(const o of pools)if(o.life-o.age<old.life-old.age)old=o;drop(pools.indexOf(old))}
+   let mesh=spare.pop();
+   if(!mesh){
+     const buffer=groundBuffer();mesh=new T.Mesh(buffer.geometry,slime());
+     mesh.name='Venom / pool';mesh.userData.surface=buffer
+   }
+   const u=mesh.material.userData.own,patch=footprint(p.x,p.z,p.y,r),buffer=mesh.userData.surface;
+   u.field.value=mat.field;u.span.value=r;u.fill.value=0;u.seed.value=chance();u.stamp.value=0;
+   const lift=.052+.002*(pools.length%5);
+   mesh.position.set(patch.x,patch.h+lift,patch.z);mesh.renderOrder=1;
+   buffer.begin(patch.tiles.length);buffer.write(patch,mesh.position,lift);buffer.finish();
+   scene.add(mesh);pools.push({mesh,patch,r,life,age:0,puff:0});return patch
+ }
+ function drop(i){const m=pools[i].mesh;scene.remove(m);spare.push(m);pools.splice(i,1)}
+ function simmer(s,dt){
+   let soaked=false;
+   for(let i=pools.length-1;i>=0;i--){
+     const o=pools[i],p=o.mesh.position;o.age+=dt;
+     if(o.age>=o.life){drop(i);continue}
+     const spread=1-Math.exp(-9*o.age),dry=min(1,(o.life-o.age)/1.5),full=spread*(.35+.65*dry);
+     const u=o.mesh.material.userData.own;u.fill.value=full;u.stamp.value=s.t;
+     o.puff+=dt*(.5+.8*o.r)*full*(scene.userData.fxDensity??1);
+     while(o.puff>1){
+       o.puff--;const a=chance()*6.283,far=o.r*.75*Math.sqrt(chance());at.set(p.x+Math.cos(a)*far,0,p.z+Math.sin(a)*far);
+       const h=o.patch.height(at.x,at.z);if(h===h){at.y=h+.16;fx.plume(at,'fume',.42+.34*chance())}
+     }
+     const d=hypot(s.p.x-p.x,s.p.z-p.z);
+     if(d<o.r*.74*full&&abs(s.p.y-o.patch.height(s.p.x,s.p.z))<.28)soaked=true
+   }
+   if(soaked){s.danger=max(s.danger,.9);envenom?.()}
+ }
  // Thorns cut whoever walks into them, then give a moment to get out.
  let sting=0;
  function prick(s,dt){
@@ -155,6 +242,8 @@ export function groundEffects(scene,mat,damage,fx,snd,throwDebris=null){
      // The strike always lands first, even when one step jumps past the whole life.
      if(v.age>v.duration+v.persist&&v.next>v.duration){cool(i);continue}
      if((v.e.dead||v.e.stagger)&&v.age<v.duration){remove(i);continue}
+     // The venom itself lands as a projectile. This was only its shadow.
+     if(v.kind==='venom'&&v.age>=v.duration){remove(i);continue}
      const warn=min(1,v.age/v.duration);
      u.stamp.value=s.t;u.power.value=v.age<v.duration?warn**.6:1;u.hot.value=v.age>=v.duration?1:0;
      if(v.age<v.duration){
@@ -164,7 +253,7 @@ export function groundEffects(scene,mat,damage,fx,snd,throwDebris=null){
          v.puff--;const a=chance()*6.283,far=v.r*.92*Math.sqrt(chance());
          at.set(p.x+Math.cos(a)*far,p.y,p.z+Math.sin(a)*far);
          const h=v.patch.height(at.x,at.z);
-         if(h===h){at.y=h+.32;fx.plume(at,'mist',1.15+.75*chance());if(chance()<.2*warn)fx.coals?.(at,1,1.5)}
+         if(h===h){at.y=h+.32;fx.plume(at,v.kind==='venom'?'fume':'mist',1.15+.75*chance());if(v.kind!=='venom'&&chance()<.2*warn)fx.coals?.(at,1,1.5)}
        }
      }
      const distance=hypot(s.p.x-p.x,s.p.z-p.z);
@@ -198,11 +287,12 @@ export function groundEffects(scene,mat,damage,fx,snd,throwDebris=null){
        }
      }
    }
-   ground.tick(dt);prick(s,dt)
+   ground.tick(dt);prick(s,dt);simmer(s,dt)
  }
  // Plates broken by something that fell from the sky. Nothing to warn about any more.
  function crack(p,r){ground.plates(footprint(p.x,p.z,p.y,r),r,1.5)}
- return {add,crack,tick,ground,clear(){
+ return {add,crack,pool,pools,tick,ground,clear(){
+   while(pools.length)drop(0);
    ground.clear();sting=0;
    while(list.length)remove(0);
    while(cooling.length){const m=cooling.pop().mesh;scene.remove(m);free.push(m)}

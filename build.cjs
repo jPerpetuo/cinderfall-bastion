@@ -60,7 +60,7 @@ link('bastion',read('bastion.js'));
 link('blight',read('blight.js'));
 const assetEnd=modules.length;
 link('packed',read('packed.js'));
-for(const f of ['device','surfaces','hide','architecture','collision','ground','terrain','tether','upheaval','tactics','pointer','touch','settings','storm','smaa','compression','reaper','fiends','beasts','weapons','foundry','webgpu-visibility','clarity','temporal-gl','lamps','graphics','sound','equipment','effects','breakage','battle','screen','game']){
+for(const f of ['device','surfaces','hide','architecture','collision','ground','terrain','tether','upheaval','tactics','pointer','touch','settings','storm','smaa','compression','reaper','fiends','arachnid','beasts','weapons','foundry','webgpu-visibility','clarity','temporal-gl','lamps','graphics','sound','equipment','effects','breakage','battle','screen','game']){
  if(f==='breakage'){
    if(rapier){
      // The compat package embeds its WASM. Keep both experimental builds

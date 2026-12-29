@@ -516,7 +516,7 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
  void main(){
  vec3 c=(texture2D(src,v+d).rgb+texture2D(src,v-d).rgb+texture2D(src,v+vec2(-d.x,d.y)).rgb+texture2D(src,v+vec2(d.x,-d.y)).rgb)*.25;
  gl_FragColor=vec4(min(vec3(8.),max(vec3(0.),c-cut)),1.);}`,{src:null,d:new T.Vector2(),cut:0});
- const grade=stage(`uniform sampler2D src,a,b,c,e;uniform float hurt,dash,t,exposure;uniform vec2 px;uniform bool halo,blurOn,hasGun;uniform sampler2D weaponZ;uniform mat4 previousRotation;
+ const grade=stage(`uniform sampler2D src,a,b,c,e;uniform float hurt,venom,dash,t,exposure;uniform vec2 px;uniform bool halo,blurOn,hasGun;uniform sampler2D weaponZ;uniform mat4 previousRotation;
  void main(){
  vec2 q=v-.5;vec3 col=texture2D(src,v).rgb;
  if(blurOn && (!hasGun || texture2D(weaponZ,v).r>.999999)){
@@ -553,8 +553,14 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
  col+=vec3(.006,.008,.010)*(1.-col);
  col+=col*(1.-col)*(col-.43)*.27;
  col+=vec3(.82,-.18,-.19)*hurt*smoothstep(.022,.48,r);
+ if(venom>.002){
+   // Poisoned sight: the edges turn to bile and swim a little.
+   float swim=.5+.25*sin(q.x*9.+t*1.7+3.*sin(q.y*7.-t))+.25*sin(q.y*13.-t*2.1+2.*sin(q.x*11.+t*.7));
+   float veil=venom*smoothstep(.13,.47,r+.07*(swim-.5));
+   col=mix(col,col*vec3(.62,.60,.30)+vec3(.092,.078,.006)*(.35+.65*swim),veil*.9);
+ }
  col+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.545)-.5)*.006;
- gl_FragColor=vec4(col,1.);}`,{src:mix.texture,a:bl[0].texture,b:bl[1].texture,c:bl[2].texture,e:bl[3].texture,hurt:0,dash:0,t:0,exposure:.94,halo:true,blurOn:false,hasGun:false,previousRotation:new T.Matrix4(),weaponZ:mix.depthTexture,px:atmosphere.uniforms.px.value});
+ gl_FragColor=vec4(col,1.);}`,{src:mix.texture,a:bl[0].texture,b:bl[1].texture,c:bl[2].texture,e:bl[3].texture,hurt:0,venom:0,dash:0,t:0,exposure:.94,halo:true,blurOn:false,hasGun:false,previousRotation:new T.Matrix4(),weaponZ:mix.depthTexture,px:atmosphere.uniforms.px.value});
  renderer.autoClear=false;renderer.info.autoReset=false;
  let smaa,lastFog=-1;
  const q=new T.Quaternion(),rot=new T.Matrix4();
@@ -624,7 +630,7 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
   if(show){renderer.setRenderTarget(mix);renderer.clearDepth();renderColor(view,gun,useGPU)}
   else pass(atmosphere,mix);
   if(opts.bloom)for(let i=0;i<bl.length;i++){let r=i?bl[i-1]:mix;down.uniforms.src.value=r.texture;down.uniforms.cut.value=i?0:hdr?.8:.69;down.uniforms.d.value.set(.87/r.width,.87/r.height);pass(down,bl[i])}
-  let u=grade.uniforms;u.hurt.value=hurt;u.dash.value=dash;u.exposure.value=exposure;u.t.value=t;
+  let u=grade.uniforms;u.hurt.value=hurt;u.venom.value=scene.userData.venom||0;u.dash.value=dash;u.exposure.value=exposure;u.t.value=t;
   u.halo.value=opts.bloom;u.blurOn.value=opts.blur&&lastScene===state&&lastPos.distanceToSquared(cam.position)<5;
   u.hasGun.value=show;
   if(u.blurOn.value){

@@ -219,6 +219,8 @@ function loop(now){
  }
  const bolt=weather(intro?time:s.t+finale,opts)||0;
  sc.userData.thrift=opts.adaptive&&pace.thrift;
+ // The poisoned edge of the image beats with every bite of the venom.
+ sc.userData.venom=intro?0:Math.min(1,s.venom*1.6)*(.72+.28*Math.exp((s.sear-.5)*7));
  sc.userData.bolt=bolt;sc.userData.fxDensity=opts.particles*.01;
  lights.adjust(opts,bolt,cam.position);
  snd.weather(opts.rain*.01,bolt);

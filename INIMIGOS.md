@@ -74,7 +74,7 @@ As propostas de feixe do Seer, canhão do Warden e estilhaços do Reaper foram l
 | 2. Sons e efeitos gerais | Na `testes` desde `363ad7f`. Jogada em 29/12/2026. |
 | 3. Ajustes da etapa 2 | Sangue em espirros, tiro na boca da arma, névoa, piso quebrado e espinhos do Reaper. Pronta para teste de quem joga. |
 | 4. Hound | Sem projétil. Galope com a coluna dobrando, bote com agachamento e corpo esticado, mordida que prende e sacode, investida raspando a pata. Mesmo desenho. Na `testes`, espera o teste de quem joga. |
-| 5. Weaver | A fazer. Mesmo desenho, animação com todas as patas, cuspe de veneno com dano ao longo do tempo e poça no chão. |
+| 5. Weaver | Mesmo desenho. Oito patas que se apoiam no chão e carregam o corpo, bote com agachamento e patas abertas, cuspe duplo e arco alto de veneno, poça que envenena e seca. Na `testes`, espera o teste de quem joga. |
 | 6. Seer | A fazer. Retrabalho simples. Proposta: um feixe que sai do olho, no lugar da bola. |
 | 7. Warden | Feito antes dos outros, a pedido. Corpo, dez animações, canhão com um tiro pesado que explode e quebra o piso (dois quando está furioso) e rastro nos olhos. Na `testes`, espera o teste de quem joga. |
 | 8. Reaper | A fazer. Acabamento. Proposta: estilhaços de osso no lugar da bola. |
