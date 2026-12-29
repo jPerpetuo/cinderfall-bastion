@@ -268,6 +268,7 @@ async function main(){
      assert.equal(audio.filter(([id])=>id?.startsWith(k+'/'+cue+'/')).length,4,k+' '+cue);
  assert(audio.some(([id])=>id==='knees'));
  await require('./tools/reaper-test.cjs')(M,g,snd);
+ require('./tools/ground-test.cjs')(M,m,g);
  console.log(audio.length+' synthesized sources / '+count+' valid samples');
 
 }

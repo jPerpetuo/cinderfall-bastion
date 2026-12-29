@@ -1,0 +1,98 @@
+const assert=require('node:assert/strict');
+
+module.exports=function groundTest(M,m,g){
+  const T=M.three,V=T.Vector3,scene=new T.Scene();
+  const {footprint,groundHeight,pickupLift,cellLift}=M.ground;
+  const near=(a,b)=>assert(Math.abs(a-b)<.00001,a+' expected '+b);
+  let hits=0;
+  const zones=M.tactics.groundEffects(scene,m,n=>{hits+=n},{burst(){},plume(){}},{play(){}});
+  const s={t:1,p:new V()};
+  // Test the rendered triangles as well as the gameplay query. A single
+  // tilted quad can pass a centre-height check but still cut through a seam.
+  function checkMesh(mesh,lift,patch){
+    const geo=mesh.geometry,p=geo.attributes.position,uv=geo.attributes.uv;
+    const origin=mesh.position;
+    assert(geo.drawRange.count>=6&&geo.drawRange.count<=geo.index.count);
+    for(let k=0;k<geo.drawRange.count;k+=3){
+      let x=0,y=0,z=0;
+      for(let j=k;j<k+3;j++){
+        const i=geo.index.getX(j);
+        const px=origin.x+p.getX(i),pz=origin.z+p.getZ(i);
+        if(patch){
+          near(uv.getX(i),.5+(px-patch.x)/(2*patch.r));
+          near(uv.getY(i),.5-(pz-patch.z)/(2*patch.r))
+        }
+        x+=px/3;y+=(origin.y+p.getY(i))/3;z+=pz/3
+      }
+      near(y,M.collision.floor(x,z,y)+lift)
+    }
+  }
+  function cast(center,player,hit){
+    zones.clear();hits=0;s.p.copy(player);
+    const patch=zones.add({},center,3.65,.5,3.25);
+    const mesh=scene.getObjectByName('Attack / ground');
+    checkMesh(mesh,.04,patch);
+    zones.tick(s,.25);assert.equal(s.danger>0,hit);assert.equal(hits,0);
+    zones.tick(s,.26);assert.equal(hits,hit?13:0);
+    zones.tick(s,.47);assert.equal(hits,hit?26:0);
+    zones.tick(s,3);assert(!mesh.parent);
+    return patch
+  }
+  const supply=M.equipment.fieldKits(scene,m),cells=scene.getObjectByName('Ammunition / flux cells');
+  const pool=scene.getObjectByName('Ammunition / floor');
+  for(const sx of [-1,1])for(const sz of [-1,1])for(const vault of [false,true]){
+    const grade=vault?.345:.42;
+    const at=u=>new V(sx*(vault?54+u:25),grade*Math.min(10,Math.max(0,u)),sz*(vault?16:30-u));
+    const toe=cast(at(-.3),at(2.95),true);
+    assert(toe.tiles.length>=2);
+    near(toe.height(at(1).x,at(1).z),grade);
+    cast(at(2),at(5),true);
+    cast(at(5),at(2),true);
+    cast(at(8),at(11),true);
+    cast(at(11),at(8),true);
+    cast(at(2),at(5).add(new V(0,1.5,0)),false);
+    const p=at(.25),h=p.y,lift=pickupLift('ammo',p.x,p.z);
+    near(groundHeight(p.x,p.z,h),h);
+    for(const d of [1,7,14,25,32,40]){
+      const radius=.307*1.019*Math.min(2.1,Math.max(1,.94+.038*d));
+      assert(cellLift(lift,d)-.071>radius*Math.hypot(1,grade)+.025)
+    }
+    p.y+=lift;
+    const a=supply('ammo',p),b=supply('shield',at(9.8));
+    assert.equal(cells.count,1);assert(pool.visible);
+    checkMesh(pool,.037);
+    const count=pool.geometry.drawRange.count;
+    assert(count>=24);
+    a.userData.grounded=false;supply.sync();
+    assert(pool.geometry.drawRange.count<count);
+    scene.remove(b);assert(!pool.visible);
+    a.userData.grounded=true;supply.sync();assert(pool.visible);
+    scene.remove(a);assert(!pool.visible);assert.equal(cells.count,0)
+  }
+  const upper=new V(25,4.2,18),lower=new V(25,0,18);
+  cast(upper,lower,false);cast(lower,upper,false);
+  cast(lower,new V(25,0,16),true);
+  cast(new V(21.7,2.1,25),new V(20.5,0,25),false);
+  cast(new V(10,2.45,10),new V(12.45,0,10),false);
+  assert(Number.isNaN(footprint(25,18,0,3.65).height(25,21)));
+  assert.equal(footprint(0,0,0,3.65).tiles.length,1);
+  zones.add({stagger:true},upper,3.65,.5,3.25);
+  zones.tick(s,.04);assert(!scene.getObjectByName('Attack / ground'));
+
+  // Exercise the real magnet across the gallery crest.
+  g.reset();
+  const a=g.supplies.find(it=>it.type==='ammo');
+  a.h=groundHeight(25,22,4);a.lift=pickupLift('ammo',25,22);
+  a.home.set(25,a.h+a.lift,22);a.mesh.position.copy(a.home);
+  g.s.p.set(25,4.2,18);g.s.ammo=10;
+  let pulled=false;
+  for(let i=0;i<60&&g.supplies.includes(a);i++){
+    g.advance(1/60);
+    const p=a.mesh.position;
+    if(a.magnet>0)pulled=true;
+    assert(p.y>groundHeight(p.x,p.z,p.y)+.34*a.mesh.scale.x)
+  }
+  assert(pulled&&!g.supplies.includes(a));assert.equal(g.s.ammo,16);
+  g.cleanup();
+  console.log('Ground effects passed on all 8 ramps, ledges, underpasses, jumping, pickup lights and magnetic pickup')
+};

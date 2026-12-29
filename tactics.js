@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {solid,floor,boxes} from 'terrain';
+import {footprint,groundBuffer} from 'ground';
 const {abs,min,max,hypot}=Math;
 const V=T.Vector3;
 
@@ -77,7 +78,6 @@ export function route(from,to,out){
 // Ground warnings are generated at the committed impact point. Only an active
 // Oracle burn persists beyond the strike. A canceled cast leaves no damage.
 export function groundEffects(scene,mat,damage,fx,snd){
- const geo=new T.PlaneGeometry(2,2);
  const list=[],free=[];
  const shader=new T.ShaderMaterial({
    transparent:true,depthWrite:false,blending:T.AdditiveBlending,
@@ -98,12 +98,19 @@ export function groundEffects(scene,mat,damage,fx,snd){
  });
  function add(e,target,r,duration,persist=0){
    // Keep the compiled program and texture bindings alive across encounters.
-   const mesh=free.pop()||new T.Mesh(geo,list.length?shader.clone():shader);
+   let mesh=free.pop();
+   if(!mesh){
+     const buffer=groundBuffer();
+     mesh=new T.Mesh(buffer.geometry,list.length?shader.clone():shader);
+     mesh.name='Attack / ground';mesh.userData.surface=buffer
+   }
    const uniforms=mesh.material.uniforms;
    uniforms.field.value=mat.field;uniforms.power.value=uniforms.hot.value=uniforms.stamp.value=0;
-   mesh.rotation.x=-Math.PI/2;mesh.scale.setScalar(r);
-   mesh.position.copy(target);mesh.position.y=floor(target.x,target.z,target.y)+.04;
-   scene.add(mesh);list.push({mesh,e,r,age:0,duration,persist,next:duration})
+   const patch=footprint(target.x,target.z,target.y,r),buffer=mesh.userData.surface;
+   mesh.position.set(patch.x,patch.h+.04,patch.z);
+   buffer.begin(patch.tiles.length);buffer.write(patch,mesh.position,.04);buffer.finish();
+   scene.add(mesh);list.push({mesh,patch,e,r,age:0,duration,persist,next:duration});
+   return patch
  }
  function remove(i){const m=list[i].mesh;scene.remove(m);free.push(m);list.splice(i,1)}
  function tick(s,dt){
@@ -112,13 +119,15 @@ export function groundEffects(scene,mat,damage,fx,snd){
      const v=list[i];v.age+=dt;const p=v.mesh.position,u=v.mesh.material.uniforms;
      if(v.age>v.duration+v.persist||((v.e.dead||v.e.stagger)&&v.age<v.duration)){remove(i);continue}
      u.stamp.value=s.t;u.power.value=min(1,v.age/v.duration);u.hot.value=v.age>=v.duration?1:0;
-     if(abs(s.p.y-p.y)<1.09&&hypot(s.p.x-p.x,s.p.z-p.z)<v.r){
+     const distance=hypot(s.p.x-p.x,s.p.z-p.z);
+     const gap=distance<v.r?abs(s.p.y-(v.patch.height(s.p.x,s.p.z)+.04)):Infinity;
+     if(gap<1.09){
        s.danger=max(s.danger,v.age<v.duration?v.age/v.duration:.89+.11*Math.cos(v.age*21))
      }
      if(v.age>=v.next){
        if(v.next===v.duration){fx.burst(p,'fire',23);snd.play('boom',p)}
        v.next+=.47;
-       if(hypot(s.p.x-p.x,s.p.z-p.z)<v.r*.94&&abs(s.p.y-p.y)<.84)damage(13,p);
+       if(distance<v.r*.94&&gap<.84)damage(13,p);
        fx.plume(p,'impact',.63)
      }
    }

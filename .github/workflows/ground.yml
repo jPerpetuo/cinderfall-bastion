@@ -1,0 +1,49 @@
+name: Ramp and pickup checks
+on:
+  push:
+    branches: [codex/ramp-effects]
+permissions:
+  contents: read
+jobs:
+  ground:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+      - run: git -c core.whitespace=cr-at-eol diff --check ebdf654 HEAD
+      - run: npm run rig:check
+      - run: npm test
+      - run: npm run test:pages
+      - run: npm run test:rapier
+      - run: node tools/check-fragment-pages.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cinderfall-Rampas
+          path: outputs/Cinderfall-Rapier.html
+          if-no-files-found: error
+      - name: Render ramp cases in headless Chrome
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          node tools/ground-view.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rampas
+          path: |
+            work/fire.jpg
+            work/ammo.jpg
+          if-no-files-found: error
+      - name: Small render previews
+        run: |
+          python -m pip install --quiet pillow
+          for name in fire ammo; do
+            echo "::group::$name"
+            python -c 'from PIL import Image;import sys; im=Image.open(sys.argv[1]); im.thumbnail((560,315)); im.save(sys.stdout.buffer,"JPEG",quality=76)' "work/$name.jpg" | base64 -w 800 | sed "s/^/PREVIEW-$name /"
+            echo "::endgroup::"
+          done
