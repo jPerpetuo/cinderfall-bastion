@@ -701,10 +701,12 @@ export function makeBeast(kind,strain=0){
  const chest=joints[base.chest],rump=joints[base.rump],neck=joints[base.neck],skull=joints[base.skull],jaw=joints[base.jaw],core=joints[base.core];
  const legs=base.legs.map(p=>makeLeg(p,joints)),feet=legs.map(l=>l.toe);
  const previous=new V(),delta=new V(),velocity=new V(),local=new V(),direction=new V(),axisY=new V(0,1,0);
- const pelvisCentre=new V(),pelvisQ=new Q(),aim=new V(),spring=new V(),pulse=new V();
+ const coilChest=new V(),coilRump=new V(),pelvisCentre=new V(),pelvisQ=new Q(),aim=new V(),spring=new V(),pulse=new V();
  let priorYaw=0,tier=0,lastStep=-1,plantedIndex=0,step=0,period=weaver?1.12:1.25;
  let woundIdx=0,fall=null,forward=1,lateral=0,lean=0,moving=0,air=0,lastAir=0,landing=0,fold=0,stun=0;
  let first=true,aftermath=0,previousMove='',swing=0,wind=0,drive=0,guard=0;
+ // The Hound gallops, coils, flies and bites. Each channel is smoothed so an interrupted attack never snaps.
+ let gallop=0,coil=0,stretch=0,gather=0,brace=0,snap=0,maul=0,scrape=0,arcTilt=0;
  function marker(v,bone){
    for(let j=bone;j!==root;j=j.parent)v.multiply(j.scale).applyQuaternion(j.quaternion).add(j.position);
    return v.multiply(root.scale)
@@ -757,8 +759,8 @@ export function makeBeast(kind,strain=0){
    lastAir=+airborne;landing*=exp(-dt*11);
    air+=(Number(airborne)-air)*mix(airborne?14:32);
    moving+=(sat(speed)*(1-air)-moving)*mix(speed>.5?17:12);
-   const kick=sweep?interval(a,.809,.945,.978,1.09):0;
-   if(previousMove==='sweep'&&!action)aftermath=.25;
+   const kick=sweep&&weaver?interval(a,.809,.945,.978,1.09):0;
+   if(previousMove==='sweep'&&!action&&weaver)aftermath=.25;
    aftermath=max(0,aftermath-dt);previousMove=action;
    swing+=(max(kick,ease(aftermath*4))-swing)*mix(48);
    wind+=((plunge?interval(a,0,.139,.162,.26):interval(a,0,.276,.396,.524))-wind)*mix(56);
@@ -766,8 +768,25 @@ export function makeBeast(kind,strain=0){
    stun+=((state.stagger>0||action==='stagger'?1:0)-stun)*mix(18);
    guard+=((state.guard||action==='guard'?1:0)-guard)*mix(17);
    const recoil=casting?interval(a,.531,.58,.594,.707)+.69*interval(a,.715,.762,.773,.859):0;
-   const breath=sin(3.97*t+.21*sin(1.63*t)),gait=PI*cycle,run=cos(gait-.33)*moving;
-   const crouch=1-ease((state.age??1)/.44),bounce=(.062*sin(2*gait-.27)-.042)*moving*(weaver?.57:1);
+   if(!weaver){
+     const flight=plunge?sat((a-.19)/.36):0,to=(v,x,k)=>v+(x-v)*mix(k),bite=sweep;
+     gallop=to(gallop,ease((speed-.4)/.38)*moving,9);
+     coil=to(coil,plunge?interval(a,0,.12,.172,.205):bite?.62*interval(a,.04,.34,.45,.54):lunge?.8*interval(a,.10,.40,.50,.56):0,46);
+     // Full stretch on the way up, everything folded under the belly before the claws come down.
+     stretch=to(stretch,plunge?interval(a,.185,.235,.34,.45):lunge?.7*interval(a,.50,.545,.56,.62):0,40);
+     gather=to(gather,plunge?interval(a,.34,.46,.52,.60):0,34);
+     brace=to(brace,plunge?interval(a,.49,.545,.60,.78):lunge?interval(a,.83,.885,.93,1.02):bite?.7*interval(a,.48,.56,.92,1.):0,36);
+     snap=to(snap,bite?interval(a,.44,.535,.90,.985):plunge?.8*interval(a,.50,.56,.60,.72):0,62);
+     maul=to(maul,bite?interval(a,.57,.63,.90,.975):0,30);
+     scrape=to(scrape,lunge?interval(a,.03,.08,.36,.44):0,30);
+     arcTilt=to(arcTilt,plunge&&airborne?.58*(2*flight-1)*ease(flight*7):0,26);
+   }
+   const trot=1-.82*gallop,breath=sin(3.97*t+.21*sin(1.63*t)),gait=PI*cycle,run=cos(gait-.33)*moving*trot;
+   // Extended flight at .71 of a two-step cycle, gathered flight one step later.
+   const span=cos(gait-.71*PI)*gallop,heave=cos(2*(gait-.73*PI))*gallop,pitchRun=-cos(gait-.35*PI)*gallop;
+   // Teeth in, then the whole neck whips from side to side to tear.
+   const shake=maul*sin(41*(a*(state.wind||.91)));
+   const crouch=1-ease((state.age??1)/.44),bounce=(.062*sin(2*gait-.27)-.042)*moving*(weaver?.57:trot)+.074*heave-.03*gallop;
    const turn=(state.targetYaw??yaw)-yaw;
    direction.set(T.MathUtils.clamp(Math.atan2(pos.y+1.12-(state.targetY??1.12),max(1,distance)),-.37,.42),
       T.MathUtils.clamp(Math.atan2(sin(turn),cos(turn)),-.57,.57),0);
@@ -778,23 +797,46 @@ export function makeBeast(kind,strain=0){
    chest.position.set(.054*run-.034*lean-.063*swing,
      base.joints[base.chest].bind.y+bounce+.021*breath-q*preload-.243*land-.163*stun-.26*crouch-.116*guard+.073*air,
      .23-.15*preload+.184*drive-.092*recoil-.112*spring.z);
+   if(!weaver){
+     // Haunches high before a pounce with a short settling wiggle, chest low. The rush digs in the same way.
+     const wiggle=plunge?coil*sin(27*a*(state.wind||1.64)):0;
+     chest.position.x+=.05*shake;
+     chest.position.y+=-.27*coil+.10*stretch-.20*brace*(sweep?.2:1)+.10*snap;
+     chest.position.z+=-.26*coil+.10*stretch+.16*snap-.10*brace+.05*span;
+     coilRump.set(-.30*coil+.30*stretch-.42*gather+.30*span-.20*brace,.20*wiggle,.10*wiggle);
+     coilChest.set(.17*coil+arcTilt+.12*pitchRun-.34*snap*(sweep?1:-.4)-.17*brace*(lunge?1:sweep?0:-.4),.13*shake,-.10*shake)
+   }
    chest.rotation.set(.036*breath+.086*run+.211*preload+.232*land+.161*stun-.072*air-.21*recoil-.105*spring.x,
     -.095*run-.128*lean+.37*spring.y+(sweep?.51*wind-.63*drive:0)+.59*swing,
     .056*run-.089*lean-.047*lateral+.078*spring.y);
+   if(!weaver){chest.rotation.x+=coilChest.x;chest.rotation.y+=coilChest.y-(sweep?.51*wind-.63*drive:0);chest.rotation.z+=coilChest.z}
    rump.rotation.set(-.121*run-.063*breath+.132*preload-.176*land,.138*run+.126*lean,-.101*run);
+   if(!weaver){rump.rotation.x+=coilRump.x-coilChest.x*.55;rump.rotation.y+=coilRump.y;rump.rotation.z+=coilRump.z}
    neck.rotation.set(.08*run+.074*preload-.23*drive+.226*stun+.179*guard+.093*air-.196*swing,
       .11*run+.21*aim.y-.22*lean,-.041*run);
+   if(!weaver){
+     // The head stays on the target while the trunk pitches under it, then the neck throws the jaws forward.
+     neck.rotation.x+=-.50*coil-.48*arcTilt-.09*pitchRun-.10*snap-.20*stretch-.16*scrape;
+     neck.rotation.y+=.34*shake;neck.rotation.z+=.30*shake
+   }
    skull.rotation.set(.067*breath+.71*aim.x-.327*spring.x+.148*drive-.087*run+.113*guard,
       .62*aim.y-.44*chest.rotation.y-.12*run-.44*spring.y,.112*lean+.157*spring.z+.029*sin(t*4));
+   if(!weaver){skull.rotation.x+=.30*coil-.34*arcTilt-.05*pitchRun-.26*stretch+.16*snap;skull.rotation.y+=.42*shake;skull.rotation.z+=.52*shake}
    jaw.rotation.set(.071+.056*breath+.186*wind+.56*drive+.415*swing+.38*air+.151*hurt+.17*crouch,
       .019*sin(t*4.1),.027*breath);
+   if(!weaver){
+     // Gape first, then shut on the exact frame that deals the damage.
+     const gape=sweep?interval(a,.10,.40,.50,.553)+.55*interval(a,.90,.94,.96,1.):plunge?interval(a,.17,.30,.50,.556):lunge?.55*interval(a,.30,.52,.80,.90):0;
+     const closed=sweep&&a>.553&&a<.90?1:0;
+     jaw.rotation.x=(jaw.rotation.x-(sweep?.56*drive+.186*wind:0))*(1-.9*closed)+.74*gape+.055*gallop*(1+cos(gait-PI))
+   }
    for(let j=0;j<2;j++){
      const sign=j?1:-1;
      joints[base.fangs[j]].rotation.set(.067*breath-.21*recoil,
        sign*(weaver?.13+.22*wind-.31*drive+.074*breath:.02*breath),sign*(.053*breath+.22*wind-.083*drive))
    }
    for(let j=0;j<base.tail.length;j++){
-     joints[base.tail[j]].rotation.set(.116*sin(4*t-j*.72)+.129*air-.13*preload,.176*sin(2.86*t-j*.68)+.199*lean+.13*run,.071*cos(3*t-j))
+     joints[base.tail[j]].rotation.set(.116*sin(4*t-j*.72)+.129*air-.13*preload+(weaver?0:-.16*coil-.11*span+.15*stretch-.14*brace),.176*sin(2.86*t-j*.68)+.199*lean+.13*run,.071*cos(3*t-j))
    }
    const pump=pow(max(0,sin(t*8.04)),7)+.45*pow(max(0,sin(t*8.04-2.01)),9);
    beat.value=(.74+.29*pump+.88*wind+.71*drive+hurt+.57*(state.open?1:0))*(1-.77*guard);
@@ -832,15 +874,23 @@ export function makeBeast(kind,strain=0){
    pelvisQ.copy(chest.quaternion).multiply(rump.quaternion);
    for(let n=0;n<legs.length;n++){
      const p=legs[n],{A,i,fore,front,group,target,s:side}=p;
-     const phase=(cycle+group+(weaver&&i>=2?.205:0))%2;
-     const support=weaver?1.16:1.017,reach=weaver?.321:.394;
+     // Hound: the diagonal pairs of the trot slide into hind, hind, fore, fore as it picks up speed.
+     const beatOf=(fore?.92:0)+(side>0?.26:0);
+     const phase=(cycle+(weaver?group+(i>=2?.205:0):group*(1-gallop)+beatOf*gallop))%2;
+     const support=weaver?1.16:1.017-.40*gallop,reach=weaver?.321:.394+.20*gallop;
      const u=sat((phase-support)/(2-support)),lift=sin(PI*u)*moving;
      const pose=phase<support?1-2*phase/support:2*ease(u)-1;
      const push=pose*reach*moving;
      let x=A[0]+push*lateral,z=A[2]+push*forward;
      let yawToe=side*(weaver?.224:.076),pitch=.234*lift;
-     let y=A[1]+lift*(weaver?.281:.25),curl=-.23*lift;
-     if(air>.011){
+     let y=A[1]+lift*(weaver?.281:.25+.13*gallop),curl=-.23*lift;
+     if(!weaver&&air>.011){
+       // Claws first: forelegs reach for the target, hind legs trail, then the haunches swing under.
+       const hang=1-Math.max(stretch,gather);
+       y+=air*(fore?.30*stretch+.12*gather+.27*hang:.16*stretch+.40*gather+.36*hang);
+       z+=air*(fore?.62*stretch+.44*gather+.19*hang:-.60*stretch+.52*gather+.30*hang);
+       x+=air*side*(.10+.07*gather);pitch+=air*(fore?-.35*stretch-.2*gather+.4*hang:1.05*stretch+.1*gather+.4*hang);curl+=air*(fore?-.42:.5)
+     }else if(air>.011){
        y+=air*(fore?.273:.361);
        z+=air*(fore?.19:.395);
        x+=air*side*.114;pitch+=.524*air;curl+=.316*air
@@ -853,15 +903,16 @@ export function makeBeast(kind,strain=0){
          y+=1.003*guard+.531*wind+.245*drive;
          z+=.38*guard+.27*wind-.105*recoil;
          pitch-=.33*guard-.21*wind;curl+=.47*drive;
-       }else if(sweep||swing>.002){
-         const claw=side<0?interval(a,.14,.364,.594,.719):max(interval(a,.609,.791,.961,1.08),swing);
-         const swingThrough=side<0?drive:swing;
-         reachPose=claw;
-         x+=side*(.461-1.45*swingThrough)*claw;
-         y+=.821*claw;
-         z+=(.16+.629*swingThrough)*claw;
-         pitch-=.479*claw;curl+=.163*claw
+       }else if(scrape>.004&&side<0){
+         // One claw rakes the deck twice before the rush.
+         const beat=sin(PI*4*sat((a-.03)/.37)),up=max(0,beat);
+         reachPose=scrape;
+         y+=.24*up*scrape;z+=(.30*up-.34*max(0,-beat))*scrape;pitch+=.5*up*scrape;curl-=.3*up*scrape
        }
+     }
+     if(!weaver&&!airborne&&(brace>.004||coil>.004)){
+       z+=(fore?.24*brace+.10*coil:.26*brace*(lunge?1:.5)+.05*coil);x+=side*(.09*brace+.07*coil);
+       reachPose=Math.max(reachPose,brace)
      }
      if(dead){
        const tuck=fold*(weaver?1:.87);
@@ -878,7 +929,7 @@ export function makeBeast(kind,strain=0){
      if(canLock){
        if(p.locked){
           const dx=p.anchor.x-pos.x,dz=p.anchor.z-pos.z,px=dx*c-dz*s,pz=dx*s+dz*c;
-          if(hypot(px-A[0],pz-A[2])<reach*1.42){
+          if(hypot(px-A[0],pz-A[2])<reach*(1.42-.3*gallop)){
             x=px;z=pz;yawToe+=Math.atan2(sin(p.yaw-yaw),cos(p.yaw-yaw))
           }else p.locked=false
        }

@@ -1,5 +1,5 @@
 import {bestiary} from 'bestiary';
-import {reaper,createPlayer} from 'reaper';
+import {cast,createPlayer} from 'reaper';
 import {bytes} from 'packed';
 import {flay,kindle} from 'hide';
 import {device} from 'device';
@@ -145,7 +145,7 @@ function surface(data,variant,hot,skin4){
 }
 // Organs are packed with few triangles. Split each one in four and pull the new points towards
 // the tangent planes of their neighbours, so the iris and the heart keep a round outline up close.
-// The Reaper's organs come dense enough and stay exactly as packed.
+// The Reaper's and the Warden's organs come dense enough and stay exactly as packed.
 function rounded(g){
   const index=g.index.array,names=Object.keys(g.attributes),n=g.attributes.position.count,edges=new Map(),pairs=[],tris=[];
   const mid=(a,b)=>{
@@ -180,15 +180,15 @@ function build(kind,variant){
   materials();
   const source=bestiary[kind],root=new T.Group(),anchors={},nodes={};
   root.name=kind;
-  for(const [name,parent,x,y,z] of (kind==='reaper'?reaper:source).bones){
+  for(const [name,parent,x,y,z] of (cast[kind]||source).bones){
     const j=nodes[name]=new T.Bone();
     j.name=name;anchors[name]=new V(x*.001,y*.001,z*.001);
     j.position.copy(anchors[name]);
     if(parent)j.position.sub(anchors[parent]);
     (nodes[parent]||root).add(j)
   }
-  const [opaque,medium,distant,emissive]=source.skins.map((d,i)=>surface(d,variant,i===3,kind==='reaper'?reaper.skins[i]:null));
-  return {root,opaque,medium,distant,emissive:kind==='reaper'?emissive:rounded(emissive)};
+  const [opaque,medium,distant,emissive]=source.skins.map((d,i)=>surface(d,variant,i===3,cast[kind]?.skins?.[i]));
+  return {root,opaque,medium,distant,emissive:cast[kind]?emissive:rounded(emissive)};
 }
 
 // Position-based articulated death simulation in local bind units. Each skeletal
@@ -223,7 +223,7 @@ function collapse(root,rig,sides,sy,sx,impulse,groundY,seed,momentum){
    const item={o,a,q:orientation,prev,first};
    bones.push(item);lookup.set(o,item);
    // Secondary articulation remains attached to the simulated weight-bearing bones.
-   for(const c of o.children)if(c.isBone&&!/^(heart|viscera|wing|claws|graft)/.test(c.name))traverse(c,here,orientation,item);
+   for(const c of o.children)if(c.isBone&&!/^(heart|viscera|wing|claws|graft|thumb|link|barrel)/.test(c.name))traverse(c,here,orientation,item);
  }
  traverse(rig.hips,new V(),new T.Quaternion(),null);
  const get=o=>lookup.get(o).a,hips=get(rig.hips),chest=get(rig.chest),skull=get(rig.skull);
@@ -280,14 +280,17 @@ function collapse(root,rig,sides,sy,sx,impulse,groundY,seed,momentum){
    else if(first==='tail'&&o.children.length===0)other=end(item,root.name==='reaper'?new V(0,.05,-.12):new V(-.016,-.39,.09),.06);
    else other=get(o.children.find(c=>lookup.has(c)));
    if(first==='elbow'&&giant){
-     const muzzle=end(item,new V(.117*s,-.189,.483),.156);
-     constraint(muzzle,other);constraint(muzzle,item.prev.a,.74,1.12);
+     // The right forearm is the gun. It keeps its whole length off the floor.
+     if(s<0){
+       const muzzle=end(item,new V().fromArray(cast.titan.sockets.muzzle,1).multiplyScalar(.92),.19);
+       constraint(muzzle,other);constraint(muzzle,item.prev.a,.74,1.12);
+     }
    }
    if(first==='chest'){
-     const reaperBody=root.name==='reaper';
-     const back=end(item,new V(0,reaperBody?.194:.754,-.269),.149);
+     const [up,behind,ahead]=root.name==='reaper'?[.194,-.269,.348]:giant?[.31,-.35,.42]:[.754,-.269,.348];
+     const back=end(item,new V(0,up,behind),.149);
      spine=back;constraint(back,skull);constraint(back,get(r.arm));constraint(back,get(l.arm));
-     const ribs=end(item,new V(0,reaperBody?.095:.655,.348),.132);
+     const ribs=end(item,new V(0,up-.099,ahead),.132);
      sternum=ribs;constraint(ribs,hips,.94,1.07);constraint(back,hips,.94,1.07);
      constraint(ribs,skull);constraint(ribs,get(r.arm));constraint(ribs,get(l.arm));constraint(back,ribs);
      if(ghost)for(let i of [-1,1]){
@@ -396,17 +399,19 @@ export function makeFiend(kind='reaper',variant=0){
   const key=kind+variant;
   if(!cache.has(key))cache.set(key,build(kind,variant));
   const base=cache.get(key),root=base.root.clone();
-  const huge=kind==='titan',ghost=kind==='seer',sy=huge?1.69:ghost?.88:1,sx=huge?1.88:ghost?.82:variant===1?1.08:variant===2?.96:1;
+  const huge=kind==='titan',ghost=kind==='seer',sy=huge?cast.titan.scale:ghost?.88:1,sx=huge?sy:ghost?.82:variant===1?1.08:variant===2?.96:1;
   const rig={},skin=surf.clone(),glow=fire.clone();
 // Position the cuts in the undeformed skin coordinate system. The wounds
   // remain attached as the joints twist, clench and fold into a ragdoll.
   const wounds=Array.from({length:3},()=>new T.Vector4(0,-9,0,0));
+  // The Warden stands taller on its hooves than the anatomy the shaders were drawn on.
+  const rise=huge?.17:0;
   let woundIndex=0,twist=0,backlash=0;
   const localHit=new V(),hitBias=new V(),hitVelocity=new V();
   function wound(point,damage,core){
-    localHit.copy(point).sub(root.position).applyAxisAngle(new V(0,1,0),-root.rotation.y).divide(root.scale);
+    localHit.copy(point).sub(root.position).applyAxisAngle(new V(0,1,0),-root.rotation.y).divide(root.scale);localHit.y-=rise;
     if(core)localHit.set(localHit.x*.84,1.996+.69*(localHit.y-1.996),.324);
-    localHit.z=Math.min(localHit.y>2.35?.421:.279,Math.max(-.274,localHit.z));
+    localHit.z=Math.min(localHit.y>2.35?(huge?.58:.421):huge?.40:.279,Math.max(huge?-.40:-.274,localHit.z));
     const torque=(localHit.x||.018)*Math.min(2.9,.83+.047*damage);
     twist=T.MathUtils.clamp(twist+torque,-.92,.92);
     backlash=Math.min(1,backlash+damage*(huge?.004:.021));
@@ -421,7 +426,8 @@ export function makeFiend(kind='reaper',variant=0){
   }
   const perfusion={value:0};
   glow.onBeforeCompile=shader=>{
-    shader.vertexShader='varying vec3 organPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\norganPos=position;');
+    shader.uniforms.rise={value:rise};
+    shader.vertexShader='varying vec3 organPos;uniform float rise;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\norganPos=position-vec3(0.,rise,0.);');
     shader.fragmentShader='varying vec3 organPos;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec2 tissueUV=vec2(organPos.x+.23*organPos.z,organPos.y+.46*organPos.z);
@@ -437,8 +443,8 @@ export function makeFiend(kind='reaper',variant=0){
   glow.customProgramCacheKey=()=>'vascular-organ-2';
   skin.onBeforeCompile=shader=>{
     shader.uniforms.perfusion=perfusion;
-    shader.uniforms.wounds={value:wounds};
-    shader.vertexShader='varying vec3 anatomical;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nanatomical=position;');
+    shader.uniforms.wounds={value:wounds};shader.uniforms.rise={value:rise};
+    shader.vertexShader='varying vec3 anatomical;uniform float rise;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nanatomical=position-vec3(0.,rise,0.);');
     shader.fragmentShader='varying vec3 anatomical; uniform vec4 wounds[3]; uniform float perfusion;\n'+shader.fragmentShader
       .replace('#include <color_fragment>',`#include <color_fragment>
         // Derive the tear film from the undistorted jaw volume. Shiny
@@ -521,7 +527,7 @@ export function makeFiend(kind='reaper',variant=0){
   };
 
   root.traverse(o=>{if(o.isBone)rig[o.name]=o});
-  const joints=(kind==='reaper'?reaper:bestiary[kind]).bones.map(row=>rig[row[0]]);
+  const joints=(cast[kind]||bestiary[kind]).bones.map(row=>rig[row[0]]);
   root.updateMatrixWorld(true);
   const skeleton=new T.Skeleton(joints);
   const opaque=new T.SkinnedMesh(base.opaque,skin),emissive=new T.SkinnedMesh(base.emissive,glow);
@@ -539,7 +545,8 @@ export function makeFiend(kind='reaper',variant=0){
   let gait=0, brace=0, stagger=0, opening=0;
   const feet=ghost?[]:[new V(),new V()];
   if(!ghost)for(const leg of sides){
-    leg.solve=legSolver(hips,leg);
+    if(cast[kind]?.scale)leg.hock=rig['hock'+leg.s];
+    else leg.solve=legSolver(hips,leg);
     leg.anchor=new V();leg.locked=false;leg.lift=leg.pitch=leg.roll=leg.pivot=0;
   }
   const previous=new V(),velocity=new V(),delta=new V();
@@ -548,12 +555,13 @@ export function makeFiend(kind='reaper',variant=0){
   let forward=1,sideways=0,lastAction='',lastAttack=0;
   const drag=[];
   // Delayed distal motion also blends interruptions into the next action.
-  if(kind!=='reaper')for(const bone of joints){
+  if(!cast[kind])for(const bone of joints){
     if(/^(thigh|paw|shin|heart)/.test(bone.name))continue;
     const rate=/^(hand|tail|claws)/.test(bone.name)?26:/^(elbow|wing|viscera)/.test(bone.name)?34:55;
     drag.push({bone,rate,q:new Q(),p:new V()});
   }
-  const height=2.84*sy,radius=.47*sx,coreRadius=.215*sx,headRadius=.19*sx;
+  // Hit volumes in metres. The Warden keeps the ones its fight was balanced on.
+  const height=huge?4.8:2.84*sy,radius=huge?.884:.47*sx,coreRadius=huge?.404:.215*sx,headRadius=huge?.357:.19*sx;
   const weak=new V(0,1.996*sy,.34*sx),head=new V(0,2.611*sy,.291*sx);
   // Local weak spots follow the skinned pose. root.position and yaw are
   // intentionally applied in combat code, once, after root movement.
@@ -562,7 +570,33 @@ export function makeFiend(kind='reaper',variant=0){
       v.multiply(b.scale).applyQuaternion(b.quaternion).add(b.position);
     v.multiply(root.scale)
   }
-  const play=kind==='reaper'?createPlayer(joints):null;
+  const character=cast[kind],play=character?createPlayer(joints,character):null;
+  // Both eyes of the Warden in world space, for the light that trails behind them.
+  const eyes=huge?[new V(),new V()]:null;
+  const barrel=rig['barrel-1'],breech=barrel&&barrel.position.clone(),bore=huge&&new V().fromArray(character.sockets.bore);
+  // Raise or lower a planted hoof under a goat leg. The clip already bent it, so only the
+  // knee moves: two swings carry the hock to its new height and the cannon bone stays upright.
+  const hipAt=new V(),kneeAt=new V(),hockAt=new V(),goal=new V(),upper=new V(),lower=new V(),bend=new V(),turned=new Q(),thighW=new Q(),shinW=new Q(),hockW=new Q(),pawW=new Q();
+  function footing(leg){
+    const {thigh,shin,hock,paw}=leg;
+    hipAt.copy(thigh.position).applyQuaternion(hips.quaternion).add(hips.position);thighW.copy(hips.quaternion).multiply(thigh.quaternion);
+    kneeAt.copy(shin.position).applyQuaternion(thighW).add(hipAt);shinW.copy(thighW).multiply(shin.quaternion);
+    hockAt.copy(hock.position).applyQuaternion(shinW).add(kneeAt);hockW.copy(shinW).multiply(hock.quaternion);pawW.copy(hockW).multiply(paw.quaternion);
+    upper.subVectors(kneeAt,hipAt);lower.subVectors(hockAt,kneeAt);
+    const a=upper.length(),b=lower.length();
+    goal.copy(hockAt);goal.y+=leg.lift;goal.sub(hipAt);
+    const reach=Math.min(goal.length(),a+b-.01);goal.normalize();
+    const along=(a*a-b*b+reach*reach)/(2*reach);
+    bend.copy(upper).addScaledVector(goal,-upper.dot(goal)).normalize().multiplyScalar(Math.sqrt(Math.max(0,a*a-along*along))).addScaledVector(goal,along);
+    thighW.premultiply(turned.setFromUnitVectors(upper.normalize(),hockAt.copy(bend).normalize()));
+    goal.multiplyScalar(reach).sub(bend).normalize();
+    shinW.premultiply(turned.setFromUnitVectors(lower.normalize(),goal));
+    thigh.quaternion.copy(hips.quaternion).invert().multiply(thighW);
+    shin.quaternion.copy(thighW).invert().multiply(shinW);
+    hock.quaternion.copy(shinW).invert().multiply(hockW);
+    pawW.premultiply(turned.setFromEuler(angles.set(leg.pitch,0,leg.roll,'YXZ')));
+    paw.quaternion.copy(hockW).invert().multiply(pawW)
+  }
   const muzzle=new V(),torso=new V(),belly=new V();
   const footQ=new Q(),angles=new T.Euler(0,0,0,'YXZ');
   function plant(leg,out,floor,grounded,damping){
@@ -572,10 +606,10 @@ export function makeFiend(kind='reaper',variant=0){
     let rise=0,pitch=0,roll=0;
     if(floor&&grounded){
       const x=pos.x+c*out.x+sn*out.z,z=pos.z+c*out.z-sn*out.x;
-      const h=floor(x,z,pos.y),step=.24;
+      const h=floor(x,z,pos.y),step=huge?.42:.24;
       if(Math.abs(h-pos.y)<.48){
         const front=floor(x+sn*step,z+c*step,pos.y)-h,right=floor(x+c*step,z-sn*step,pos.y)-h;
-        const contact=1-smooth((out.y-.15)/.31);
+        const contact=1-smooth((out.y-(huge?.34:.15))/.31);
         rise=(h-pos.y)*contact;
         if(Math.abs(front)<.75*step)pitch=-Math.atan(front/step)*contact;
         if(Math.abs(right)<.75*step)roll=Math.atan(right/step)*contact
@@ -583,7 +617,10 @@ export function makeFiend(kind='reaper',variant=0){
     }
     leg.pitch+=(pitch-leg.pitch)*damping;leg.roll+=(roll-leg.roll)*damping;
     leg.lift+=((rise/sy)-leg.lift)*damping;
-    if(grounded&&Math.abs(leg.lift)+Math.abs(leg.pitch)+Math.abs(leg.roll)>.001){
+    if(leg.hock){
+      if(grounded&&Math.abs(leg.lift)+Math.abs(leg.pitch)+Math.abs(leg.roll)>.001){footing(leg);out.y+=leg.lift*sy}
+      out.y-=.18*sy
+    }else if(grounded&&Math.abs(leg.lift)+Math.abs(leg.pitch)+Math.abs(leg.roll)>.001){
       footQ.copy(hips.quaternion).multiply(leg.thigh.quaternion).multiply(leg.shin.quaternion).multiply(paw.quaternion);
       angles.setFromQuaternion(footQ,'YXZ');
       leg.solve(out.x/sx,out.y/sy+leg.lift,out.z/sx,angles.x+leg.pitch,angles.y,angles.z+leg.roll,out,root.scale)
@@ -592,13 +629,13 @@ export function makeFiend(kind='reaper',variant=0){
   function animate(dt,state,reset,damping,offFloor){
     const {dead,hurt=0,open,guard}=state;
     const moving=pace>.12;
-    const power=play(dt,state,(state.strideDistance??gait/PI*1.78)/reaper.clips.run.distance,moving);
+    const power=play(dt,state,(state.strideDistance??gait/PI*(huge?2.44:1.78))/character.clips.run.distance,moving);
     if(dead){
       const t=state.deathTime??dead*3.18;
       perfusion.value=Math.exp(-3.9*t);
       emissive.visible=t<1.4;
       opaque.boundingSphere.radius=emissive.boundingSphere.radius=5;
-      hips.position.y-=.6*smooth((dead-.92)/.08)
+      hips.position.y-=(huge?1.1:.6)*smooth((dead-.92)/.08)
     }else{
       const aim=state.stagger?0:state.action?.42:1;
       rig.neck.rotation.y+=.45*aim*gazeY;skull.rotation.y+=.55*aim*gazeY;
@@ -615,10 +652,18 @@ export function makeFiend(kind='reaper',variant=0){
       }
       for(let i=0;i<2;i++)plant(sides[i],feet[i],state.floor,!offFloor,reset?1:damping);
       marker(weak.set(0,0,.091),heart);
-      marker(head.set(0,.031,.097),skull);
-      marker(torso.set(0,0,.06),chest);
+      marker(huge?head.set(0,.04,.17):head.set(0,.031,.097),skull);
+      marker(huge?torso.set(0,.16,.08):torso.set(0,0,.06),chest);
       marker(belly.set(0,0,.04),rig.spine1);
-      const socket=reaper.sockets.muzzle;
+      if(barrel){
+        // The barrel slams back into its sleeve with every shell and crawls out again.
+        const shots=state.action==='volley'&&(state.enraged?character.clips.barrage:character.clips.volley).marks.shots;
+        let slide=0;
+        if(shots)for(const t of shots){const u=(state.attack||0)*(state.wind||1)-t;if(u>0)slide=Math.max(slide,Math.min(1,u*40)*Math.exp(-u*5.5))}
+        barrel.position.copy(breech).addScaledVector(bore,-.15*slide);
+        for(let i=0;i<2;i++)marker(eyes[i].set(i?-.088:.088,.038,.262),skull)
+      }
+      const socket=character.sockets.muzzle;
       marker(muzzle.fromArray(socket,1),rig[socket[0]]);
       opening+=((open?1:0)-opening)*damping;
       perfusion.value=power*(guard?.19:1)+.68*opening
@@ -649,7 +694,7 @@ export function makeFiend(kind='reaper',variant=0){
       perfusion.value=flop;heart.scale.setScalar(.79+.21*flop);
       viscera.rotation.x=.43*clench-.17;
       for(const {s,wing,claws,graft} of sides){
-        claws.rotation.x=.24+.66*clench;
+        if(claws)claws.rotation.x=.24+.66*clench;
         if(wing)wing.rotation.z=s*(.86*(1-flop)+.24*clench);
         if(graft)graft.position.z=.127-.047*clench;
       }
@@ -977,5 +1022,5 @@ export function makeFiend(kind='reaper',variant=0){
     glow.color.setRGB(intensity,intensity*(1+.95*opening),intensity*(1+1.12*opening));
 
   }
-  return {root,height,weak,head,muzzle,torso,belly,feet,get plantedIndex(){return plantedIndex},radius,coreRadius,headRadius,update,wound,dispose(){skeleton.dispose();skin.dispose();glow.dispose();}};
+  return {root,height,weak,head,muzzle,torso,belly,feet,eyes,get plantedIndex(){return plantedIndex},radius,coreRadius,headRadius,update,wound,dispose(){skeleton.dispose();skin.dispose();glow.dispose();}};
 }

@@ -9,35 +9,42 @@ const read = name => {
   const text = readFileSync(new URL(`../${name}.js`, import.meta.url), 'utf8'), key = `export const ${name}=`;
   return JSON.parse(text.slice(text.indexOf(key) + key.length).trim().slice(0, -1));
 };
-const { reaper } = read('bestiary'), character = read('motion').reaper, set = decode(character);
-const source = createHash('sha256').update(reaper.skins.map(s => s[0] + s[3] + s[4]).join('')).digest('hex').slice(0, 16);
+const pack = read('bestiary'), clips = read('motion');
+// Lowest point each clip may reach, in model metres. Claws and gun sink on purpose at an impact.
+const floors = {
+  reaper: { leap: -.45, death: -.12, sweep: -.06 },
+  titan: { leap: -.22, death: -.15 }
+};
+const bodies = { reaper: 34, titan: 31 };
+for (const kind of Object.keys(bodies)) check(kind, pack[kind], clips[kind], floors[kind], bodies[kind]);
+
+function check(kind, body, character, floor, count) {
+const set = decode({ ...character, skins: character.skins || [] });
+const source = createHash('sha256').update(body.skins.map(s => s[0] + s[3] + s[4]).join('')).digest('hex').slice(0, 16);
 assert.equal(character.source, source, 'motion.js belongs to another bestiary.js. Run python animation/export.py');
-assert.equal(set.names.length, 34); assert.equal(new Set(set.names).size, 34);
+assert.equal(set.names.length, count); assert.equal(new Set(set.names).size, count);
 set.parent.forEach((p, i) => assert(i ? p >= 0 && p < i : p === -1, 'Bone order ' + set.names[i]));
 // Only the chest pivot moves. Every other shipped joint keeps its place.
-for (const [name, , ...p] of reaper.bones) {
+for (const [name, , ...p] of body.bones) {
   const i = set.names.indexOf(name); assert(i >= 0, 'Missing bone ' + name);
-  if (name !== 'chest') assert(p.every((v, c) => Math.abs(v - 1000 * set.rest[i][c]) < .01), 'Moved pivot ' + name);
+  if (kind !== 'reaper' || name !== 'chest') assert(p.every((v, c) => Math.abs(v - 1000 * set.rest[i][c]) < .01), 'Moved pivot ' + name);
 }
-const meshes = reaper.skins.map((s, k) => {
-  const b = Buffer.from(s[0], 'base64'), P = new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), n = P.length / 3, W = set.skins[k];
+const meshes = body.skins.map((s, k) => {
+  const b = Buffer.from(s[0], 'base64'), P = new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), n = P.length / 3, W = set.skins[k] || spread(Buffer.from(s[3], 'base64'));
   assert.equal(W.length, 8 * n, 'Weights of surface ' + k); let four = 0;
   for (let i = 0; i < n; i++) {
     let sum = 0, used = 0;
-    for (let c = 0; c < 4; c++) { sum += W[8 * i + 4 + c]; used += W[8 * i + 4 + c] > 0; assert(W[8 * i + c] < 34); }
+    for (let c = 0; c < 4; c++) { sum += W[8 * i + 4 + c]; used += W[8 * i + 4 + c] > 0; assert(W[8 * i + c] < count); }
     assert.equal(sum, 255); four += used > 2;
   }
   return { P, W, n, four };
 });
-console.log('Vertices', meshes.map(m => m.n).join(' / '), '| with three or four bones', meshes.map(m => m.four).join(' / '));
+console.log(kind, 'vertices', meshes.map(m => m.n).join(' / '), '| with three or four bones', meshes.map(m => m.four).join(' / '));
 
-// The claw sinks on purpose when he lands. The body rests on the floor when he dies.
-const floor = { leap: -.45, death: -.12, sweep: -.06 };
-const row = 34 * 4;
 console.log('clip'.padEnd(12), 'frames', ' lowest point near / middle / far (m)', '  fastest bone (degrees per frame)');
 for (const [name, clip] of Object.entries(set.clips)) {
   const d = clip.data; let fast = 0, who = '';
-  for (let f = 0; f < clip.frames; f++) for (let b = 0; b < 34; b++) {
+  for (let f = 0; f < clip.frames; f++) for (let b = 0; b < count; b++) {
     const i = f * set.row + 4 * b; let len = 0, dot = 0;
     const j = (f + 1 < clip.frames ? f + 1 : clip.loop ? 0 : f) * set.row + 4 * b;
     for (let c = 0; c < 4; c++) { len += d[i + c] ** 2; dot += d[i + c] * d[j + c]; }
@@ -64,4 +71,12 @@ for (const [name, clip] of Object.entries(set.clips)) {
   console.log(name.padEnd(12), String(clip.frames).padStart(5), '  ', low.map(v => v.toFixed(3).padStart(7)).join(' '), '      ', fast.toFixed(0), who);
   assert(low.every(v => v > (floor[name] ?? -.05)), 'Below the floor: ' + name);
 }
-console.log('motion.js matches bestiary.js', source);
+console.log(kind, 'motion.js matches bestiary.js', source);
+}
+
+// Two packed influences written in the four weight layout.
+function spread(pairs) {
+  const out = new Uint8Array(pairs.length / 3 * 8);
+  for (let i = 0, j = 0; i < pairs.length; i += 3, j += 8) { out[j] = pairs[i]; out[j + 1] = pairs[i + 1]; out[j + 4] = 255 - pairs[i + 2]; out[j + 5] = pairs[i + 2]; }
+  return out;
+}

@@ -13,6 +13,7 @@ A arte mantém esta pasta e `motion.js`. A integração mantém `fiends.js`, `ba
 | `check.mjs` | Confere o pacote contra `bestiary.js` |
 | `export.py` | Gera `motion.js` a partir de `bestiary.js` |
 | `rig.py`, `bake_clip.py` | Esqueleto, pesos, braços, pernas e molas |
+| `warden_rig.py`, `warden_clips.py` | Esqueleto, pernas de bode, canhão e poses do Warden |
 | `clips_*.py`, `root.json` | Poses de cada movimento e deslocamento copiado de `battle.js` |
 
 ```sh
@@ -21,6 +22,17 @@ node animation/check.mjs
 ```
 
 Sempre que `bestiary.js` mudar no Reaper, rode os dois. `source` guarda a identidade da malha, e `check.mjs` falha se o pacote for de outra exportação.
+
+## Warden
+
+`motion.titan` usa o mesmo formato, com 31 ossos e dez clipes: `run`, `idle`, `sweep`, `slam`, `charge`, `leap`, `volley`, `barrage`, `stagger` e `death`. Não há `skins`, porque os dois pesos de `bestiary.js` bastam. `scale` é o tamanho no jogo (1,64). As posições continuam em metros do modelo.
+
+- `run`: ciclo de 4,88 m. O casco esquerdo (`+1`) apoia em 0 e o direito em 0,5.
+- `volley` e `barrage`: disparos em `marks.shots`. `barrage` tem dois e entra quando o Warden está furioso.
+- `leap.marks.planted`: intervalo em que os cascos ficam presos ao chão depois da queda.
+- `sockets.bore`: direção do cano no espaço do cotovelo. `fiends.js` recua `barrel-1` por ela a cada tiro.
+
+`check.mjs` confere os dois personagens. Nenhum osso pode girar mais de 60 graus em um quadro, e nenhum clipe pode afundar no piso além do limite de cada golpe.
 
 ## Formato
 

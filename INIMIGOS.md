@@ -7,7 +7,7 @@ Feedback de quem joga, registrado em 29/12/2026 sobre a versão `fedadda` da bra
 | Tema | Feedback | Onde fica hoje |
 | --- | --- | --- |
 | Aparência | Ainda um pouco cartunescos perto do cenário, que está ficando fotorrealista. Pede remodelagem. | `bestiary.py` (Reaper, Seer, Warden), `beasts.js` (Hound, Weaver), `fiends.js` e `hide.js` (pele) |
-| Animação | Ainda travada. A do Reaper está um pouco melhor. Os outros usam animações muito antigas. | Reaper: clipes em `animation/` e `reaper.js`. Seer e Warden: poses calculadas em `fiends.js`. Hound e Weaver: poses calculadas em `beasts.js` |
+| Animação | Ainda travada. A do Reaper está um pouco melhor. Os outros usam animações muito antigas. | Reaper: clipes em `animation/` e `reaper.js`. Seer: poses calculadas em `fiends.js`. Warden: clipes desde a etapa 7. Hound e Weaver: poses calculadas em `beasts.js` |
 | Física no corpo | Talvez falte física nos rigs: peso, cauda, tecido solto, reação ao impacto, queda. | `collapse` em `fiends.js`, molas dos clipes do Reaper, `fall` em `beasts.js` |
 | Salto que marca o chão | Muito cartunesco, com cara de arcade. | Anel e crista `quake` em `battle.js`, avisos de `groundEffects` em `tactics.js` |
 | Projéteis | Muito coloridos, com azul e roxo que destoam de um lugar tão escuro. | `orb`, `arc` e `boltFinish` em `effects.js` |
@@ -45,6 +45,27 @@ Feedback de quem joga, registrado em 29/12/2026 sobre a versão `fedadda` da bra
 | Projéteis dos inimigos | Hoje todos jogam uma bola que só muda de cor. Cada um precisa de um ataque que faça sentido sair daquele bicho. |
 | Weaver | Cospe um líquido venenoso que causa dano ao longo do tempo. |
 
+### Referências do Warden
+
+Quem joga mandou três monstros de vários ângulos e disse que as ideias podem ser misturadas. Servem de vocabulário, sem copiar nenhum deles.
+
+- Grande, forte e pesado. Demoníaco, com pernas e cascos de bode.
+- Terror com tecnologia velha. Sem cyberpunk, com pouca cor e pouca luz própria.
+- Pele grossa e machucada. O corpo mostra que já apanhou em muitas batalhas e continua vivo, e é isso que intimida.
+Ajustes pedidos depois da primeira prévia, em 29/12/2026:
+
+- Mais alto e musculoso, sem gordura. A primeira versão parecia um bode gordo com cara de bobo.
+- Pernas mais fortes, cascos maiores e menos pelo, para a base aguentar o tronco.
+- Rosto que dê medo. Olhos acesos com um rastro de luz que mostre o movimento.
+- Armadura mais visível no ombro e junto dos músculos.
+- Canhão um pouco maior. A outra mão menor, com os dedos dobrados em repouso.
+
+Desenho atual: carcereiro da fundição. Tronco em V, crânio de chifres longos com meia máscara de ferro, gaiola cravada sobre o coração, ombreira grande de espinhos do lado do canhão e uma menor, quebrada, do outro. Placas na coxa, no joelho e na canela.
+
+O rastro dos olhos perde brilho quando a cabeça anda rápido. Sem isso vira um tubo de luz, que não combina com o cenário.
+
+As propostas de feixe do Seer, canhão do Warden e estilhaços do Reaper foram liberadas em 29/12/2026.
+
 ## Estado
 
 | Etapa | Situação |
@@ -52,10 +73,10 @@ Feedback de quem joga, registrado em 29/12/2026 sobre a versão `fedadda` da bra
 | 1. Gancho e visor de celular | Na `testes` desde `a3cceb4`. |
 | 2. Sons e efeitos gerais | Na `testes` desde `363ad7f`. Jogada em 29/12/2026. |
 | 3. Ajustes da etapa 2 | Sangue em espirros, tiro na boca da arma, névoa, piso quebrado e espinhos do Reaper. Pronta para teste de quem joga. |
-| 4. Hound | A fazer. Sem projétil: bote, mordida e corrida. |
+| 4. Hound | Sem projétil. Galope com a coluna dobrando, bote com agachamento e corpo esticado, mordida que prende e sacode, investida raspando a pata. Mesmo desenho. Na `testes`, espera o teste de quem joga. |
 | 5. Weaver | A fazer. Mesmo desenho, animação com todas as patas, cuspe de veneno com dano ao longo do tempo e poça no chão. |
 | 6. Seer | A fazer. Retrabalho simples. Proposta: um feixe que sai do olho, no lugar da bola. |
-| 7. Warden | A fazer. Refeito do zero. Proposta: canhão no lugar do braço, com tiro pesado que explode. Espera as imagens de referência. |
+| 7. Warden | Feito antes dos outros, a pedido. Corpo, dez animações, canhão com um tiro pesado que explode e quebra o piso (dois quando está furioso) e rastro nos olhos. Na `testes`, espera o teste de quem joga. |
 | 8. Reaper | A fazer. Acabamento. Proposta: estilhaços de osso no lugar da bola. |
 
 Cada inimigo passa por prévia no cenário escuro antes de publicar.
@@ -67,6 +88,8 @@ O que a etapa 2 deixou pronto para os próximos inimigos:
 - `rock` e `sway`, em `battle.js`, inclinam o corpo inteiro em volta dos pés a cada acerto. Um modelo novo ganha isso sem trabalho extra, desde que o pivô continue no chão.
 - `vessels.scatter(ponto, 'metal' | 'stone' | 'flesh', quantidade, direção, força)` joga destroços soltos. No build com Rapier eles são corpos rígidos. No build comum usam um passo balístico simples.
 - `fx.wave` desenha a onda de fogo do Warden. O dano exige fogo aceso naquele ponto e linha livre até quem joga.
+- `fx.shell(ponto, direção)` cria o obus do Warden e `fx.blaze` acende a boca do canhão. `zones.crack(ponto, raio)` quebra o piso sem aviso, para o que cai de cima.
+- `fx.gaze(inimigo, rig, dt)` desenha o rastro para qualquer `rig` que publique `eyes`, com dois pontos em relação à raiz.
 - Efeitos sorteiam com `fx.roll()`. Assim uma partícula nova não muda o resultado de uma luta nos testes.
 
 ## Publicação

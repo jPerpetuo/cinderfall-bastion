@@ -5,15 +5,16 @@ import * as T from 'three';
 // Immutable samples are shared by all strains and actors. Pages already
 // provides aligned byte views, the offline bundle decodes each clip once.
 export const reaper=motion.reaper;
-const stride=reaper.bones.length*4+4;
+export const warden=motion.titan;
+export const cast={reaper,titan:warden};
 const data=new Map();
 function samples(clip){
   if(!data.has(clip))data.set(clip,bytes(clip.data,Int16Array));
   return data.get(clip)
 }
 
-export function createPlayer(joints){
-  const {clips,rate,unit}=reaper,hips=joints[0];
+export function createPlayer(joints,character=reaper){
+  const {clips,rate,unit}=character,hips=joints[0],stride=joints.length*4+4;
   const q=new T.Quaternion(),end=new T.Quaternion(),pelvis=new T.Vector3();
   // Keep the last blended, unmodified pose. Looking, hit reactions and
   // contact corrections must not accumulate when a blend is interrupted.
@@ -21,7 +22,7 @@ export function createPlayer(joints){
   const position=new T.Vector3(),start=new T.Vector3();
   let playing=null,seconds=0,elapsed=0,glow=1,light=1,braked=false;
   function play(dt,state,phase,running){
-    const action=state.action,active=clips[action];
+    const action=state.action,active=clips[action==='volley'&&state.enraged&&clips.barrage?'barrage':action];
     let next;
     if(state.dead){
       next=clips.death;seconds=state.deathTime??state.dead*3.18
@@ -75,11 +76,11 @@ export function createPlayer(joints){
 
 // Sample the support under the feet and the path of the falling torso.
 // At a ledge, on a slope, or while airborne, retain articulated physics.
-export function flatDeath(pos,yaw,vy,ground){
+export function flatDeath(pos,yaw,vy,ground,size=1){
   if(vy||Math.abs(pos.y-ground(pos.x,pos.z,pos.y))>.025)return false;
   const s=Math.sin(yaw),c=Math.cos(yaw);
   for(let j=-1;j<=4;j++)for(let i=-1;i<=1;i++){
-    const h=ground(pos.x+.54*i*c+.48*j*s,pos.z-.54*i*s+.48*j*c,pos.y);
+    const h=ground(pos.x+size*(.54*i*c+.48*j*s),pos.z-size*(.54*i*s-.48*j*c),pos.y);
     if(Math.abs(h-pos.y)>.025)return false
   }
   return true

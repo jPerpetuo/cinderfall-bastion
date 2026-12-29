@@ -7,7 +7,7 @@ FPS original de campanha para um jogador na fundição Ares, em Marte. A campanh
 | Etapa | Arquivos | Comportamento |
 | --- | --- | --- |
 | Autoria de personagens | `bestiary.py` | O Blender cria malhas, grupos, armaduras, pigmento, níveis de detalhe e superfícies emissivas. Salva `Bestiary.blend` e `bestiary.js`. |
-| Personagens do Blender | `bestiary.js`, `motion.js` → `reaper.js`, `fiends.js` | `makeFiend` monta o Reaper com 34 ossos e quatro influências por vértice. Seer e Warden mantêm a animação procedural. A cena Blender não é carregada no navegador. |
+| Personagens do Blender | `bestiary.js`, `motion.js` → `reaper.js`, `fiends.js` | `makeFiend` monta o Reaper com 34 ossos e quatro influências por vértice, e o Warden com 31 ossos e duas. Os dois tocam os clipes de `motion.js`. O Seer mantém a animação procedural. A cena Blender não é carregada no navegador. |
 | Personagens procedurais | `beasts.js` | `makeBeast` constrói Hound e Weaver diretamente em JavaScript. |
 | Pele dos personagens | `hide.js` | `flay` acrescenta dobras, fibra, grão de osso e umidade a partir da pose de repouso. `kindle` cuida dos órgãos emissivos. Inimigos e restos orgânicos de `storm.js` usam o mesmo relevo. |
 | Combate | `battle.js` e `tactics.js` | `createDemon` escolhe a fábrica do personagem e acrescenta o efeito de aparição. A batalha mantém estado, inimigos e encontros. |

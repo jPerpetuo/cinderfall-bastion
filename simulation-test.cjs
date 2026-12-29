@@ -101,6 +101,10 @@ async function main(){
  const played=new Set(),voices=new Set(),result=[];
  const snd={play:id=>played.add(id),creature:k=>voices.add(k),listener(){},condition(){}};
  const gun={fire(){},reset(){},update(){}},lights={muzzle:new T.PointLight(),flash:new T.PointLight()};
+ // Follow the wall of fire so the scripted player can jump it, as a person would.
+ const fire={p:new V(),r:0},{start:ignite,reach:spread}=fx.wave;
+ fx.wave.start=p=>{fire.p.copy(p);fire.r=.4;ignite(p)};
+ fx.wave.reach=(r,lock)=>{fire.r=r;spread(r,lock)};
  const g=M.battle.battle(scene,cam,gun,lights,fx,m,snd,x=>result.push(x)),s=g.s;
  const frames=(n,dt=1/60)=>{for(let i=0;i<n;i++)g.advance(dt)};
  // Exercise the actual HUD with a recording context. Track the glass origin
@@ -247,7 +251,8 @@ async function main(){
        g.keys.KeyA=s.stage===4&&s.p.x>2;
        g.keys.KeyD=s.stage===4&&s.p.x<=2;
        const incoming=g.bolts.some(b=>b.mesh.position.distanceTo(s.p)<5.5);
-       if(s.grounded&&(incoming||targets.some(o=>o.attack>.32&&o.attack<.55)))g.press('Space')
+       const gap=Math.hypot(s.p.x-fire.p.x,s.p.z-fire.p.z)-fire.r,burning=fire.r<28&&gap>.5&&gap<2.1;
+       if(s.grounded&&(incoming||burning||targets.some(o=>o.attack>.32&&o.attack<.55)))g.press('Space')
      }
      g.trigger(!!e)
    }
@@ -340,6 +345,7 @@ async function main(){
      assert.equal(audio.filter(([id])=>id?.startsWith(k+'/'+cue+'/')).length,4,k+' '+cue);
  assert(audio.some(([id])=>id==='knees'));
  await require('./tools/reaper-test.cjs')(M,g,snd);
+ await require('./tools/warden-test.cjs')(M,g,fx);
  require('./tools/ground-test.cjs')(M,m,g);
  console.log(audio.length+' synthesized sources / '+count+' valid samples');
 

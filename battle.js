@@ -5,7 +5,7 @@ import {makeTether} from 'tether';
 import {trace,vertical} from 'collision';
 import {groundHeight,pickupLift,cellLift} from 'ground';
 import {makeBeast} from 'beasts';
-import {reaper,bow,width,hitsArc,flatDeath} from 'reaper';
+import {reaper,cast,bow,width,hitsArc,flatDeath} from 'reaper';
 import {makeFiend} from 'fiends';
 import {floor,move,solid,stations,underpass,aperture} from 'terrain';
 import {route,sight,groundEffects} from 'tactics';
@@ -194,10 +194,10 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
    if(e.hp<=0){
      if(e.center.distanceTo(s.p)<5.5)s.spray++;
      e.dead=.00001;e.deathTime=0;e.impulse=dir.clone().normalize();e.groundY=floor(e.pos.x,e.pos.z,e.pos.y);e.fallDelay=Math.sqrt((.7+Math.max(0,e.pos.y-e.groundY))/11.5);s.cleared++;s.kills++;s.combo++;s.chain=7.5;s.kill=true;
-     if(e.kind==='reaper'){
-       e.flatDeath=flatDeath(e.pos,e.rig.root.rotation.y,e.vy,floor)&&
+     if(cast[e.kind]){
+       e.flatDeath=flatDeath(e.pos,e.rig.root.rotation.y,e.vy,floor,cast[e.kind].scale)&&
          !(e.action==='leap'&&e.attack>=.19&&e.attack<.55);
-       if(e.flatDeath)e.fallDelay=reaper.clips.death.marks.chest
+       if(e.flatDeath)e.fallDelay=cast[e.kind].clips.death.marks.chest
      }
      if(e.boss){calm();fx.burst(e.weak,'fire',110);snd.play('boom',e.pos);s.shake=.07}
      s.score+=(e.boss?2000:e.flying?175:100)*min(5,s.combo)+(weak?50:0);
@@ -276,7 +276,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
        }
        for(let j=e.flying?1:0;j<3;j++){
          sphere.center.copy(e.pos);sphere.center.y+=rig.height*bodyY[j];sphere.radius=rig.radius*bodyR[j];
-         if(e.kind==='reaper'&&j>0){
+         if(cast[e.kind]&&j>0){
            sphere.center.copy(j===1?rig.belly:rig.torso).applyAxisAngle(UP,rig.root.rotation.y).add(e.pos)
          }
          if(ray.intersectSphere(sphere,ix)&&origin.distanceTo(ix)<closest){closest=origin.distanceTo(ix);target=e;crit=false}
@@ -304,13 +304,40 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
    }
    if(hits)snd.play(s.crit?'crit':'hit');
  }
+ const muzzleOf=e=>e.rig.muzzle.clone().applyAxisAngle(UP,e.rig.root.rotation.y).add(e.pos);
+ // The Warden's gun: one iron shell, slow enough to read, that bursts where it lands.
+ const SHELL=22,BLAST=4.3;
+ function fireShell(e){
+   const p=muzzleOf(e),dir=s.p.clone().add(new V(0,.9,0));
+   dir.addScaledVector(s.v,min(.42,.55*dir.distanceTo(p)/SHELL)).sub(p).normalize();
+   // The bore cannot leave its cone. A player who slips past the barrel is safe.
+   const yaw=e.rig.root.rotation.y,off=T.MathUtils.clamp(Math.atan2(sin(Math.atan2(dir.x,dir.z)-yaw),cos(Math.atan2(dir.x,dir.z)-yaw)),-.44,.44),flat=hypot(dir.x,dir.z);
+   dir.x=sin(yaw+off)*flat;dir.z=cos(yaw+off)*flat;
+   const mesh=fx.shell(p,dir);bolts.push({mesh,v:dir.clone().multiplyScalar(SHELL),t:5,boss:true,shell:true});
+   fx.blaze(p,dir);snd.play('cannon',p);
+   const d=p.distanceTo(s.p);if(d<24)s.shake=max(s.shake,.05*(1-d/24))
+ }
+ function burst(b,o,direct,wall){
+   const h=floor(o.x,o.z,o.y);
+   // Against the player it goes off at the feet, short of the eyes, so the fire does not blind.
+   if(direct){o.addScaledVector(b.v,-1.9/b.v.length());o.y=max(h+.25,min(o.y,s.p.y+.35))}
+   fx.explode(o,direct?.45:1);snd.play('blast',o);vessels.scatter(o,wall&&abs(wall.ny)<.5?'metal':'stone',12,null,1.15);
+   if(o.y-h<1.3)zones.crack(o,2.5);
+   if(wall&&abs(wall.ny)<=.8)fx.impact(o,b.v,false,normal.set(wall.nx,wall.ny,wall.nz));
+   wetContact(o,1.9);
+   const d=hypot(o.x-s.p.x,max(0,s.p.y-o.y,o.y-s.p.y-1.8),o.z-s.p.z);
+   if(d<13)s.shake=max(s.shake,.085*(1-d/13));
+   if(direct)damage(30,o);
+   else if(d<BLAST&&sight(o,s.p,s.lock,.25,1))damage(24*(1-.75*d/BLAST),o)
+ }
  function launch(e,angle){
-   const p=e.kind==='reaper'?e.rig.muzzle.clone().applyAxisAngle(UP,e.rig.root.rotation.y).add(e.pos):e.weak.clone();
+   const p=e.kind==='reaper'?muzzleOf(e):e.weak.clone();
    let dir=s.p.clone().add(new V(0,1,0)).addScaledVector(s.v,.115).sub(p).normalize().applyAxisAngle(UP,angle);
-   const mesh=fx.orb(p,e.kind);bolts.push({mesh,v:dir.multiplyScalar(e.boss?17.5:14),t:5,boss:e.boss});snd.play('bolt',mesh.position)
+   const mesh=fx.orb(p,e.kind);bolts.push({mesh,v:dir.multiplyScalar(14),t:5});snd.play('bolt',mesh.position)
  }
  // Read the socket only after evaluating the rig on the firing tick.
  function release(e){
+   if(e.boss){fireShell(e);return}
    const spec=reaper.clips[e.action].arc;
    if(!spec){launch(e,0);return}
    const forward=new V(sin(e.lockAngle),0,cos(e.lockAngle));
@@ -340,6 +367,8 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
     sweep:[.5,.55],charge:[.78,.55],leap:[.90,.55],slam:[1.12,.55],
     volley:[.65,.55],hex:[1,.55],guard:[.61,.55]
  };
+ // The Warden swings more iron and has to bring the gun up first.
+ const heavy={...actions,sweep:[.62,.55],volley:[1,.55]};
  function voice(e,cue){snd.creature(e.kind,cue,e.pos,e.action)}
  function stagger(e,time){
     if(e.dead||e.stagger>0)return;
@@ -347,7 +376,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
     e.attack=0;e.delay=time+.36;e.poise=0;e.armorDelay=2.2;e.recovery=.2;voice(e,'stagger')
  }
  function beginMove(e,name,heading,d){
-    let [lead,fraction]=actions[name];e.action=name;e.attack=.0001;e.turns++;e.wind=lead/fraction;
+    let [lead,fraction]=(e.boss?heavy:actions)[name];e.action=name;e.attack=.0001;e.turns++;e.wind=lead/fraction;
     e.lockAngle=heading;e.guard=name==='guard';e.didStrike=false;e.origin.copy(e.pos);
     voice(e,e.guard?'guard':'wind');
     // Commit the feet short of the victim. The claws and chest lead the
@@ -396,11 +425,9 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
    const reaches=n=>e.before<n&&a>=n;
    if(reaches(.55)){
      if(name!=='guard')voice(e,'strike');
+     if(name==='sweep'&&e.hound)snd.play('bite',e.head);
      if(name==='sweep'&&inRange(e.boss?4.85:3.43,e.boss?3.4:1.94,-.12))damage(e.boss?38:20,e.pos);
-     if(e.kind!=='reaper'&&name==='volley'){
-       const k=e.boss?2:1;
-       for(let i=-k;i<=k;i++)launch(e,i*(e.boss?.155:.125))
-     }
+     if(!cast[e.kind]&&name==='volley')for(let i=-1;i<=1;i++)launch(e,i*.125);
      if(name==='leap'||name==='slam'){
        fx.burst(e.pos,'fire',30);snd.play('thud',e.pos);
        wetContact(e.pos,e.boss?2.8:1.97);
@@ -411,16 +438,17 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
        if(e.boss)shock(e.pos)
      }
    }
-   if(e.kind==='reaper'){
-     const clip=reaper.clips[name];
+   const clips=cast[e.kind]?.clips;
+   if(clips){
+     const clip=clips[name];
      if(clip?.arc&&reaches(clip.marks.release/e.wind))e.release=true;
-     if(name==='volley')for(const mark of clip.marks.shots)if(reaches(mark/e.wind))e.release=true
-   }else if(name==='volley'&&(reaches(.729)||e.enraged&&reaches(.853)))launch(e,0);
-   if(name==='sweep'&&reaches(e.kind==='reaper'?reaper.clips.sweep.marks.hits[1]/e.wind:.953)){
+     if(name==='volley')for(const mark of (e.boss&&e.enraged?clips.barrage:clip).marks.shots)if(reaches(mark/e.wind))e.release=true
+   }else if(name==='volley'&&reaches(.729))launch(e,0);
+   if(name==='sweep'&&reaches(clips?clips.sweep.marks.hits[1]/e.wind:.953)){
      voice(e,'strike');if(inRange(e.boss?5.38:3.75,e.boss?2.9:1.61,.11))damage(e.boss?29:16,e.pos)
    }
    if(name==='charge'&&a>=.54&&a<.886&&!e.didStrike&&inRange(e.boss?3.39:2.19,2.17,.04)){
-      damage(e.boss?42:29,e.pos);e.didStrike=true
+      damage(e.boss?35:29,e.pos);e.didStrike=true
    }
    if(a>=1){
      e.attack=0;e.action='';e.guard=false;
@@ -461,7 +489,8 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
       toward=0;side=0;
       if(act==='charge'&&a>.51&&a<.87&&!e.didStrike)toward=(boss?27:23)/sp;
       if(act==='sweep'&&a>.385&&a<.56)toward=min(1.37,max(0,d-(boss?3:1.8)));
-      if(act==='sweep'&&a>.81&&a<.935)toward=.8;
+      // The Hound keeps its teeth in and drags backward. Everyone else steps into the second blow.
+      if(act==='sweep'&&a>.81&&a<.935)toward=e.hound?-.22:.8;
       if(act==='guard')toward=.25;
       if(flying)side=.18*e.side
    }else if(e.recovery>0)toward*=.18;
@@ -480,7 +509,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
      vx=(e.target.x-e.origin.x)*(q-before)/dt;vz=(e.target.z-e.origin.z)*(q-before)/dt
    }
    const radius=e.body;
-   const planted=e.kind==='reaper'&&act==='leap'&&a*e.wind>=reaper.clips.leap.marks.planted[0]&&a*e.wind<=reaper.clips.leap.marks.planted[1];
+   const clips=cast[e.kind]?.clips,set=act==='leap'&&clips?.leap.marks.planted,planted=set&&a*e.wind>=set[0]&&a*e.wind<=set[1];
    if(!planted)move(pos,vx*dt,vz*dt,radius,s.lock,bodyHeight,vessels.targets);
    if(!planted&&!s.dash&&Y<rig.height-.42&&Y> -1.83){
      const gap=boss?2.81:flying?1.48:1.69,px=pos.x-s.p.x,pz=pos.z-s.p.z,len=hypot(px,pz);
@@ -506,9 +535,9 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
        if(e.vy< -6)wetContact(pos,boss?2.2:1.5);
        e.vy=contact>0?-.01:0
      }
-     if(e.kind==='reaper'){
+     if(clips){
        if(act==='charge'){
-         if(!e.didStrike)for(const t of reaper.clips.charge.marks.steps){
+         if(!e.didStrike)for(const t of clips.charge.marks.steps){
            if(e.before*e.wind<t&&a*e.wind>=t){voice(e,'step');e.contact=true}
          }
        }else if(!e.vy&&!a){
@@ -548,8 +577,8 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
   if(e.dead){
     e.deathTime+=dt;
     e.dead=min(1,e.deathTime/3.18);
-    if(e.flatDeath&&!e.knees&&e.deathTime>=reaper.clips.death.marks.knees){
-      e.knees=true;snd.play('knees',pos);wetContact(pos,.69)
+    if(e.flatDeath&&!e.knees&&e.deathTime>=cast[e.kind].clips.death.marks.knees){
+      e.knees=true;snd.play('knees',pos);wetContact(pos,boss?1.5:.69)
     }
     if(!e.thud&&e.deathTime>=e.fallDelay){
       e.thud=true;const spot=pos.clone().addScaledVector(e.impulse,.71);spot.y=e.groundY;
@@ -563,8 +592,9 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
    pose.guard=e.guard;pose.open=e.open;pose.vy=e.vy;pose.targetY=s.p.y+1.42;pose.targetYaw=angle;
    pose.foot=e.foot;pose.enraged=e.enraged;pose.stepLength=e.stride*(e.action==='charge'?1.84:1);
    pose.dead=e.dead;pose.hurt=e.hurt;pose.impulse=e.impulse;pose.deathTime=e.deathTime;
-   if(e.kind==='reaper'){
-     pose.flatDeath=e.flatDeath;pose.wind=e.wind;pose.didStrike=e.didStrike;
+   pose.wind=e.wind;
+   if(cast[e.kind]){
+     pose.flatDeath=e.flatDeath;pose.didStrike=e.didStrike;
      pose.stunTime=(e.stunLength||0)-e.stagger;pose.strideDistance=e.strideDistance
    }
    pose.groundY=e.groundY;rig.update(dt,pose);
@@ -577,7 +607,13 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
     const f=rig.feet?.[rig.plantedIndex];
     wetContact(f?sole.copy(f).applyAxisAngle(UP,rig.root.rotation.y).add(pos):pos,(boss?1.21:.76)*(e.action==='charge'?1.42:1))
   }
+  // The breech glows and spits before every shell.
+  if(boss&&e.action==='volley'&&!e.dead){
+    const shots=(e.enraged?cast.titan.clips.barrage:cast.titan.clips.volley).marks.shots,t=e.attack*e.wind,due=shots.find(x=>x>t);
+    if(due&&due-t<.5&&(e.stoke=(e.stoke||0)+dt)>.045){e.stoke=0;fx.plume(muzzleOf(e),'flame',.30+.5*(1-(due-t)/.5))}
+  }
   sway(e,dt);
+  if(rig.eyes)fx.gaze(e,rig,dt);
   e.weak.copy(rig.weak).applyEuler(rig.root.rotation).add(pos);
   e.head.copy(rig.head||rig.weak).applyEuler(rig.root.rotation).add(pos);
   e.center.copy(pos);e.center.y+=rig.height*.54;
@@ -687,8 +723,12 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
     const cover=b.arc&&!wall&&clipped(b,distance);
     o.addScaledVector(vel,wall?.distance??distance);
     const contact=!wall&&!cover&&(b.arc?hitsArc(b,p,distance):hypot(p.x-o.x,p.z-o.z)<.835&&o.y>p.y-.18&&o.y<p.y+2.04);
+    if(b.shell){
+      if(contact||wall||solid(o.x,o.y,o.z,s.lock)||b.t<0){burst(b,o,contact,wall);destroy(bolts,i)}
+      continue
+    }
     if(contact||cover||wall||solid(o.x,o.y,o.z,s.lock)||b.t<0){
-      if(contact)damage(b.boss?24:18,o);
+      if(contact)damage(18,o);
       snd.play('rupture',o);
       fx.impact(o,b.v,contact,wall?normal.set(wall.nx,wall.ny,wall.nz):null);
       if(!contact&&wall&&abs(wall.ny)>.8)wetContact(o,.81);
@@ -766,7 +806,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
  // First-use projectiles and transparent effects have their own shader variants.
  // Submit them once during weapon warmup without advancing any combat clock.
  function prepareEffects(){
-   const bolt=fx.orb(new V(-1.3,1.3,9));
+   const bolt=fx.orb(new V(-1.3,1.3,9)),shell=fx.shell(new V(1.3,1.3,9),new V(0,0,1));
    const wave=fx.arc(new V(0,1.4,8),new V(0,0,1),reaper.clips.cutBack.arc);
    rope.warm();fx.arrive(new V(0,0,6),2.75,'reaper');
    const kit=['ammo','shield'].map((type,i)=>fx.supply(type,new V(i-1,.4,6)));
@@ -774,7 +814,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
    zones.add({},new V(0,0,5),2.5,.01,0,'spikes');zones.tick(s,.02);zones.tick(s,.2);
    fx.wave.start(new V(0,.08,7));fx.wave.reach(2);
    for(const kind of ['metal','stone','flesh'])vessels.scatter(new V(0,1,7),kind,2);vessels.tick(.001);
-   return ()=>{rope.clear();fx.clear();calm();vessels.reset();zones.clear();s.danger=0;scene.remove(bolt,wave,...kit)}
+   return ()=>{rope.clear();fx.clear();calm();vessels.reset();zones.clear();s.danger=0;scene.remove(bolt,shell,wave,...kit)}
  }
  return {s,keys,enemies,bolts,supplies,vessels,prepareEffects,reset,cleanup,advance,press,clearInputs,trigger(x){fire=x},steer(x){thumb=x},
   mouse(x,y){dx+=x;dy+=y;s.yaw-=x;s.pitch=T.MathUtils.clamp(s.pitch-y,-1.47,1.47)}}

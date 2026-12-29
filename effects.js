@@ -367,11 +367,11 @@ export function makeEffects(scene,m,camera){
    }
  }
  // Flash, fireball, oil smoke, a skirt of dust along the deck, coals and burning shards.
- function explode(p){
+ function explode(p,glareSize=1){
    const thin=scene.userData.fxDensity??1,h=floor(p.x,p.z,p.y);
-   illumination.position.copy(p);hot=.62;
-   let o=puff(p);o.v.set(0,0,0);o.p.y+=.35;o.max=.085;o.size=5.4;o.k=5;o.opacity=1;
-   burst(p,'fire',128);coals(p,58,9.5);plume(p,'blast',3.88);splat(p,1.65,null,true);
+   illumination.position.copy(p);hot=.62*Math.sqrt(glareSize);
+   let o=puff(p);o.v.set(0,0,0);o.p.y+=.35;o.max=.085;o.size=5.4*glareSize;o.k=5;o.opacity=1;
+   burst(p,'fire',128);coals(p,58,9.5);plume(p,'blast',3.88*Math.sqrt(glareSize));splat(p,1.65,null,true);
    vec.copy(p);vec.y=h+.05;burn(vec,3.6,.95);
    for(let i=0,n=Math.ceil(11*thin);i<n;i++){
      o=puff(p);o.p.add(spread.set(R()-.5,R()*.9,R()-.5));
@@ -494,7 +494,7 @@ export function makeEffects(scene,m,camera){
        }
      }
    }
-   volley(t,bolts);ingress(dt);supply.sync();smoulder(dt);
+   volley(t,bolts);streak();ingress(dt);supply.sync();smoulder(dt);
    spray.material.uniforms.time.value=moment=t;pump(dt);haze=Math.min(HAZE,haze+dt*HAZE*9);
    if(wet){from.needsUpdate=go.needsUpdate=fate.needsUpdate=true;wet=0}
    cloud.count=0;
@@ -664,7 +664,6 @@ export function makeEffects(scene,m,camera){
    },vertexShader:shotVertex,fragmentShader:shotFragment})
  }
  const sear=boltFinish(1,[1.95,.046,.013],[3.33,.71,.023]);
- const tyrant=boltFinish(1.27,[1.72,.218,.022],[3.7,1.53,.074]);
  const ichor=boltFinish(.96,[1.12,.011,.024],[2.7,.2,.075]);
  // Two crossed ribbons keep the cut readable head-on and edge-on. The
  // bright ridge and the collision sweep use the same bowed centerline.
@@ -708,11 +707,124 @@ export function makeEffects(scene,m,camera){
    scene.add(mesh);return mesh
  }
  function orb(p,kind='seer'){
-   const mat=kind==='reaper'?gold:kind==='weaver'?ichor:kind==='titan'?tyrant:sear;
+   const mat=kind==='reaper'?gold:kind==='weaver'?ichor:sear;
    const mesh=new T.Mesh(shotGeo,mat);
    mesh.name='Projectile / '+kind;mesh.position.copy(p);mesh.userData.start=p.clone();
    mesh.scale.z=.001;mesh.frustumCulled=false;mesh.renderOrder=8;
    scene.add(mesh);return mesh
+ }
+ // An iron shell with bands still red from the bore. Fire and oil smoke peel off behind it.
+ const slug=new T.LatheGeometry([[0,-.44],[.15,-.44],[.17,-.40],[.17,-.30],[.205,-.28],[.205,-.21],[.17,-.19],[.178,.02],[.205,.04],[.205,.10],[.176,.12],[.158,.25],[.112,.37],[.05,.45],[0,.47]].map(p=>new T.Vector2(...p)),device.lean?12:20).rotateX(Math.PI/2);
+ const casing=new T.MeshStandardMaterial({color:0x2c2622,metalness:.72,roughness:.52,map:m.rust.map});
+ casing.onBeforeCompile=shader=>{
+   shader.uniforms.time=clock;
+   shader.vertexShader='varying vec3 hull;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nhull=position;');
+   shader.fragmentShader='varying vec3 hull;uniform float time;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+     float bands=smoothstep(.186,.203,length(hull.xy)),base=smoothstep(-.33,-.45,hull.z);
+     float scale=sin(hull.x*61.+hull.z*23.)*sin(hull.y*57.-hull.z*31.)*sin((hull.x+hull.y)*37.),nose=smoothstep(.10,.47,hull.z+.05*scale);
+     float beat=.8+.2*sin(time*41.+hull.z*9.);
+     totalEmissiveRadiance+=(vec3(2.6,.31,.03)*bands+vec3(9.,2.4,.32)*base+mix(vec3(.55,.03,.004),vec3(5.2,1.05,.12),nose*nose)*nose*(.72+.5*scale))*beat;`)
+ };
+ function shell(p,dir){
+   const mesh=new T.Mesh(slug,casing);mesh.name='Projectile / shell';mesh.position.copy(p);
+   mesh.userData.heat={fire:new T.Color(1.9,.42,.06),size:1.9};mesh.userData.left=0;
+   mesh.quaternion.setFromUnitVectors(axis,vec.copy(dir).normalize());scene.add(mesh);return mesh
+ }
+ function wake(b){
+   const {position:p,userData:u}=b.mesh,step=.34/Math.max(.3,scene.userData.fxDensity??1);
+   b.mesh.rotateZ(.09);
+   const last=u.last||(u.last=p.clone());vec.subVectors(p,last);
+   const far=vec.length();if(far<1e-4)return;vec.divideScalar(far);
+   for(u.left+=far;u.left>step;u.left-=step){
+     spread.copy(p).addScaledVector(vec,-.42-u.left);
+     const c=puff(spread);c.v.copy(vec).multiplyScalar(3.5);c.v.x+=R()-.5;c.v.y+=R()-.3;c.v.z+=R()-.5;
+     u.beat=!u.beat;c.k=u.beat?8:6;c.max=u.beat?.24+.2*R():.75+.5*R();c.size=u.beat?.62+.3*R():.55+.3*R();c.opacity=u.beat?.95:.5;
+     if(R()<.35)coals(spread,1,2)
+   }
+   last.copy(p)
+ }
+ // A tongue of fire down the line of the bore and a collar of smoke around it.
+ function blaze_(p,dir){
+   illumination.position.copy(p);hot=Math.max(hot,.36);
+   burst(p,'fire',46,dir);coals(p,18,7);plume(p,'gun',2.3,dir);
+   for(let i=0;i<9;i++){
+     const c=puff(p);c.p.addScaledVector(dir,.25+i*.22);c.v.copy(dir).multiplyScalar(9-i*.5);c.v.x+=R()-.5;c.v.y+=R()-.5;c.v.z+=R()-.5;
+     c.k=i<6?8:6;c.max=i<6?.2+.16*R():.9+.5*R();c.size=.7+.13*i;c.opacity=i<6?1:.6
+   }
+ }
+ // Eyes burn a line into the dark. Each eye keeps its last positions, and one additive
+ // ribbon joins them, so a walking head draws its own sway.
+ const LOOKS=6,KNOTS=18,SPAN=.52,streaks=new T.BufferGeometry(),gazes=[];
+ {
+   const n=LOOKS*2*(KNOTS*2+4),index=[];
+   for(const [name,k] of [['position',3],['along',3],['look',4]])streaks.setAttribute(name,new T.BufferAttribute(new Float32Array(n*k),k).setUsage(T.DynamicDrawUsage));
+   for(let r=0;r<LOOKS*2;r++){
+     const a=r*(KNOTS*2+4);
+     for(let j=0;j<KNOTS-1;j++){const i=a+2*j;index.push(i,i+1,i+2,i+2,i+1,i+3)}
+     const q=a+KNOTS*2;index.push(q,q+1,q+2,q+2,q+1,q+3)
+   }
+   streaks.setIndex(index);streaks.setDrawRange(0,0)
+ }
+ const glare=new T.Mesh(streaks,new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,blending:T.AdditiveBlending,
+   // look: across, age, strength, half width. A width below zero marks the flare on the eye itself.
+   vertexShader:`attribute vec3 along;attribute vec4 look;varying vec3 st;
+    void main(){
+      st=vec3(look.xyz);
+      vec4 view=viewMatrix*vec4(position,1.);
+      if(look.w<0.){view.xy+=vec2(look.x,look.y)*-look.w*(1.+.05*-view.z);view.z+=.06;st.y=-9.+look.y;}
+      else{
+        vec3 dir=mat3(viewMatrix)*along;vec2 side=normalize(vec2(-dir.y,dir.x)+vec2(1e-5,0.));
+        view.xy+=side*look.x*max(look.w,-view.z*.0011);
+      }
+      gl_Position=projectionMatrix*view;
+      // Depth is tested half a metre nearer, so the skull does not swallow the light behind its own eyes.
+      vec4 near=projectionMatrix*vec4(view.xy,min(view.z+.5,-.12),1.);
+      gl_Position.z=near.z/near.w*gl_Position.w;
+    }`,
+   fragmentShader:`varying vec3 st;
+    void main(){
+      float d,heat;
+      if(st.y<-4.){vec2 q=vec2(st.x,st.y+9.);d=dot(q,q);if(d>1.)discard;float s=exp(-abs(q.y)*13.)*(1.-abs(q.x));heat=exp(-d*7.)*(1.-d)+.5*s*(1.-d);}
+      else{d=st.x*st.x;heat=exp(-d*5.)*(1.-d)*(1.-d)*pow(1.-st.y,2.3);}
+      gl_FragColor=vec4(vec3(3.4,.62,.05)*heat*st.z+vec3(2.6,1.5,.5)*heat*heat*heat*st.z,1.);
+    }`}));
+ glare.name='Eyes / light trail';glare.frustumCulled=false;glare.renderOrder=7;scene.add(glare);
+ function gaze(e,rig,dt){
+   let g=gazes.find(x=>x.rig===rig);
+   if(!g){
+     if(gazes.length>=LOOKS)return;
+     gazes.push(g={rig,clock:0,rows:[0,1].map(()=>Array.from({length:KNOTS},()=>new V())),power:0,fresh:true})
+   }
+   const yaw=rig.root.rotation.y,c=Math.cos(yaw),n=Math.sin(yaw);g.seen=true;
+   for(let i=0;i<2;i++){
+     const v=rig.eyes[i],row=g.rows[i];vec.set(v.x*c+v.z*n,v.y,v.z*c-v.x*n).add(rig.root.position);
+     if(g.fresh||row[0].distanceToSquared(vec)>4)for(const p of row)p.copy(vec);
+     row[0].copy(vec);
+     // The light licks outward and up as it cools, clear of the temples.
+     knee.set(rig.eyes[i].x-rig.eyes[1-i].x,0,rig.eyes[i].z-rig.eyes[1-i].z).normalize();
+     spread.set(knee.x*c+knee.z*n,.62,knee.z*c-knee.x*n).multiplyScalar(dt*.62);
+     for(let j=1;j<KNOTS;j++)row[j].add(spread)
+   }
+   g.fresh=false;g.clock+=dt;
+   // Knots move down the ribbon at a fixed pace. In between, the head of it follows the eye.
+   for(const beat=SPAN/KNOTS;g.clock>=beat;g.clock-=beat)for(const row of g.rows){const last=row.pop();last.copy(row[0]);row.unshift(last)}
+   g.power+=((e.dead?0:e.open?1.5:e.hurt>.5?.6:1)-g.power)*(1-Math.exp(-dt*(e.dead?2.2:7)))
+ }
+ function streak(){
+   const {position,along,look}=streaks.attributes;let r=0;
+   for(let i=gazes.length-1;i>=0;i--){const g=gazes[i];if(!g.seen||!g.rig.root.parent)gazes.splice(i,1);else g.seen=false}
+   for(const g of gazes)for(const row of g.rows){
+     let k=r*(KNOTS*2+4);r++;
+     for(let j=0;j<KNOTS;j++){
+       const p=row[j],a=row[Math.max(0,j-1)],b=row[Math.min(KNOTS-1,j+1)],u=Math.min(1,(j?j-1+g.clock/(SPAN/KNOTS):0)/(KNOTS-1));
+       // The same light spread over a longer path is dimmer, so a fast head leaves a haze and not a tube.
+       const thin=1/(1+2.6*a.distanceTo(b));
+       for(const side of [-1,1]){position.setXYZ(k,p.x,p.y,p.z);along.setXYZ(k,a.x-b.x,a.y-b.y,a.z-b.z);look.setXYZW(k,side,u,g.power*Math.min(1,1.3*thin),.058*(1-.75*u));k++}
+     }
+     for(let q=0;q<4;q++){position.setXYZ(k,row[0].x,row[0].y,row[0].z);along.setXYZ(k,0,0,1);look.setXYZW(k,q&1?1:-1,q&2?1:-1,g.power*.34,-.13);k++}
+   }
+   streaks.setDrawRange(0,r*((KNOTS-1)*6+6));glare.visible=r>0;
+   if(r)position.needsUpdate=along.needsUpdate=look.needsUpdate=true
  }
  let litBolt=null;
  function volley(t,bolts){
@@ -721,7 +833,8 @@ export function makeEffects(scene,m,camera){
    let next=null,best=Infinity;
    if(bolts)for(const b of bolts){
      const mesh=b.mesh,p=mesh.position;
-     if(!b.arc){
+     if(b.shell)wake(b);
+     else if(!b.arc){
        mesh.scale.z=Math.max(.001,p.distanceTo(mesh.userData.start));
        if(b.v?.lengthSq())mesh.quaternion.setFromUnitVectors(axis,vec.copy(b.v).normalize())
      }
@@ -733,8 +846,9 @@ export function makeEffects(scene,m,camera){
    litBolt=next;projectile.intensity=0;
    if(next){
      projectile.position.copy(next.position);
-     projectile.color.copy(next.material.uniforms.fire.value).multiplyScalar(.64);
-     projectile.intensity=(36+Math.sin(t*31)*4)*next.material.uniforms.size.value;
+     const heat=next.userData.heat,fire=heat?heat.fire:next.material.uniforms.fire.value;
+     projectile.color.copy(fire).multiplyScalar(.64);
+     projectile.intensity=(36+Math.sin(t*31)*4)*(heat?heat.size:next.material.uniforms.size.value);
    }
  }
  // A pooled, ink-black fissure opens through a pair of rolling ember
@@ -878,7 +992,8 @@ export function makeEffects(scene,m,camera){
    hot=0;wave.stop();
    for(const e of portals){e.mesh.visible=false;e.hit=false;e.age=2}
    for(const mesh of pools)mesh.count=0;
+   gazes.length=0;streaks.setDrawRange(0,0);
    litBolt=null;cloud.count=illumination.intensity=projectile.intensity=0;
  }
- return {roll:R,aim:p=>bore.copy(p),burst,muzzle,bleed,gush,glance,coals,fork,trace,plume,explode,splat,mark,wave,update,orb,arc,supply,collect,arrive,impact,clear}
+ return {roll:R,aim:p=>bore.copy(p),burst,muzzle,bleed,gush,glance,coals,fork,trace,plume,explode,splat,mark,wave,update,orb,shell,blaze:blaze_,gaze,arc,supply,collect,arrive,impact,clear}
 }

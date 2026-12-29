@@ -309,6 +309,22 @@ export function makeSound(cover=[],baking=false){
         burst(t,.03+rand()*.07,260,4800,(2.6-t)*.36*rand(),6,.0006,.7)
       }
     });
+    // Jaws shutting on meat: two rows of teeth, the skull behind them, then the tear.
+    synth('bite',.62,.55,({ring,burst,latch,thud})=>{
+      latch(0,.95,1.62);latch(.009,.7,1.21);thud(.004,.95,1.18);
+      burst(0,.05,1300,9800,2.2,6,.0002,.6);ring(.002,.09,760,310,.6,9,6,1.7);
+      for(let j=0;j<8;j++)burst(.03+.05*j+rand()*.03,.07,160,2300,.9*(1-j*.09),4,.006,.8)
+    });
+    // The Warden's gun: a mortar cough, the breech ringing, and the sleeve sliding home.
+    synth('cannon',1.7,.95,({layer,ring,burst,latch,thud})=>{
+      layer(0,.02,x=>{const u=x/.0018;return 5.6*(1-u)*Math.exp(-u)});
+      thud(0,1.5,.58);burst(0,.05,900,8600,2.6,5,.0001,.5);
+      burst(.001,.34,70,1500,5.6,4.4,.001,.7);
+      ring(.002,.5,168,41,3,14,4.4,1.5,1);ring(.004,.74,512,498,.5,6,5,2.4,2);
+      burst(.03,1.1,120,2100,2.1,4.1,.04,.9);
+      latch(.31,.8,.52);thud(.33,.5,.9);
+      for(let j=0;j<10;j++)burst(.3+rand()*.9,.03,300,3600,.16+rand()*.2,6,.001,.7)
+    });
     // A wall of fire travelling along the floor.
     synth('firewave',2.7,.72,({layer,burst})=>{
       burst(0,.6,70,1300,3,4,.02,.6);
@@ -1082,7 +1098,8 @@ export function makeSound(cover=[],baking=false){
       voice(extra,point,deflect?.91:.72,0,0,.023,{ref,lift:lift*.79})
     }else if(attack&&warning[action]){
       const extra=choose(action+':'+cue+':',accents);
-      const layer=voice(extra,point,wind?.89:.85,0,0,.014,{ref,lift:lift*.79});
+      // The breech of the Warden's gun takes longer to charge than any gland.
+      const layer=voice(extra,point,wind?.89:.85,0,0,.014,{ref,lift:lift*.79,...(kind==='titan'&&action==='volley'&&wind?{tune:.66}:{})});
      if(layer)actor.throat.push(layer)
     }
   }

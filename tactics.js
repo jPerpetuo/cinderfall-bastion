@@ -200,7 +200,9 @@ export function groundEffects(scene,mat,damage,fx,snd,throwDebris=null){
    }
    ground.tick(dt);prick(s,dt)
  }
- return {add,tick,ground,clear(){
+ // Plates broken by something that fell from the sky. Nothing to warn about any more.
+ function crack(p,r){ground.plates(footprint(p.x,p.z,p.y,r),r,1.5)}
+ return {add,crack,tick,ground,clear(){
    ground.clear();sting=0;
    while(list.length)remove(0);
    while(cooling.length){const m=cooling.pop().mesh;scene.remove(m);free.push(m)}

@@ -8,7 +8,7 @@ A referência para a revisão é o conteúdo de `bestiary.js` na base da integra
 | --- | --- | --- | ---: | --- |
 | Reaper | `reaper` | Ravager | 20 | `bestiary.py` |
 | Seer | `seer` | Oracle | 18 | `bestiary.py` |
-| Warden | `titan` | Warden | 22 | `bestiary.py` |
+| Warden | `titan` | Warden | 31 | `bestiary.py` |
 | Hound | `hound` | — | — | `beasts.js` |
 | Weaver | `weaver` | — | — | `beasts.js` |
 
@@ -23,11 +23,19 @@ A 3D-01 autoriza mudanças de forma, distribuição dos vértices, pigmento e pe
 
 ## Animação do Reaper no jogo
 
-A hierarquia de 20 ossos abaixo descreve `bestiary.js`. Em execução, o Reaper usa a tabela de 34 ossos de `motion.reaper` e as quatro superfícies de `motion.reaper.skins`, na mesma ordem das malhas de origem. Cada vértice recebe quatro índices Uint8 seguidos de quatro pesos Uint8 cuja soma é 255. Substituem apenas as influências do buffer 3. O pivô de `chest` sobe a 1.960 mm. A cadeia inclui duas vértebras, pescoço, clavículas, dedos dos pés e sete segmentos de cauda. Seer e Warden continuam com 18 e 22 ossos.
+A hierarquia de 20 ossos abaixo descreve `bestiary.js`. Em execução, o Reaper usa a tabela de 34 ossos de `motion.reaper` e as quatro superfícies de `motion.reaper.skins`, na mesma ordem das malhas de origem. Cada vértice recebe quatro índices Uint8 seguidos de quatro pesos Uint8 cuja soma é 255. Substituem apenas as influências do buffer 3. O pivô de `chest` sobe a 1.960 mm. A cadeia inclui duas vértebras, pescoço, clavículas, dedos dos pés e sete segmentos de cauda. O Seer continua com 18 ossos.
 
 O [guia da arte](animation/README.md) define os doze clipes a 60 Hz, os encaixes, as marcas de tempo e a ordem dos dados. `reaper.js` interpola as rotações locais, o quadril e a emissão. `fiends.js` monta os ossos e aplica olhar, impactos e apoio em rampas. A corrida usa 3,56 m por ciclo. A raiz e o relógio das ações pertencem a `battle.js`. A glândula usa `sockets.muzzle` no cotovelo direito. O centro do peito e do abdome acompanha os ossos. A cauda continua fora do volume de acerto.
 
 A arte mantém os geradores e os dados exportados. Ao mudar o Reaper, a arte deve regenerar `motion.js` e verificar a assinatura de origem com `node animation/check.mjs`. O comando também roda em `npm test`. Compare a reprodução com `animation/player.mjs`, incluindo interrupções, e confira os encaixes nas três variantes. Não converta o pacote para 30 Hz.
+
+## Warden refeito
+
+Em 29/12/2026 o Warden foi refeito a pedido de quem joga. A mudança está só na `testes` e aguarda a revisão da integração. O esqueleto passou de 22 para 31 ossos: duas vértebras, pescoço, clavículas, pernas de bode com `hock±1`, uma mão com `claws1`, `tips1` e `thumb1`, uma corrente (`link1`, `link2`) e o canhão (`hand-1`, `barrel-1`). O lado do canhão não tem `claws-1`. `tools/rig.mjs` aceita a troca apenas contra um pacote que ainda tenha o Warden de 22 ossos. Depois disso, a hierarquia volta a ser fixa.
+
+A pele mantém os cinco buffers e as duas influências. `motion.titan` traz os ossos, dez clipes a 60 Hz e os encaixes `muzzle` e `bore`, sem `skins`. O corpo é modelado em metros e escalado por `motion.titan.scale` (1,64) nos três eixos. Os volumes de acerto continuam em metros: altura 4,8, raio 0,884, coração 0,404 e cabeça 0,357. A origem fica no chão, sob o quadril. Ao mudar o Warden, regenere `motion.js` do mesmo modo que no Reaper.
+
+`fiends.js` publica `rig.eyes`, dois pontos em relação à raiz, para o rastro de luz. O canhão atira nas marcas `shots` de `volley`, ou de `barrage` quando o Warden está furioso.
 
 ## Hierarquia exportada em `bestiary.js`
 

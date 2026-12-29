@@ -88,12 +88,20 @@ const candidate = options.export ? generate() : 'bestiary.js';
 const text = readFileSync(candidate, 'utf8');
 const after = unpack(text);
 assert.deepEqual(Object.keys(after).sort(), ['reaper', 'seer', 'titan']);
+// The Warden was rebuilt on 2026-12-29 at the player's request: goat legs, one hand and a
+// gun. Its hierarchy is new, so against an older asset it must match this list instead.
+const rebuilt = ['hips', 'spine1', 'spine2', 'chest', 'heart', 'viscera', 'neck', 'skull', 'jaw'];
+for (const s of ['-1', '1']) rebuilt.push('clav' + s, 'arm' + s, 'elbow' + s,
+  ...(s === '1' ? ['hand1', 'claws1', 'tips1', 'thumb1', 'link1', 'link2'] : ['hand-1', 'barrel-1']),
+  'thigh' + s, 'shin' + s, 'hock' + s, 'paw' + s);
 const names = ['near', 'mid', 'far', 'emissive'];
 const caps = [94600, 24300, 7500];
-for (const [kind, count, hot] of [['reaper', 20, 2160], ['seer', 18, 3104], ['titan', 22, 2740]]) {
+for (const [kind, count, hot] of [['reaper', 20, 2160], ['seer', 18, 3104], ['titan', 31, 2740]]) {
   const { bones, skins } = after[kind];
   assert.equal(bones.length, count, kind + ' bone count');
-  assert(isDeepStrictEqual(bones, before[kind].bones), kind + ' bind pose or hierarchy changed');
+  const fresh = kind === 'titan' && before.titan.bones.length === 22;
+  if (fresh) assert.deepEqual(bones.map(b => b[0]).sort(), [...rebuilt].sort(), 'Warden bones');
+  else assert(isDeepStrictEqual(bones, before[kind].bones), kind + ' bind pose or hierarchy changed');
   const known = new Set();
   for (const [name, parent, ...xyz] of bones) {
     assert(name && !known.has(name) && (known.size ? known.has(parent) : parent === null),

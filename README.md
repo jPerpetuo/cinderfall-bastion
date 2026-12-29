@@ -16,8 +16,8 @@ Red veins at the edge of the visor indicate damage. As your condition worsens, o
 
 ### Motion and combat
 
-- The Reaper's running cycle follows distance travelled. A two-bone solver adapts its feet to slopes. The Warden keeps its procedural stride. Landings compress the body and disturb the wet deck. Short leaps follow a lower arc with clearance for the camera.
-- Head tracking, banked turns and delayed motion in the Seer's tail and wings follow the direction and speed of each action. The Warden braces before the slam. Each volley produces a separate recoil.
+- The Reaper's running cycle follows distance travelled. The Warden plants its hooves by the same rule. A leg solver adapts both to slopes. Landings compress the body and disturb the wet deck. Short leaps follow a lower arc with clearance for the camera.
+- Head tracking, banked turns and delayed motion in the Seer's tail and wings follow the direction and speed of each action. The Warden braces before the slam and before each shell. The gun slides back when it fires.
 - The shotgun unlocks, opens, ejects the spent pair and seats new rounds. The plasma rifle alternates actuators and cools through moving vents. The arms react to the stock, breathing, footfalls, dashes and damage direction.
 - The overhead inspection cranes reach a sequence of stops, move their hydraulic rods and sweep light across the steel. Pressure doors retract into wall pockets as you clear each arena.
 
@@ -68,7 +68,7 @@ Red pressure vessels appear in all three arenas. Fire at one from a safe distanc
 | Seer | 480 | Forked salvos, delayed aimed bolt and a burning ground circle | Break line of sight with machinery, then move off the burning floor. |
 | Hound | 535 | Fast quadruped with a low charge, pounce and paired slashes | Wait for the pounce to commit, dash sideways and punish the landing. |
 | Weaver | 755 | Eight-legged flanker with violet salvos, floor traps and a close guard | Move out of the marked area and use plasma to break its guard. |
-| Warden | 3,320 | Wide volleys, heavy charges, leaps and a raised-arm slam | Jump the wall of fire or stand behind cover, where it dies. Use the elevated side decks and fire into the core during recovery. |
+| Warden | 3,320 | Explosive shells from the arm gun, heavy charges, leaps and a raised-arm slam | Step across the line of fire when the gun comes up. Jump the wall of fire or stand behind cover, where it dies. Use the elevated side decks and fire into the core during recovery. |
 
 Recruit, Veteran and Inferno change health, speed and incoming damage. Death offers a checkpoint restart at the beginning of the current encounter. Progress lasts for the current session. Preferences persist when browser storage is available.
 
@@ -134,7 +134,7 @@ The central court measures 60 by 68 metres. The two 32 by 44 metre vaults connec
 
 Bastion exports 320 linked placements and 978,944 triangles across the architecture kit, including the additive detail layers. This is a scene inventory. The visible triangle count changes with position, visibility, effects, enemies and weapons. The renderer groups immutable instances by sector, casting and detail band. Distance checks with hysteresis suppress distant fasteners. Closed bulkheads hide the rooms and corridors beyond. The static Blender stage includes the walking surfaces and a reference pose for the furnace. The runtime builds the contact surfaces, working gates, moving cranes, flow shaders, decals and iris animation separately.
 
-The Blender exports use 20, 18 and 22 bones for the Reaper, Seer and Warden. The game uses the 34-bone Reaper from `motion.js` with four weights per vertex and twelve clips. See [animation notes](animation/README.md). Blender bakes local occlusion into the skin pigment. The runtime animates jaw movement, breath, strikes, stagger, exposed organs, claws, wings, grafts and constrained collapse. The three skin levels use 94,600, 24,300 and 7,500 triangles per character. The radiant organ mesh retains its geometry at all distances. Damage uses joint-following head and core spheres and a stack of body volumes. The hit silhouette is approximate.
+The Blender exports use 20, 18 and 31 bones for the Reaper, Seer and Warden. The game uses the 34-bone Reaper from `motion.js` with four weights per vertex and twelve clips. The Warden plays ten clips from the same file. See [animation notes](animation/README.md). Blender bakes local occlusion into the skin pigment. The runtime animates jaw movement, breath, strikes, stagger, exposed organs, claws, wings, grafts and constrained collapse. The three skin levels use 94,600, 24,300 and 7,500 triangles per character. The radiant organ mesh retains its geometry at all distances. Damage uses joint-following head and core spheres and a stack of body volumes. The hit silhouette is approximate.
 
 The Hound and Weaver are built from joint-weighted muscle, tendon, chitin and organ surfaces in `beasts.js`. A shared bind-space shader reveals each enemy through a glowing fracture over 650 milliseconds. The Hound has 36,818 triangles up close and 5,210 at distance. The Weaver ranges from 34,162 to 5,634. Each species has three detail levels.
 
