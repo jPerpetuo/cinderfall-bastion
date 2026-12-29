@@ -14,7 +14,11 @@ jobs:
     permissions:
       contents: read
       pages: read
-      deployments: read
+      actions: read
+    outputs:
+      stable: ${{ steps.site.outputs.stable }}
+      home: ${{ steps.site.outputs.home }}
+      preview: ${{ steps.site.outputs.preview }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -28,13 +32,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/pages" --jq '{build_type,source,html_url,status,cname}'
-          gh api "repos/$GITHUB_REPOSITORY/environments/github-pages" --jq '{deployment_branch_policy,protection_rules:[.protection_rules[].type]}' || true
-          gh api "repos/$GITHUB_REPOSITORY/environments/github-pages/deployment-branch-policies" --jq '.branch_policies[].name' || true
+          gh api "repos/$GITHUB_REPOSITORY/environments/github-pages" --jq '{id,html_url,deployment_branch_policy}'
+          gh api "repos/$GITHUB_REPOSITORY/environments/github-pages/deployment-branch-policies" --jq '.branch_policies[].name'
       - run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
       - run: npm run rig:check
       - run: npm test
       - run: npm run test:pages
       - name: Keep the public build at the root and place the preview under /testes/
+        id: site
         run: |
           set -euo pipefail
           mkdir -p work/pages
@@ -44,8 +49,53 @@ jobs:
           cp -R work/site work/pages/testes
           git show origin/main:docs/index.html | cmp - work/pages/index.html
           node tools/check-pages.cjs work/pages/testes
-          git rev-parse origin/main
+          printf '%s\n' "$GITHUB_SHA" > work/pages/testes/versao.txt
+          echo "stable=$(git rev-parse origin/main)" >> "$GITHUB_OUTPUT"
+          echo "home=$(sha256sum work/pages/index.html | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "preview=$(sha256sum work/pages/testes/index.html | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           curl -fsSL --retry 2 'https://jperpetuo.github.io/cinderfall-bastion/' | cmp - work/pages/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: work/pages
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/testes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: https://jperpetuo.github.io/cinderfall-bastion/testes/
+    steps:
+      - name: Refuse stale builds or a changed production branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STABLE: ${{ needs.build.outputs.stable }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$STABLE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/testes" --jq .sha)" = "$GITHUB_SHA"
+      - uses: actions/deploy-pages@v4
+      - name: Verify both live pages and the preview revision
+        env:
+          SITE: https://jperpetuo.github.io/cinderfall-bastion
+          HOME_DIGEST: ${{ needs.build.outputs.home }}
+          PREVIEW_DIGEST: ${{ needs.build.outputs.preview }}
+        run: |
+          set -euo pipefail
+          for attempt in {1..12}; do
+            if curl -fsSL "$SITE/testes/versao.txt?v=$GITHUB_SHA" | grep -Fxq "$GITHUB_SHA"; then
+              curl -fsSL --retry 2 "$SITE/?v=$GITHUB_SHA" -o home.html
+              curl -fsSL --retry 2 "$SITE/testes/?v=$GITHUB_SHA" -o preview.html
+              echo "$HOME_DIGEST  home.html" | sha256sum -c -
+              echo "$PREVIEW_DIGEST  preview.html" | sha256sum -c -
+              echo "$SITE/testes/ verified at $GITHUB_SHA"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::The new preview is not visible yet."
+          exit 1
