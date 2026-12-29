@@ -74,7 +74,11 @@ const ref = execFileSync('git', ['rev-parse', '--verify', options.base + '^{comm
 // descendants. A new baseline must not inherit permission to edit Seer and Warden.
 const baseBlob = execFileSync('git', ['rev-parse', '--verify', ref + ':bestiary.js'],
   { encoding: 'utf8' }).trim();
-const allowedChanges = new Set(baseBlob === '07e739715536a27c082746d53bc757b474fa8230'
+// The feedback round of 2026-12-28 asks for a graphics pass on every enemy that
+// keeps today's designs, so it reopens both on the asset merged at c2dfd9e.
+const reopened = new Set(['07e739715536a27c082746d53bc757b474fa8230',
+  'e8ffc0782de02b1cec9a180e19c746a836e00d7e']);
+const allowedChanges = new Set(reopened.has(baseBlob)
   ? ['reaper', 'seer', 'titan']
   : ['reaper']);
 const before = unpack(execFileSync('git', ['cat-file', 'blob', baseBlob],

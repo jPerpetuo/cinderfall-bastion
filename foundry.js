@@ -137,7 +137,7 @@ export function makeFoundry(scene,mat){
           q.x+=n*.083+m*.026;
           vec3 c=texture2D(thermalMap,q).rgb;
           float k=smoothstep(.31,.68,.63*n+.37*m);
-          c*=heat*mix(.55,1.3,k);
+          c*=heat*mix(.16,.98,k);
           c.gb+=vec2(.34,.068)*smoothstep(.41,.63,n*m*1.6);
           c*=.42+.58*smoothstep(.01,.14,min(st.x,1.-st.x));
           gl_FragColor=vec4(c,1.);
@@ -166,7 +166,7 @@ export function makeFoundry(scene,mat){
   }
   function at(transform,draw){const p=xf;xf=p.clone().multiply(transform);draw();xf=p}
   const vv=vec(0,0,0),nn=vec(0,0,0),aa=vec(0,0,0),bb=vec(0,0,0);
-  function face(id,p,q,r,s,tint=1,uv){
+  function face(id,p,q,r,s,tint=1,uv,normals){
     aa.set(q[0]-p[0],q[1]-p[1],q[2]-p[2]);
     bb.set(r[0]-p[0],r[1]-p[1],r[2]-p[2]);
     nn.crossVectors(aa,bb).normalize();
@@ -177,6 +177,7 @@ export function makeFoundry(scene,mat){
     const a=group(id),col=typeof tint==='number'?[tint,tint,tint]:tint;
     function emit(k,i){
       vv.set(k[0],k[1],k[2]).applyMatrix4(xf);
+      if(normals)nn.set(...normals[i]).transformDirection(xf);
       a.push(vv.x,vv.y,vv.z,nn.x,nn.y,nn.z,uv?uv[2*i]:k[u]*.34,uv?uv[2*i+1]:k[v]*.34,col[0],col[1],col[2]);
     }
     emit(p,0);emit(q,1);emit(r,2);
@@ -200,16 +201,25 @@ export function makeFoundry(scene,mat){
     solid(m,points.map(([x,y])=>[x,y,z+d/2]),points.map(([x,y])=>[x,y,z-d/2]),col,edge);
   }
   function box(m,x,y,z,w,h,d,col=1,cut=0){
-    const l=x-w/2,r=x+w/2,b=y-h/2,t=y+h/2;
-    if(!cut)plate(m,[[l,b],[r,b],[r,t],[l,t]],z,d,col);
-    else{
-      cut=Math.min(cut,w*.49,h*.49);
-      plate(m,[[l+cut,b],[r-cut,b],[r,b+cut],[r,t-cut],[r-cut,t],[l+cut,t],[l,t-cut],[l,b+cut]],z,d,col);
-    }
+    cut=Math.min(cut,w*.49,h*.49);
+    const outline=(e,Z)=>{
+      const l=x-w/2+e,r=x+w/2-e,b=y-h/2+e,t=y+h/2-e,k=cut-e*.59;
+      return (k>.002?[[l+k,b],[r-k,b],[r,b+k],[r,t-k],[r-k,t],[l+k,t],[l,t-k],[l,b+k]]:[[l,b],[r,b],[r,t],[l,t]]).map(p=>[...p,Z]);
+    };
+    // Chamfer towards the viewer, wide enough to catch the furnace at a distance.
+    const e=Math.min(.035,.13*Math.min(w,h),.4*d);
+    if(e<.006){solid(m,outline(0,z+d/2),outline(0,z-d/2),col);return}
+    const lip=outline(0,z+d/2-e),top=outline(e,z+d/2),n=lip.length;
+    if(top.length!==n){solid(m,outline(0,z+d/2),outline(0,z-d/2),col);return}
+    solid(m,lip,outline(0,z-d/2),col);
+    for(let i=1;i<n-1;i++)face(m,top[0],top[i],top[i+1],null,col);
+    for(let i=0;i<n;i++){const j=(i+1)%n;face(m,top[i],lip[i],lip[j],top[j],col)}
   }
   function tube(m,p,q,r,s=r,n=10,col=1,caps=true){
     const dir=vec(q[0]-p[0],q[1]-p[1],q[2]-p[2]).normalize();
     const u=vec(0,0,0).crossVectors(dir,Math.abs(dir.z)<.85?vec(0,0,1):vec(0,1,0)).normalize(),v=vec(0,0,0).crossVectors(dir,u);
+    if(n>6)n=Math.min(30,Math.round(n*1.7));
+    const spoke=i=>{const x=cos(i*TAU/n),y=sin(i*TAU/n);return [x*u.x+y*v.x,x*u.y+y*v.y,x*u.z+y*v.z]};
     const ring=(P,R,i)=>{
       const x=R*cos(i*TAU/n),y=R*sin(i*TAU/n);
       return [P[0]+x*u.x+y*v.x,P[1]+x*u.y+y*v.y,P[2]+x*u.z+y*v.z];
@@ -217,7 +227,7 @@ export function makeFoundry(scene,mat){
     let a=ring(p,r,0),b=ring(q,s,0);
     for(let i=1;i<=n;i++){
       let c=ring(p,r,i),d=ring(q,s,i);
-      face(m,a,c,d,b,col);
+      face(m,a,c,d,b,col,undefined,n>4?[spoke(i-1),spoke(i),spoke(i),spoke(i-1)]:undefined);
       if(caps){face(m,p,c,a,null,col);face(m,q,b,d,null,col)}
       a=c;b=d;
     }

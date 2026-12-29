@@ -114,6 +114,15 @@ def refine(tri,fields):
     a=(key>>32).astype(int);b=(key&(2**32-1)).astype(int);n=len(fields[0]);m=inv+n
     out=[np.concatenate([f,(f[a]+f[b])/2]) for f in fields]
     return np.concatenate([np.stack([tri[:,0],m[:,0],m[:,2]],1),np.stack([m[:,0],tri[:,1],m[:,1]],1),np.stack([m[:,2],m[:,1],tri[:,2]],1),m]),out,a
+def bulge(tri,p,mid,first,k=.62):
+    # Phong tessellation: pull the new edge points towards the tangent planes of
+    # both ends, so rings, lenses and horns gain a round section when refined.
+    n=facing(p,tri);e=np.sort(np.stack([tri[:,[0,1]],tri[:,[1,2]],tri[:,[2,0]]],1),axis=2).reshape(-1,2);key=np.unique(e[:,0].astype(np.int64)*2**32+e[:,1])
+    a=(key>>32).astype(int);b=(key&(2**32-1)).astype(int);m=(p[a]+p[b])/2
+    crisp=ramp((n[a]*n[b]).sum(1),.1,.5)
+    lift=(((p[a]-m)*n[a]).sum(1)[:,None]*n[a]+((p[b]-m)*n[b]).sum(1)[:,None]*n[b])*.5
+    out=mid.copy();out[first:]=m+k*crisp[:,None]*lift
+    return out
 def armature(label,offset,bones):
     collection=bpy.data.collections.new(label)
     scene.collection.children.link(collection)
@@ -1030,7 +1039,7 @@ def beast(kind,offset):
         hp=loc[used];hs=uv[used];hm=machine[used];hr=red[used]|flex[used];hw=mass[used];hc=hue[used,:3];ht=flow[used]
         thick=wide[used]>9
         big=thick[t].all(1);fine,(hp2,hs2,hw2,hc2,ht2),_=refine(t[big],[hp,hs,hw,hc,ht]);n2=len(hp2);grow=lambda x:np.concatenate([x,x[_]])
-        hm,hr,thick=grow(hm),grow(hr),grow(thick);hp,hs,hw,hc,ht=hp2,hs2,hw2,hc2,ht2;t=np.concatenate([fine,t[~big]])
+        hm,hr,thick=grow(hm),grow(hr),grow(thick);hp2=bulge(t[big],hp,hp2,len(hp));hp,hs,hw,hc,ht=hp2,hs2,hw2,hc2,ht2;t=np.concatenate([fine,t[~big]])
         slot=(hs[:,0]>=.5)*1+(hs[:,1]>=.5)*2
         kd=KDTree(len(hp));
         for i,v in enumerate(hp.tolist()):kd.insert(v,i)
@@ -1089,8 +1098,8 @@ def beast(kind,offset):
         print(label,'fused hide',sum(len(o[1]) for o in skins),'hard parts',len(used),flush=True)
         return V,np.concatenate(Q),np.column_stack([C,np.ones(n)]),U,[(order[a],order[b],float(k)) for a,b,k in zip(first,second,w)]
     palette={
-      'seer':dict(skin=(0xb3b0ac,0x7c7a80,0x57485c),vein=0x352b45,meat=(0x3d0f16,0x86302f),fat=0xb5a797,pus=0x9c965f,bone=(0xd6cbb6,0x978976),horn=(0x34303c,0x68616a),bias=-.10,gut=(0x8f6470,0x4e2440)),
-      'titan':dict(skin=(0x8b8075,0x4e4542,0x40333a),vein=0x33242a,meat=(0x43100c,0x9c3c22),fat=0xa78558,pus=0xa3864a,bone=(0xb5a07b,0x776245),horn=(0x322b29,0x665848),bias=.02,gut=(0x7d4a3a,0x4a1f22))}
+      'seer':dict(skin=(0x968f88,0x625c64,0x42364a),vein=0x2a2238,meat=(0x3d0b12,0x8a2a2a),fat=0x9c8c78,pus=0x9c965f,bone=(0xbfb196,0x7d6f5c),horn=(0x34303c,0x68616a),bias=-.10,gut=(0x8f6470,0x4e2440)),
+      'titan':dict(skin=(0x7f7268,0x4a403d,0x382c33),vein=0x33242a,meat=(0x43100c,0x9c3c22),fat=0xa78558,pus=0xa3864a,bone=(0xb5a07b,0x776245),horn=(0x322b29,0x665848),bias=.02,gut=(0x7d4a3a,0x4a1f22))}
     print(label,'before processing',len(solid.tris),len(emission.tris),flush=True)
     # Eye centres after the craniometric deformation, in metres.
     eye={'seer':[(.060,-.430,2.647),(.041,-.448,2.742),(.062,-.420,2.770),(.082,-.392,2.798)],'titan':[(.073,-.466,2.639)]}[kind]
@@ -1150,15 +1159,21 @@ def bake(label,collection,rig,bones,main,hot,eye,cold=False,trim=False):
         rays=[Vector((sin(2.4*i)*math.sqrt(1-h*h),cos(2.4*i)*math.sqrt(1-h*h),h)) for i in range(8) for h in [1-2*(i+.5)/8]]
         for i in range(n):
             normal=Vector(norm[i]);p=Vector(xyz[i])+normal*.001
-            total=0.
+            total=wide=sky=0.
             for d in rays:
                 a=normal.dot(d)
                 if a<.12:continue
-                hit=bvh.ray_cast(p,d,.092)[3]
-                if hit is not None:total+=a*(1-hit/.092)
+                if trim:
+                    hit=bvh.ray_cast(p,d,.092)[3]
+                    if hit is not None:total+=a*(1-hit/.092)
+                    continue
+                # Two reaches: creases between tendons, then whole limbs and plates.
+                hit=bvh.ray_cast(p,d,.27)[3];sky+=a
+                if hit is not None:
+                    total+=a*max(0,1-hit/.075);wide+=a*(1-hit/.27)
             x,y,z=xyz[i]
             warm=max(0,1-math.hypot(x,z-1.996,y+.34)/.372)**2
-            c[i,:3]*=.30+.80*exp(-1.0*total)
+            c[i,:3]*=.30+.80*exp(-1.0*total) if trim else .10+1.04*(1-total/max(1e-6,sky))**2.1*(1-.62*wide/max(1e-6,sky))
             for e in gaze:
                 ray=e-Vector(xyz[i]);near=max(0,1-ray.length/.085)
                 if near>0:c[i,:3]+=np.array([.72,.17,.035] if not cold else [.62,.06,.09])*near*near*max(0,.35+.65*normal.dot(ray.normalized()))

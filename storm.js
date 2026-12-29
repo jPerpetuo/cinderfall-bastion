@@ -1,6 +1,7 @@
 import {bytes} from 'packed';
 import * as T from 'three';
 import {blight} from 'blight';
+import {flay} from 'hide';
 const tau=Math.PI*2,V=T.Vector3;
 
 // A rain seed denotes a collision, not a point on a moving camera rig.
@@ -256,16 +257,23 @@ function dress(scene,m,cam,rnd,clock){
      vec3 scales=texture2D(bile,st+vec2(clots.r)*.044).rgb;
      diffuseColor.rgb*=clamp(1.+(clots.b-.5)*1.8+(scales.g-.5)*2.,.32,1.53);
      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.056,.003,.002),smoothstep(.58,.72,scales.r)*.79);
+     // Old remains: the blood has browned and only the torn face is still red.
+     float marrow=(1.-castIron)*smoothstep(.10,.30,vColor.g);
+     float clot=smoothstep(.36,.62,clots.g*.55+scales.b*.45);
+     vec3 rot=mix(vec3(.016,.004,.004),vec3(.105,.013,.008),clot)*(.55+1.6*dot(vColor.rgb,vec3(.8,.2,0.)));
+     vec3 dry=diffuseColor.rgb*vec3(.40,.31,.24);
+     diffuseColor.rgb=mix(rot,dry,max(marrow,castIron));
    `).replace('#include <roughnessmap_fragment>',`
      #include <roughnessmap_fragment>
-     roughnessFactor=clamp(.17+castIron*.25+clots.g*.17+(scales.r-.5)*.37,.16,.62);
+     roughnessFactor=clamp(.36+castIron*.12+clots.g*.20+(scales.r-.5)*.42,.24,.78);
    `).replace('#include <metalnessmap_fragment>',`
      #include <metalnessmap_fragment>
      metalnessFactor=.013+.76*castIron;
    `).replace('#include <normal_fragment_maps>',`
      #include <normal_fragment_maps>
-     normal=normalize(normal+(clots-.5)*vec3(.41,.36,.31));
-   `)
+     normal=normalize(normal+(clots-.5)*vec3(.24,.22,.19));
+   `);
+   flay(s,'dermis','float mineral=marrow,forged=castIron,living=(1.-castIron)*(1.-marrow),soak=.38;')
  };
  function unpack([raw,rgb,faces]){
 
@@ -283,7 +291,7 @@ function dress(scene,m,cam,rnd,clock){
  const instances={nest:[],hook:[],arm:[],bones:[]};
  const ironDrops=[];
  const plane=new T.PlaneGeometry(1,1),decals=new Map();
- const transfer=vertical=>new T.MeshStandardMaterial({map:bloodMap(rnd,vertical),transparent:true,
+ const transfer=vertical=>new T.MeshStandardMaterial({map:bloodMap(rnd,vertical),color:0x58433e,transparent:true,
     depthWrite:false,roughness:.197,metalness:.063,normalMap:m.steel.normalMap,normalScale:new T.Vector2(.23,.22),
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
  const spray=transfer(true),pool=transfer(false);

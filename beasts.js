@@ -1,6 +1,7 @@
 // The Dredger and Widow. Sections are laid out in bind space (metres).
 // Render cost stays at two skinned draws per animal, including the organs.
 import * as T from 'three';
+import {flay,kindle} from 'hide';
 
 const V=T.Vector3,Q=T.Quaternion,PI=Math.PI,TAU=PI*2;
 const {sin,cos,abs,pow,max,min,hypot,exp,sqrt,floor}=Math;
@@ -163,7 +164,7 @@ function settle(b,g,tone){
 }
 function pattern(weaver,level){
  const skin=batch(),hot=batch(),joints=[],legs=[],tail=[];
- const near=level===0,far=level===2,budget=[1,.61,.36][level];
+ const near=level===0,far=level===2,budget=[1.85,.78,.36][level];
  function bone(name,parent,x,y,z){
    const id=joints.length;joints.push({name,parent,bind:new V(x,y,z)});return id
  }
@@ -179,7 +180,8 @@ function pattern(weaver,level){
  // material coordinates so scars and tendons survive even extreme flexion.
  function tube(owner,mat,path,segments=9,steps=6,style=0,tone=1){
    const m=surface[mat],b=m===3?hot:skin,c=pigment[mat];
-   const n=max(4,Math.round(segments*budget)),k=max(2,Math.round(steps*budget));
+   // Organs are few and always in sight, so they take a round section of their own.
+   const dense=m===3?1.7:budget,n=max(4,Math.round(segments*dense)),k=max(2,Math.round(steps*dense));
    const L=path.length-1,start=b.pos.length/3,serial=++skin.count,flesh=m===0,metal=m===2;
    // Reuse the medium organ mesh at every distance. Reserve its serial
    // before skipping it so surrounding noise stays identical.
@@ -222,10 +224,13 @@ function pattern(weaver,level){
        if(flesh){
          torn=ease(turb(X*4.3+3,Y*4.3,Z*4.3)*5.2+(mat==='hide'||mat==='shadow'?.24:.74));
          const fibre=noise3(sx*3.4+9,sy*3.4,t*2.6+serial)-.5;
-         edge+=.16*turb(X*8,Y*8,Z*8)-.05*torn+.17*fibre*(.35+.65*torn)
+         edge+=.16*turb(X*8,Y*8,Z*8)-.05*torn+.17*fibre*(.35+.65*torn);
+         // The near body can afford separate strands and folded skin.
+         if(near)edge+=.085*torn*(1-2*abs(noise3(sx*7+serial,sy*7,t*3.4)-.5)-.5)+.075*(1-torn)*(abs(turb(X*19,Y*19,Z*19))-.12)
        }else if(m===1){
          mark=turb(X*17,Y*17,Z*17);
-         edge+=.44*min(0,mark+.05)+.20*turb(X*7,Y*7+4,Z*7)+.07*(noise3(sx*5,sy*5,t*3+serial)-.5)
+         edge+=.44*min(0,mark+.05)+.20*turb(X*7,Y*7+4,Z*7)+.07*(noise3(sx*5,sy*5,t*3+serial)-.5);
+         if(near)edge+=.30*min(0,turb(X*37,Y*37,Z*37)+.09)-.05*abs(noise3(sx*8+serial,sy*8,t*2)-.5)
        }else if(metal)mark=turb(X*11,Y*11,Z*11)
        const dx=(a*sx*U.x+h*sy*W.x)*edge,dy=(a*sx*U.y+h*sy*W.y)*edge,dz=(a*sx*U.z+h*sy*W.z)*edge;
        const shade=tone*(m===3?2.6:(.84+.24*dy/max(a,h)+.12*cos(4*u+t*6))*(.62+.38*ease(9*t))*(style===2?.63+t*.59:1));
@@ -266,7 +271,9 @@ function pattern(weaver,level){
      const start=b.pos.length/3;
      for(let e=0;e<2;e++)for(let i=0;i<=n;i++){
        const [t,r]=list[j+e],u=i/n*TAU;p.copy(a).addScaledVector(d,t).addScaledVector(U,cos(u)*r).addScaledVector(W,sin(u)*r);
-       point(b,m,who(owner,p),p,c,(m===3?2.6:.8+.3*lattice(i,j,7)),i/n,.1+.8*sat(t))
+       // End caps take a flat projection, a fan would smear the finish into a star.
+       const cap=j===0||j+2===list.length,lid=cap?.45*r/max(list[1][1],list[list.length-2][1]):0;
+       point(b,m,who(owner,p),p,c,(m===3?2.6:cap?.86:.8+.3*lattice(i,j,7)),cap?.5+lid*cos(u):i/n,cap?.5+lid*sin(u):.1+.8*sat(t))
      }
      for(let i=0;i<n;i++){const q=start+i,r=q+n+1;b.tris.push(q,q+1,r,r,q+1,r+1)}
    }
@@ -603,7 +610,13 @@ function materialSet(weaver,strain,tears,beat){
  if(weaver)coat.color.setRGB(.82,.91,1.06);
  else if(strain===1)coat.color.setRGB(.71,.59,.5);
  else if(strain===2)coat.color.setRGB(1.03,1.27,1.32);
- coat.customProgramCacheKey=()=>'beast-skin-1';
+ coat.customProgramCacheKey=()=>'beast-skin-2';
+ radiant.customProgramCacheKey=()=>'beast-organ-1';
+ radiant.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 restPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrestPoint=position;');
+    shader.fragmentShader='varying vec3 restPoint;\n'+shader.fragmentShader;
+    kindle(shader,'restPoint',5.2)
+ };
  coat.onBeforeCompile=shader=>{
     shader.uniforms.scars={value:tears};shader.uniforms.beat=beat;
     shader.vertexShader='varying vec3 restPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrestPoint=position;');
@@ -627,6 +640,7 @@ function materialSet(weaver,strain,tears,beat){
       float fresnel=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
       totalEmissiveRadiance+=vec3(1.,.091,.021)*(.034*fresnel*exposed+.087*perfusion*beat);
      `);
+    flay(shader,'restPoint')
  };
  return [coat,radiant]
 }

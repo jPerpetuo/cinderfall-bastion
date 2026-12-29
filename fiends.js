@@ -1,6 +1,7 @@
 import {bestiary} from 'bestiary';
 import {reaper,createPlayer} from 'reaper';
 import {bytes} from 'packed';
+import {flay,kindle} from 'hide';
 import * as T from 'three';
 
 // The pelt, calcified plates, foundry iron and black horn share a UV atlas.
@@ -117,9 +118,9 @@ function surface(data,variant,hot,skin4){
     if(hot){
       color[j]=r*2.95;color[j+1]=g*2.61;color[j+2]=f*2.42
     }else{
-      color[j]=r*(burned?.77:pale?1.21:1.11);
-      color[j+1]=g*(burned?.59:pale?1.67:1.06);
-      color[j+2]=f*(burned?.56:pale?1.89:1.08)
+      color[j]=r*(burned?.68:pale?.96:.86);
+      color[j+1]=g*(burned?.51:pale?1.27:.79);
+      color[j+2]=f*(burned?.48:pale?1.42:.80)
     }
     if(!shared&&skin4){
       for(let m=0;m<4;m++){
@@ -141,6 +142,39 @@ function surface(data,variant,hot,skin4){
   g.computeVertexNormals();g.computeBoundingSphere();
   return g
 }
+// Organs are packed with few triangles. Split each one in four and pull the new points towards
+// the tangent planes of their neighbours, so the iris and the heart keep a round outline up close.
+// The Reaper's organs come dense enough and stay exactly as packed.
+function rounded(g){
+  const index=g.index.array,names=Object.keys(g.attributes),n=g.attributes.position.count,edges=new Map(),pairs=[],tris=[];
+  const mid=(a,b)=>{
+    const key=a<b?a*65536+b:b*65536+a;
+    let i=edges.get(key);
+    if(i===undefined){edges.set(key,i=n+pairs.length);pairs.push([a,b])}
+    return i
+  };
+  for(let i=0;i<index.length;i+=3){
+    const [a,b,c]=[index[i],index[i+1],index[i+2]],u=mid(a,b),v=mid(b,c),w=mid(c,a);
+    tris.push(a,u,w,u,b,v,w,v,c,u,v,w)
+  }
+  const out=new T.BufferGeometry(),P=g.attributes.position.array,N=g.attributes.normal.array;
+  for(const name of names){
+    const src=g.attributes[name],k=src.itemSize,rigid=name==='skinIndex'||name==='skinWeight';
+    const data=new src.array.constructor((n+pairs.length)*k);data.set(src.array);
+    // A shared edge point follows one of its ends, blending palettes could mix bones.
+    pairs.forEach(([a,b],i)=>{for(let j=0;j<k;j++)data[(n+i)*k+j]=rigid?src.array[a*k+j]:(src.array[a*k+j]+src.array[b*k+j])/2});
+    out.setAttribute(name,new T.BufferAttribute(data,k,src.normalized))
+  }
+  const p=out.attributes.position.array;
+  pairs.forEach(([a,b],i)=>{
+    const m=(n+i)*3,A=a*3,B=b*3;let da=0,db=0,same=0;
+    for(let j=0;j<3;j++){da+=(P[A+j]-p[m+j])*N[A+j];db+=(P[B+j]-p[m+j])*N[B+j];same+=N[A+j]*N[B+j]}
+    const k=.31*smooth((same-.1)/.4);
+    for(let j=0;j<3;j++)p[m+j]+=k*(da*N[A+j]+db*N[B+j])
+  });
+  out.setIndex(tris);out.computeVertexNormals();out.computeBoundingSphere();
+  return out
+}
 function build(kind,variant){
   materials();
   const source=bestiary[kind],root=new T.Group(),anchors={},nodes={};
@@ -153,7 +187,7 @@ function build(kind,variant){
     (nodes[parent]||root).add(j)
   }
   const [opaque,medium,distant,emissive]=source.skins.map((d,i)=>surface(d,variant,i===3,kind==='reaper'?reaper.skins[i]:null));
-  return {root,opaque,medium,distant,emissive};
+  return {root,opaque,medium,distant,emissive:kind==='reaper'?emissive:rounded(emissive)};
 }
 
 // Position-based articulated death simulation in local bind units. Each skeletal
@@ -396,9 +430,10 @@ export function makeFiend(kind='reaper',variant=0){
       float heat=smoothstep(.21,.77,vessels*.57+.74*crease);
       diffuseColor.rgb*=mix(1.,.29+heat*1.11,core);
       diffuseColor.g+=core*heat*heat*.27;
-    `)
+    `);
+    kindle(shader,'organPos',4.6)
   };
-  glow.customProgramCacheKey=()=>'vascular-organ-1';
+  glow.customProgramCacheKey=()=>'vascular-organ-2';
   skin.onBeforeCompile=shader=>{
     shader.uniforms.perfusion=perfusion;
     shader.uniforms.wounds={value:wounds};
@@ -457,10 +492,11 @@ export function makeFiend(kind='reaper',variant=0){
         vec3 skyKick=vec3(.47,.59,.76)*high;
         vec3 rustKick=vec3(.48,.172,.063)*low;
         float veinRelief=.57+.66*sampledDiffuseColor.g;
-        totalEmissiveRadiance+=fibre*(skyKick+rustKick+vec3(.07,.075,.081))*
-             (1.18+.46*cranium)*veinRelief;
+        // The lamps of each hall do the lighting. This only keeps the mass readable.
+        totalEmissiveRadiance+=fibre*(skyKick+rustKick*.6+vec3(.05,.055,.062))*
+             (.30+.16*cranium)*veinRelief*(1.-.72*hollow);
         float wetHighlight=pow(max(0.,dot(normal,normalize(kilnKey+normalize(vViewPosition)))),23.);
-        totalEmissiveRadiance+=vec3(.08,.112,.166)*wetHighlight*(1.13-roughnessFactor);
+        totalEmissiveRadiance+=vec3(.030,.037,.046)*wetHighlight*(1.13-roughnessFactor);
         // A short-range fit to the red channel of a diffusion profile.
         // Thick muscle scatters mainly at the terminator. Thin torn edges
         // transmit a second lobe from lights on the far side of the skin.
@@ -479,7 +515,8 @@ export function makeFiend(kind='reaper',variant=0){
             reflectedLight.directDiffuse += directLight.color*scatterTint*(edgeFlux*edgeFlux+.67*back);
           }
 
-      `))
+      `));
+    flay(shader,'anatomical')
   };
 
   root.traverse(o=>{if(o.isBone)rig[o.name]=o});
