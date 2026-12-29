@@ -1,0 +1,51 @@
+name: Testes no Pages
+on:
+  push:
+    branches: [testes]
+permissions:
+  contents: read
+concurrency:
+  group: pages-testes
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: read
+      deployments: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Check the current Pages source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pages" --jq '{build_type,source,html_url,status,cname}'
+          gh api "repos/$GITHUB_REPOSITORY/environments/github-pages" --jq '{deployment_branch_policy,protection_rules:[.protection_rules[].type]}' || true
+          gh api "repos/$GITHUB_REPOSITORY/environments/github-pages/deployment-branch-policies" --jq '.branch_policies[].name' || true
+      - run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+      - run: npm run rig:check
+      - run: npm test
+      - run: npm run test:pages
+      - name: Keep the public build at the root and place the preview under /testes/
+        run: |
+          set -euo pipefail
+          mkdir -p work/pages
+          git archive origin/main:docs | tar -x -C work/pages
+          test -s work/pages/index.html
+          test ! -e work/pages/testes
+          cp -R work/site work/pages/testes
+          git show origin/main:docs/index.html | cmp - work/pages/index.html
+          node tools/check-pages.cjs work/pages/testes
+          git rev-parse origin/main
+          curl -fsSL --retry 2 'https://jperpetuo.github.io/cinderfall-bastion/' | cmp - work/pages/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: work/pages
