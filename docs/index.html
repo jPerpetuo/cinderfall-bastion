@@ -1,7 +1,9 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#05070a">
 <title>CINDERFALL • Bastion</title>
 <!-- Three.js
 The MIT License
@@ -145,8 +147,8 @@ output{font:normal .93em Consolas,monospace;width:4em;text-align:right;color:var
 }
 @media(max-height:280px){#menu{justify-content:flex-start}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
-#guide,.page{padding:4px 30px 18px;overflow:auto;max-height:calc(90vh - 210px);scrollbar-width:thin;scrollbar-color:#636e7c #13191f}
-#guide{max-height:calc(90vh - 95px)}
+#guide,#thumbs,.page{padding:4px 30px 18px;overflow:auto;max-height:calc(90vh - 210px);scrollbar-width:thin;scrollbar-color:#636e7c #13191f}
+#guide,#thumbs{max-height:calc(90vh - 95px)}
 #prefs nav{display:flex;gap:22px;padding:0 30px;background:#090e1577;border-bottom:1px solid #ffffff18}
 #prefs nav button{font-size:12px;white-space:nowrap;letter-spacing:.13em;line-height:3.35;border-bottom:2px solid transparent;color:#b2bbca}
 #prefs nav button.active{color:var(--lit);border-color:var(--red)}
@@ -171,14 +173,77 @@ output{font:normal .93em Consolas,monospace;width:4em;text-align:right;color:var
 #prefs #defaults:hover{color:var(--lit)}
 @media(max-width:540px){#prefs label{font-size:12px}#prefs nav,.page,#guide,#prefs .status{padding-left:14px;padding-right:14px}#prefs nav{gap:13px}#prefs nav button{font-size:10px}#prefs select{min-width:120px;max-width:48%;font-size:11px}#prefs .status{flex-wrap:wrap}#prefs #backend{display:none}}
 @media(max-height:510px){#modal header{padding:8px 20px}#prefs .status{padding:7px 20px}.page{max-height:calc(95vh - 150px)}#prefs #backend{display:none}}
+/* Thumb controls. --u scales the whole cluster to the size of the glass. */
+#touch{--u:1;position:fixed;inset:0;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;
+ --l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px);--b:env(safe-area-inset-bottom,0px);--t:env(safe-area-inset-top,0px)}
+body:not([data-touch="1"]) #touch,body:not([data-mode="play"]) #touch{display:none}
+#touch [data-act]{position:absolute;width:calc(var(--d)*var(--u)*1px);height:calc(var(--d)*var(--u)*1px);
+ right:calc(var(--r) + (var(--x) - var(--d)/2)*var(--u)*1px);bottom:calc(var(--b) + (var(--y) - var(--d)/2)*var(--u)*1px);
+ display:grid;place-items:center;border-radius:50%;color:#ece4d8;opacity:.8;
+ background:radial-gradient(circle at 50% 36%,#2a211b8c,#0a0706a6 72%);
+ box-shadow:inset 0 0 0 1px #e9dccb3d,0 2px 10px #0008;transition:opacity .12s,transform .08s}
+/* A finger covers more than the ring it aims for. */
+#touch [data-act]:before{content:"";position:absolute;inset:calc(var(--u)*-7px);border-radius:50%}
+#touch svg{pointer-events:none;overflow:visible}
+#touch .icon{grid-area:1/1;width:62%;height:62%}
+#touch .rim{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:#e9dccb55;stroke-width:1.6}
+#touch .rim .fill{stroke:var(--gauge);stroke-width:3.2}
+.icon{fill:currentColor}
+#touch [data-act].down{opacity:1;color:#fff;transform:scale(.94);background:radial-gradient(circle,#7a260fd0,#2d0c05d0)}
+#touch [data-act="fire"]{--d:96;--x:92;--y:92;--gauge:#ff9a5c;opacity:.88}
+#touch [data-act="fire"] .icon{width:50%;height:50%}
+#touch [data-act="Space"]{--d:68;--x:46;--y:196}
+#touch [data-act="ShiftLeft"]{--d:68;--x:190;--y:62;--gauge:#9fd0dd}
+#touch [data-act="KeyQ"]{--d:60;--x:156;--y:170}
+#touch [data-act="KeyQ"] .icon{width:74%;height:74%}
+#touch [data-act="pause"]{--d:40;top:calc(var(--t) + 12px);right:calc(var(--r) + 16px);bottom:auto;opacity:.55}
+#touch[data-weapon="1"] [data-act="fire"]{--gauge:#c9e6ee}
+#touch[data-low="1"] [data-act="fire"]{--gauge:#ff4f34}
+#touch[data-dashes="0"] [data-act="ShiftLeft"] .icon{opacity:.35}
+/* The swap button shows the weapon it would bring up. */
+#touch[data-weapon="0"] .shotgun,#touch[data-weapon="1"] .plasma{display:none}
+#stick{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;opacity:.34;transition:opacity .15s;
+ transform:translate(calc(var(--l) + var(--u)*104px),calc(100vh - var(--b) - var(--u)*100px))}
+@supports(height:100dvh){#stick{transform:translate(calc(var(--l) + var(--u)*104px),calc(100dvh - var(--b) - var(--u)*100px))}}
+#stick.held{opacity:.85}
+#gap{position:absolute;width:var(--l);height:0}
+#stick:before,#stick i{content:"";position:absolute;border-radius:50%}
+#stick:before{inset:calc(var(--u)*-54px);background:radial-gradient(circle,#0000 40%,#0b0807a0);box-shadow:inset 0 0 0 1.5px #d9c7b266,inset 0 0 0 4px #0006}
+#stick i{inset:calc(var(--u)*-24px);background:radial-gradient(circle at 50% 38%,#6b625acc,#241f1cdd);box-shadow:inset 0 0 0 1.5px #e7dccb88,0 2px 9px #000b}
+#turn{display:none;position:fixed;inset:0;z-index:8;background:#050607;place-content:center;justify-items:center;gap:20px;
+ font:700 15px/1.4 Arial,sans-serif;letter-spacing:.08em;color:#e7dfd4;text-align:center}
+#turn svg{width:58px;height:58px;fill:none;stroke:var(--red);stroke-width:2}
+@media(orientation:portrait){body[data-touch="1"][data-mode="play"] #turn{display:grid}}
+#thumbs label span{display:flex;align-items:center;gap:12px}#thumbs .icon{width:24px;height:24px;color:#e7dfd4}
+body[data-touch="1"] .mouse{display:none!important}
+body:not([data-touch="1"]) .thumb{display:none!important}
+@media(pointer:coarse){#prefs nav button{min-height:44px}#prefs label,#thumbs label{min-height:44px}#close{min-width:44px;min-height:44px}footer button{min-height:44px}#prefs #defaults{min-height:36px}}
+@media(pointer:coarse) and (max-height:440px){.page{max-height:calc(95vh - 176px)}#difficulty button{width:3.6em;height:3.6em}}
 </style>
-<link rel="preload" as="fetch" crossorigin href="assets/bestiary.dfdf0e2eeaf8d6c3.bin">
-<link rel="preload" as="fetch" crossorigin href="assets/bastion.ed2c34d15856cb1d.bin">
+<link rel="preload" as="fetch" crossorigin href="assets/bestiary.055c11c2a6d5b586.bin">
+<link rel="preload" as="fetch" crossorigin href="assets/bastion.87b943d957944ec5.bin">
 <link rel="preload" as="fetch" crossorigin href="assets/blight.2e509a9038899c28.bin">
-<link rel="preload" as="fetch" crossorigin href="assets/vessel.75b761393041b013.bin">
+<link rel="preload" as="fetch" crossorigin href="assets/motion.e12a1aa88ac14c8d.bin">
+<link rel="preload" as="fetch" crossorigin href="assets/vessel.34d28901a880e37e.bin">
 </head>
 <body data-mode="title" data-level="1">
 <canvas id="frame" aria-label="First-person game"></canvas><canvas id="hud"></canvas>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-jump" viewBox="0 0 24 24"><circle cx="12" cy="5.4" r="2.3"/><path fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" d="M12 9.8V14.2M12 9.8L7.6 8.6L5.6 4.6M12 9.8L16.4 8.6L18.4 4.6M12 14.2L8 15.4L8.6 19M12 14.2L16 16L14.4 19.6"/><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6" d="M8 23.4H16M3.2 13.6V19M20.8 13.6V19"/></symbol>
+<symbol id="i-dash" viewBox="0 0 24 24"><circle cx="18.4" cy="5" r="2.35"/><path fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" d="M15.4 8.6L10.8 13.2M15.4 8.6L18.2 12L21.6 11.2M15.4 8.6L11 7.4L8.6 10M10.8 13.2L15 15.6L13.6 20.4M10.8 13.2L8 17.4L3.6 17.8"/><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6" d="M1 6H6M.4 10H4.4M1.4 14H5"/></symbol>
+<symbol id="i-fire" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M7.1 21.6V11.4C7.1 6.6 9.2 3.4 12 1.2C14.8 3.4 16.9 6.6 16.9 11.4V21.6ZM7.1 18.3V19.5H16.9V18.3Z"/></symbol>
+<symbol id="i-shotgun" viewBox="0 0 24 24"><path d="M.5 9.2L6.6 7.4H23.5V9.1H16.8V11.8H10.6L9.2 13H7.4L6.2 12.4L.9 15.2Z"/><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity=".7" d="M7.5 19.5H16.5M14.6 17.7L16.6 19.5L14.6 21.3"/></symbol>
+<symbol id="i-plasma" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M.6 7.4H15.4L16.2 6H20.4V7.4H23.4V9H20.4V10.4H18.2L17.4 12.2H14.6L13.4 16.2H9.9L11 12.2H7.2L3 14.6H.6ZM5 8.9V10.5H13.4V8.9Z"/><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity=".7" d="M7.5 19.5H16.5M14.6 17.7L16.6 19.5L14.6 21.3"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M6.4 4.5H10V19.5H6.4ZM14 4.5H17.6V19.5H14Z"/></symbol>
+</defs></svg>
+<div id="touch" data-weapon="0" data-dashes="2" data-low="0">
+<div id="stick"><i></i></div><span id="gap"></span>
+<div data-act="fire" role="button" aria-label="Fire"><svg class="rim" viewBox="0 0 100 100"><path d="M19.92 85.85A46.8 46.8 0 1 1 80.08 85.85"/><path class="fill" data-fill="ammo" pathLength="100" stroke-dasharray="100 200" d="M19.92 85.85A46.8 46.8 0 1 1 80.08 85.85"/><path d="M70.52 92.06A46.8 46.8 0 0 1 29.48 92.06"/></svg><svg class="icon" viewBox="0 0 24 24"><use href="#i-fire"/></svg></div>
+<div data-act="Space" role="button" aria-label="Jump"><svg class="rim" viewBox="0 0 100 100"><path d="M9.73 26.75A46.5 46.5 0 0 1 90.27 26.75M90.27 73.25A46.5 46.5 0 0 1 9.73 73.25"/></svg><svg class="icon" viewBox="0 0 24 24"><use href="#i-jump"/></svg></div>
+<div data-act="ShiftLeft" role="button" aria-label="Dash"><svg class="rim" viewBox="0 0 100 100"><path d="M3.31 46.74A46.8 46.8 0 0 1 45.11 3.46"/><path class="fill" data-fill="dash0" pathLength="100" stroke-dasharray="100 200" d="M3.31 46.74A46.8 46.8 0 0 1 45.11 3.46"/><path d="M54.89 3.46A46.8 46.8 0 0 1 96.69 46.74"/><path class="fill" data-fill="dash1" pathLength="100" stroke-dasharray="100 200" d="M54.89 3.46A46.8 46.8 0 0 1 96.69 46.74"/><path d="M95.78 59.73A46.8 46.8 0 0 1 4.22 59.73"/></svg><svg class="icon" viewBox="0 0 24 24"><use href="#i-dash"/></svg></div>
+<div data-act="KeyQ" role="button" aria-label="Swap weapon"><svg class="rim" viewBox="0 0 100 100"><path d="M9.73 26.75A46.5 46.5 0 0 1 90.27 26.75M90.27 73.25A46.5 46.5 0 0 1 9.73 73.25"/></svg><svg class="icon shotgun" viewBox="0 0 24 24"><use href="#i-shotgun"/></svg><svg class="icon plasma" viewBox="0 0 24 24"><use href="#i-plasma"/></svg></div>
+<div data-act="pause" role="button" aria-label="Pause"><svg class="icon" viewBox="0 0 24 24"><use href="#i-pause"/></svg></div>
+</div>
 <div id="shade"></div>
 <main id="menu">
 <section id="main" aria-label="Cinderfall Bastion">
@@ -242,12 +307,19 @@ output{font:normal .93em Consolas,monospace;width:4em;text-align:right;color:var
 <div id="guide">
 <label>Move <kbd>W A S D</kbd></label><label>Look / Fire <kbd>Mouse / Left click</kbd></label>
 <label>Jump / Double-jump <kbd>Space × 2</kbd></label><label>Dash / Air dash <kbd>Shift or right click</kbd></label>
-<label>Fire hook / Release <kbd>F</kbd></label><label>Jump off tether <kbd>Space</kbd></label>
 <label>Shotgun / Plasma <kbd>1 / 2</kbd></label><label>Swap weapon <kbd>Q or wheel</kbd></label>
 <label>Pause <kbd>Esc / P</kbd></label>
 <p>Plasma breaks a guard. Fire the shotgun into exposed cores at close range. Dash through a charging attacker or jump over a ground pulse. Red tanks explode on impact.</p>
-<p>Aim at solid terrain within 52 m and press F to latch on. Steer with WASD, then jump to carry your momentum. Follow the amber diamond between chambers.</p>
+<p>Follow the amber diamond between chambers.</p>
 <p>Take cover until the red edges fade. Blue pickups restore armor. Ammo orbs fly toward you when you get close.</p>
+</div>
+<div id="thumbs" hidden>
+<label>Move <kbd>Left thumb, anywhere</kbd></label><label>Look <kbd>Right thumb, anywhere</kbd></label>
+<label><span><svg class="icon" viewBox="0 0 24 24"><use href="#i-fire"/></svg>Fire</span> <kbd>Hold, and drag to aim</kbd></label><label><span><svg class="icon" viewBox="0 0 24 24"><use href="#i-jump"/></svg>Jump</span> <kbd>Tap twice to double-jump</kbd></label>
+<label><span><svg class="icon" viewBox="0 0 24 24"><use href="#i-dash"/></svg>Dash</span> <kbd>Also in the air</kbd></label><label><span><svg class="icon" viewBox="0 0 24 24"><use href="#i-plasma"/></svg>Swap weapon</span> <kbd>Shows the next one</kbd></label>
+<p>Every button on the right also steers the aim. Hold fire with one thumb and keep tracking.</p>
+<p>Plasma breaks a guard. Fire the shotgun into exposed cores at close range. Dash through a charging attacker or jump over a ground pulse. Red tanks explode on impact.</p>
+<p>On iPhone, use Share and Add to Home Screen to play without the browser bars.</p>
 </div>
 <div id="prefs" hidden>
 <nav aria-label="Settings sections">
@@ -257,10 +329,12 @@ output{font:normal .93em Consolas,monospace;width:4em;text-align:right;color:var
 <button data-page="input">Aim</button>
 </nav>
 <div id="video" class="page">
-<label>Quality preset<select id="preset"><option value="low">Low</option><option value="medium">Medium</option><option value="high" selected>High</option><option value="ultra">Ultra</option><option value="custom" disabled>Custom</option></select></label>
+<label>Quality preset<select id="preset"><option value="mobile">Mobile</option><option value="low">Low</option><option value="medium">Medium</option><option value="high" selected>High</option><option value="ultra">Ultra</option><option value="custom" disabled>Custom</option></select></label>
 <label>Anti-aliasing<select id="aa"><option value="off">Off</option><option value="smaa">SMAA 1×</option><option value="taa" selected>TAA</option><option value="msaa">MSAA 4×</option><option value="hybrid">Hybrid · TAA + MSAA 4×</option></select></label>
 <label>WebGPU motion vectors<input id="gpu" type="checkbox" checked></label>
 <label>Render scale<input id="quality" type="range" min="50" max="100" step="5" value="100"><output></output></label>
+<label>Adaptive resolution<input id="adaptive" type="checkbox"></label>
+<label>Model detail<select id="geometry"><option value="0">Reduced</option><option value="1" selected>Full</option></select></label>
 <label>Detail sharpening<input id="sharpness" type="range" min="0" max="125" value="66"><output></output></label>
 <label>Brightness<input id="light" type="range" min="55" max="155" value="100"><output></output></label>
 <label>Frame rate limit<select id="cap"><option value="0">Display sync</option><option value="30">30 FPS</option><option value="60" selected>60 FPS</option><option value="90">90 FPS</option><option value="120">120 FPS</option><option value="144">144 FPS</option><option value="165">165 FPS</option><option value="240">240 FPS</option></select></label>
@@ -282,19 +356,21 @@ output{font:normal .93em Consolas,monospace;width:4em;text-align:right;color:var
 <label>Combat and effects<input id="sfx" type="range" min="0" max="100" value="100"><output></output></label>
 <label>Ambience and weather<input id="ambience" type="range" min="0" max="100" value="74"><output></output></label>
 <label>Mute audio<input id="silence" type="checkbox"></label>
-<p class="help">Press M in combat to toggle audio. Headphones help locate approaching enemies.</p>
+<p class="help"><span class="mouse">Press M in combat to toggle audio. </span>Headphones help locate approaching enemies.</p>
 </div>
 <div id="input" class="page" hidden>
-<label>Mouse sensitivity<input id="sens" type="range" min="20" max="240" value="100"><output></output></label>
+<label>Aim sensitivity<input id="sens" type="range" min="20" max="240" value="100"><output></output></label>
 <label>Field of view<input id="fovy" type="range" min="55" max="93" value="69"><output></output></label>
-<label>Visor layout<select id="visor"><option value="stacked" selected>Vertical</option><option value="row">Horizontal</option></select></label>
+<label class="thumb">Aim assist<input id="assist" type="checkbox" checked></label>
+<label class="mouse">Visor layout<select id="visor"><option value="stacked" selected>Vertical</option><option value="row">Horizontal</option></select></label>
 <label>Invert vertical aim<input id="invert" type="checkbox"></label>
-<p class="help">Mouse movement uses raw input when available. Press Esc to release the pointer. If your browser blocks mouse capture, drag to aim or use the arrow keys.</p>
+<p class="help mouse">Mouse movement uses raw input when available. Press Esc to release the pointer. If your browser blocks mouse capture, drag to aim or use the arrow keys.</p>
 </div>
 <div class="status"><div><p id="antialias"></p><p id="backend"></p></div><span id="pixels"></span><button id="defaults">Reset all</button></div>
 </div></article></div>
+<div id="turn"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="17" rx="1.5"/><path d="M3 15C3 19 6 22 10 22L8 20M10 22L8 23.9"/></svg><span>Turn your phone sideways</span></div>
 <div id="loading"><svg viewBox="0 0 52 58" fill="#ff6027"><path d="M1 1L19 17 15 21 7 14 7 26 23 46 23 56 1 29ZM51 1 33 17 37 21 45 14 45 26 29 46 29 56 51 29ZM26 0 29 13 41 26 26 44 11 26 23 13ZM26 18 18 26 26 37 34 26Z" fill-rule="evenodd"/><path d="M26 21 29 26 26 34 23 26Z"/></svg><span id="phase">STARTING CINDERFALL</span></div>
 <script>window.addEventListener('error',event=>{if(event.message)document.getElementById('loading').textContent=event.message.slice(0,170)})</script>
-<script type="application/json" id="assets">{"bestiary":"assets/bestiary.dfdf0e2eeaf8d6c3.bin","bastion":"assets/bastion.ed2c34d15856cb1d.bin","blight":"assets/blight.2e509a9038899c28.bin","vessel":"assets/vessel.75b761393041b013.bin"}</script>
-<script defer src="assets/game.318b5c78abc8e509.js"></script>
+<script type="application/json" id="assets">{"bestiary":"assets/bestiary.055c11c2a6d5b586.bin","bastion":"assets/bastion.87b943d957944ec5.bin","blight":"assets/blight.2e509a9038899c28.bin","motion":"assets/motion.e12a1aa88ac14c8d.bin","vessel":"assets/vessel.34d28901a880e37e.bin"}</script>
+<script defer src="assets/game.16c2b59b1d7120a7.js"></script>
 </body></html>
