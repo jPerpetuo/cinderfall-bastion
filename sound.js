@@ -268,6 +268,27 @@ export function makeSound(cover=[],baking=false){
       burst(.01,1.8,34,620,4.6,4.4,.02,.8);
       for(let j=0;j<16;j++)burst(.05+rand()**1.5*1.3,.09,180,3600,.2+rand()*.5,6,.002,.7)
     });
+    // Something shifts under the plates before they give way.
+    synth('tremor',1.05,.3,({layer,burst})=>{
+      let a=0,b=0;
+      layer(0,1.05,(t,p)=>{
+        const n=white();a+=.05*(n-a);b+=.012*(a-b);
+        return ((a-b)*2.2+b*7)*(.35+.65*p)*Math.min(1,t/.18)*Math.min(1,(1-p)*9)*(.6+.4*Math.sin(t*61+3*Math.sin(t*17)))
+      });
+      for(let j=0;j<15;j++)burst(.1+.9*Math.sqrt(rand()),.03,240,2600,.12+.34*rand(),6,.001,.5)
+    });
+    // The deck splits and horn grinds up through it: a crack, then a run of dry snaps.
+    synth('spikes',1.5,.86,({layer,ring,burst})=>{
+      layer(0,.014,x=>{const u=x/.0015;return 3.2*(1-u)*Math.exp(-u)});
+      ring(.001,.42,158,42,2.1,15,5,1.3,1);burst(.001,.34,80,1500,4.2,5,.001,.75);
+      for(let j=0;j<24;j++){
+        const t=.015+.3*(j/24)**1.3+rand()*.02,v=1.5-t*2.6;
+        burst(t,.022+.02*rand(),700,6200,(.5+rand())*v,6,.0002,.6);
+        ring(t,.05,520+900*rand(),190+160*rand(),.24*v,16,6,1.1,2)
+      }
+      burst(.03,.5,220,2100,1.7,4,.05,.8);
+      for(let j=0;j<18;j++)burst(.35+rand()**1.4*1.05,.05,260,3400,.1+rand()*.34,6,.001,.7)
+    });
     // A pressure vessel: crack, fireball, then a long uneven rumble.
     synth('blast',3.3,.97,({layer,ring,burst})=>{
       layer(0,.03,x=>{const u=x/.0024;return 6.5*(1-u)*Math.exp(-u)});

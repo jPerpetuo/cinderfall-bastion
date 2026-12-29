@@ -152,6 +152,7 @@ The Hound and Weaver are built from joint-weighted muscle, tendon, chitin and or
 | blight.py, blight.js, storm.js | Environmental damage, instanced precipitation, splash crowns, ripples, lightning and ash |
 | webgpu-visibility.js, clarity.js, temporal-gl.js, smaa.js | Multisampled visibility, motion, temporal reconstruction and contrast-adaptive sharpening |
 | graphics.js, compression.js | WGSL compute texture synthesis, PBR materials and environment, shadow maps, GLSL lighting passes, deck reflections, atmospheric scattering, bloom and tone mapping |
+| upheaval.js | Deck plates that break loose and settle back, and the thorns that grow through them |
 | effects.js, equipment.js, sound.js | Pooled impact geometry, blood, fire wave, embers, projectiles, stains, pickups, Web Audio synthesis, spatial panning and room response |
 | vessel.py, vessel.json, breakage.js | Fractured pressure-vessel mesh, instance batches, ray contacts, detonation, loose shards, rubble and flesh |
 

@@ -1265,5 +1265,14 @@ export function makeWeapons(scene, camera) {
     sway.set(0,0);update(0,{});
   }
   reset();
-  return {update,fire:fireShot,reset};
+  // The gun is drawn by its own camera, with its own field of view. Find the point of
+  // the world, a given distance ahead, that shares a pixel with the end of the barrel.
+  function muzzle(index,cam,out,depth=.9){
+    bursts[index].updateWorldMatrix(true,false);
+    out.setFromMatrixPosition(bursts[index].matrixWorld)
+      .applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix);
+    const lens=cam.projectionMatrix.elements;
+    return out.set(out.x/lens[0]*depth,out.y/lens[5]*depth,-depth).applyQuaternion(cam.quaternion).add(cam.position)
+  }
+  return {update,fire:fireShot,reset,muzzle};
 }

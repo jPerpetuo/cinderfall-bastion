@@ -149,6 +149,88 @@ export function agedMetal(source,field,walk=false){
  return out
 }
 
+// How each 4 m deck module was laid: quarter turns and shade. A broken plate reads it
+// back so that it still matches the floor it came from.
+const COLS=40,ROWS=20,laid=new Uint8Array(COLS*ROWS*4);
+export const deckTable=new T.DataTexture(laid,COLS,ROWS);
+const lay=(x,z,turn,tint)=>{
+ const shifted=abs(x)>30&&abs(x)<46?2:0,i=4*(Math.round(x/4)+20+COLS*(Math.round((z-shifted)/4)+9));
+ laid[i]=turn*64;laid[i+1]=tint/1.275*255;laid[i+3]=255;deckTable.needsUpdate=true
+};
+// The walking surface, cut into loose plates. Everything is looked up from where the
+// plate rests, so the finish travels with it and closes without a seam.
+export function brokenDeck(source,field){
+ const out=agedMetal(source,field,true),aged=out.onBeforeCompile;
+ const dials=out.userData.dials={beat:{value:0},shut:{value:0},span:{value:3},ember:{value:0}};
+ // Blended materials stay out of the motion pass, which cannot see this displacement.
+ out.transparent=true;
+ out.onBeforeCompile=shader=>{
+   aged(shader);Object.assign(shader.uniforms,dials,{deckTable:{value:deckTable}});
+   shader.vertexShader=`attribute vec4 home;attribute vec2 rest;uniform float beat,shut,span;
+     varying vec3 vFlat;varying vec2 vSide;
+     vec3 plateAt;mat3 plateTurn;
+     void heave(){
+       float far=home.w,k=home.z,k2=fract(k*5.71),k3=fract(k*11.3);
+       float late=beat-.13*far,up=smoothstep(0.,.17,late);
+       // The rim heals first and the middle closes last.
+       float back=smoothstep((1.-far)*.5,(1.-far)*.5+.5,shut);
+       float loose=(1.-smoothstep(.6,1.,far))*.93+.07;
+       float amt=up*(1.-back)*loose;
+       float u=clamp(late/.44,0.,1.),hop=u*(1.-u)*4.*(.12+.42*k3)*loose;
+       vec2 dir=normalize(home.xy+vec2(k-.5,k2-.5)*.5+1e-4);
+       vec2 hinge=normalize(vec2(dir.y,-dir.x)+(vec2(k3,k)-.5)*1.1);
+       float tip=(.07+.42*k2*k2)*amt+hop*.55,c=cos(tip),s=sin(tip);
+       vec3 a=vec3(hinge.x,0.,hinge.y);
+       plateTurn=mat3(c+a.x*a.x*(1.-c),0.+a.z*s,a.z*a.x*(1.-c),
+                      -a.z*s,c,a.x*s,
+                      a.x*a.z*(1.-c),-a.x*s,c+a.z*a.z*(1.-c));
+       vec3 arm=vec3((position.x-home.x)*span*(1.-.035*amt),position.y+rest.x-rest.y,(position.z-home.y)*span*(1.-.035*amt));
+       plateAt=vec3(home.x*span,rest.y+.006+(.03+.3*k*k)*amt+hop,home.y*span)+plateTurn*arm;
+       if(rest.y<-50.)plateAt=vec3(0.,-80.,0.);
+       vFlat=(modelMatrix*vec4(position.x*span,rest.x,position.z*span,1.)).xyz;
+       vSide=vec2(position.y<-.001?1.:0.,-position.y);
+     }
+`+shader.vertexShader
+     .replace('#include <beginnormal_vertex>','heave();\n#include <beginnormal_vertex>\nobjectNormal=plateTurn*objectNormal;')
+     .replace('#include <project_vertex>','transformed=plateAt;vShopPos=vFlat;vShopNormal=abs(normal);\n#include <project_vertex>');
+   shader.fragmentShader=shader.fragmentShader
+     .replace('void main() {',`
+     varying vec3 vFlat;varying vec2 vSide;uniform sampler2D deckTable;uniform float ember;
+     vec2 plateCorner,plateSize,plateUv;vec3 plateBox;float plateTint;
+     void layPlate(){
+       float ax=abs(vFlat.x),shifted=ax>30.&&ax<46.?2.:0.;
+       vec2 cell=floor(vec2(vFlat.x,vFlat.z-shifted)*.25+.5),in_=vFlat.xz-cell*4.-vec2(0.,shifted);
+       vec4 entry=texture2D(deckTable,(cell+vec2(20.5,9.5))/vec2(40.,20.));
+       plateSize=vec2(3.992);plateTint=entry.a>.5?entry.g*1.275:.8;
+       // Plates beside the floor channel are narrower.
+       if(abs(cell.x)==3.&&abs(cell.y)<7.5){in_.x+=sign(cell.x)*.54;plateSize=vec2(2.92,3.99);}
+       float q=floor(entry.r*3.985+.01)*1.5707963,c=cos(q),s=sin(q);
+       in_=vec2(c*in_.x-s*in_.y,s*in_.x+c*in_.y);
+       plateCorner=in_/plateSize;plateUv=(plateCorner+.5)*plateSize*.25;plateBox=vec3(0.,1.,0.);
+     }
+     #define vCorner plateCorner
+     #define vSize plateSize
+     #define vBox plateBox
+     #define vMapUv plateUv
+     #define vNormalMapUv plateUv
+     #define vRoughnessMapUv plateUv
+     #define vMetalnessMapUv plateUv
+     void main() {
+       layPlate();`)
+     .replace('#include <color_fragment>',`#include <color_fragment>
+       diffuseColor.rgb*=plateTint;
+       // The raw break: dull aggregate and torn rebar, no finish.
+       vec3 crumb=texture2D(patinaField,vec2(vFlat.x+vFlat.z,vSide.y*1.6+vFlat.x*.4)*1.9).rgb;
+       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.15,.125,.108)*(.2+1.5*crumb.r*crumb.g),vSide.x);`)
+     .replace('#include <normal_fragment_begin>',`roughnessFactor=mix(roughnessFactor,.96,vSide.x);metalnessFactor*=1.-vSide.x;
+       #include <normal_fragment_begin>`)
+     .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+       totalEmissiveRadiance+=vec3(1.05,.115,.014)*ember*ember*vSide.x*smoothstep(.05,.3,vSide.y)*crumb.b*crumb.b*2.;`)
+ };
+ out.customProgramCacheKey=()=>'broken-deck-v1';
+ return out
+}
+
 export function terrain(scene,m){
  const aged={};for(const name of ['black','dark','steel','trim','paint','rust','concrete','deck'])aged[name]=agedMetal(m[name],m.field,name==='deck');
  
@@ -231,13 +313,16 @@ export function terrain(scene,m){
    for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){
      let a=x+(i-(nx-1)*.5)*4,b=z+(j-(nz-1)*.5)*4;
      if(x===0&&abs(a)===12&&abs(b)<29){
-       add('deck',a-Math.sign(a)*.54,-.18,b,2.92,.35,3.99,0,0,0,cube,.88);
+       add('deck',a-Math.sign(a)*.54,-.18,b,2.92,.35,3.99,0,0,0,cube,.88);lay(a,b,0,.88);
        let k=a+Math.sign(a)*1.45;
        face(lava,k,-.141,b,1.08,4);
        face(grid,k,-.006,b,1.03,3.96);
        for(let o of [-1,1])add('trim',k+o*.517,-.058,b,.096,.116,4);
        for(let o=-1;o<=1;o++)add('dark',k,-.067,b+o*1.333,1.05,.126,.095);
-     }else add('deck',a,-.15,b,3.992,.3,3.992,0,(r()*4|0)*PI/2,0,cube,.69+.39*r());
+     }else{
+       const turn=r()*4|0,tint=.69+.39*r();
+       add('deck',a,-.15,b,3.992,.3,3.992,0,turn*PI/2,0,cube,tint);lay(a,b,turn,tint)
+     }
      if(r()<.106)face(m.blood,a,.013,b,3+r()*4,2+r()*4,-PI/2,r()*6.28);
      if(dice()<.28&&abs(abs(a)-13)>.85)face(dice()<.63?oil:m.soot,a+.65,.01,b-.54,2+dice()*3,4+dice()*6,-PI/2,dice()*6.28);
    }

@@ -202,13 +202,13 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
      if(e.boss){calm();fx.burst(e.weak,'fire',110);snd.play('boom',e.pos);s.shake=.07}
      s.score+=(e.boss?2000:e.flying?175:100)*min(5,s.combo)+(weak?50:0);
      voice(e,'death');snd.play('gib',e.pos);fx.burst(e.center,'gib',63,dir);fx.splat(e.pos,1.25,dir);fx.plume(point,'gore',.93);slow=.046;
-     fx.bleed(point,dir,180,weak);vessels.scatter(e.center,'flesh',e.boss?20:force?14:8,dir,force?1.1:.62);
+     fx.bleed(point,dir,180,weak);fx.gush(e.center,dir,e.boss?2.1:1.15);vessels.scatter(e.center,'flesh',e.boss?20:force?14:8,dir,force?1.1:.62);
      if(spawned<s.total&&enemies.every(k=>k.dead))spawnAt=min(spawnAt,clock+1.32);
      drop('ammo',e.pos.x,e.pos.z,e.pos.y);
    }else if(!block)fx.bleed(point,dir,dmg,weak);
    if(!block&&!e.flying&&fx.roll()<(plasma?.24:.13)*(scene.userData.fxDensity??1)||e.dead===.00001)spatter(point,dir,e.dead?1.5:weak?1:.72);
    rock(e,dir,block?dmg*.4:dmg);
-  if(weak)fx.burst(point,'fire',3);
+  if(weak&&fx.roll()<.4)fx.burst(point,'fire',2);
   if(e.boss&&!e.dead&&((spawned===1&&e.hp<e.max*.79)||(spawned===2&&e.hp<e.max*.48)))spawnAt=min(spawnAt,clock+.48);
   if(e.boss&&!e.enraged&&!e.dead&&e.hp<e.max*.54){
     e.enraged=true;e.turns=2;e.delay=min(.54,e.delay);voice(e,'spawn');
@@ -244,6 +244,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
  // Reused only for synchronous ray work. Persisted impact impulses are cloned by hit().
  const from=new V(),jitter=new V(),plume=new V(),offset=new V(),impact=new V(),spot=new V();
  const bodyY=[.245,.482,.716],bodyR=[.9,.89,1.08];
+ const bore=out=>gun.muzzle?gun.muzzle(s.weapon,cam,out):out.set(.15,-.12,-.74).applyQuaternion(cam.quaternion).add(cam.position);
  function shoot(){
    const plasma=s.weapon===1;
    if(!plasma&&s.ammo<=0){change(1);return}
@@ -252,10 +253,10 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
    s.cool=plasma?.092:.82;s.flash=plasma?.077:.118;
    gun.fire(s.weapon);snd.play(plasma?'plasma':'shotgun');
    s.kick+=plasma?.007:.046;s.bend=plasma?.77:5.15;s.shake=plasma?.006:.034;
-   const origin=cam.position;from.set(.15,-.12,-.74).applyQuaternion(cam.quaternion).add(origin);
+   const origin=cam.position;bore(from);
    s.crit=false;s.kill=false;
    let hits=0;
-   plume.copy(origin).addScaledVector(aim,1.23).add(offset.set(.085,-.147,0).applyQuaternion(cam.quaternion));
+   plume.copy(from).addScaledVector(aim,.1);
    fx.plume(plume,plasma?'ion':'gun',plasma?.31:.81,aim);
    if(!plasma)fx.muzzle(plume,aim);
    for(let i=0;i<(plasma?1:16);i++){
@@ -286,7 +287,8 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
      const tank=vessels.probe(ray,closest);
      if(tank){target=null;closest=tank.d}
      ray.at(closest,impact);
-     if(plasma||i%3===0)fx.trace(from,impact,plasma);
+     // Point blank, slide the start back along its own line of sight. It stays on the barrel.
+     if(plasma||i%3===0)fx.trace(offset.copy(from).sub(origin).multiplyScalar(min(1,closest*.75)).add(origin),impact,plasma);
      if(tank){detonate(tank.o,jitter)}
      else if(target){
        hits++;hit(target,(plasma?16.75:13.75)*(crit?1.94:1)*(plasma?1:max(.35,min(1,1.43-closest*.04))),impact,crit,jitter)
@@ -359,7 +361,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
       // on long bounds, with a flatter, more readable arc for short pounces.
       const dy=e.target.y-e.origin.y;
       e.apex=min(e.boss?3.25:3.56,(e.boss?1.03:1.27)+.176*distance+.1*abs(dy));
-      e.impactFloor=zones.add(e,e.target,e.boss?5.45:3.78,lead)
+      e.impactFloor=zones.add(e,e.target,e.boss?5.45:3.78,lead,0,e.kind==='reaper'?'spikes':e.hound?'pounce':'')
     }
     if(name==='slam')e.impactFloor=zones.add(e,e.pos,5.4,lead)
  }
@@ -759,7 +761,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
   flash*=flash;
   lights.muzzle.intensity=flash*(s.weapon?1.18:3.47);lights.flash.intensity=flash*(s.weapon?44:330);
   lights.flash.position.copy(cam.position).addScaledVector(aim,1.46);
-  rope.draw();snd.condition(s.alive?s.hp:100);snd.listener(cam,dt);fx.update(dt,s.t,bolts)
+  rope.draw();snd.condition(s.alive?s.hp:100);snd.listener(cam,dt);fx.aim(bore(from));fx.update(dt,s.t,bolts)
  }
  // First-use projectiles and transparent effects have their own shader variants.
  // Submit them once during weapon warmup without advancing any combat clock.
@@ -769,6 +771,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
    rope.warm();fx.arrive(new V(0,0,6),2.75,'reaper');
    const kit=['ammo','shield'].map((type,i)=>fx.supply(type,new V(i-1,.4,6)));
    zones.add({},new V(0,0,8),2.75,1);zones.add({},new V(2,0,8),1,1);zones.tick(s,.22);
+   zones.add({},new V(0,0,5),2.5,.01,0,'spikes');zones.tick(s,.02);zones.tick(s,.2);
    fx.wave.start(new V(0,.08,7));fx.wave.reach(2);
    for(const kind of ['metal','stone','flesh'])vessels.scatter(new V(0,1,7),kind,2);vessels.tick(.001);
    return ()=>{rope.clear();fx.clear();calm();vessels.reset();zones.clear();s.danger=0;scene.remove(bolt,wave,...kit)}

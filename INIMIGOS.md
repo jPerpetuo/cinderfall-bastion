@@ -33,26 +33,42 @@ Feedback de quem joga, registrado em 29/12/2026 sobre a versão `fedadda` da bra
 | Tiros | Brasa e sangue nos inimigos. Branco elétrico pálido na arma de raio, no lugar do azul. |
 | Gancho | Desligado por enquanto. |
 
+### Depois de jogar a etapa 2
+
+| Tema | Decisão |
+| --- | --- |
+| Sons, explosão, onda de fogo, arma branca | Aprovados por enquanto. |
+| Sangue | Ainda parece uma bolha. Trocar por espirros finos e gotas, com mais gore. |
+| Golpe no chão | O círculo e a rachadura desenhada por cima do piso ficaram artificiais. O aviso vira uma névoa sutil, sem contorno. O piso quebra de verdade e se refaz depois de alguns segundos. |
+| Reaper | Ao fincar a garra, espinhos crescem do chão, ficam ali por um tempo e machucam quem encostar. |
+| Tiro de quem joga | Precisa sair da ponta da arma. |
+| Projéteis dos inimigos | Hoje todos jogam uma bola que só muda de cor. Cada um precisa de um ataque que faça sentido sair daquele bicho. |
+| Weaver | Cospe um líquido venenoso que causa dano ao longo do tempo. |
+
 ## Estado
 
 | Etapa | Situação |
 | --- | --- |
 | 1. Gancho e visor de celular | Na `testes` desde `a3cceb4`. |
-| 2. Sons e efeitos gerais | Pronta para teste de quem joga. |
-| 3. Inimigos, um por vez | A fazer. Cada um passa por prévia antes de publicar. |
+| 2. Sons e efeitos gerais | Na `testes` desde `363ad7f`. Jogada em 29/12/2026. |
+| 3. Ajustes da etapa 2 | Sangue em espirros, tiro na boca da arma, névoa, piso quebrado e espinhos do Reaper. Pronta para teste de quem joga. |
+| 4. Hound | A fazer. Sem projétil: bote, mordida e corrida. |
+| 5. Weaver | A fazer. Mesmo desenho, animação com todas as patas, cuspe de veneno com dano ao longo do tempo e poça no chão. |
+| 6. Seer | A fazer. Retrabalho simples. Proposta: um feixe que sai do olho, no lugar da bola. |
+| 7. Warden | A fazer. Refeito do zero. Proposta: canhão no lugar do braço, com tiro pesado que explode. Espera as imagens de referência. |
+| 8. Reaper | A fazer. Acabamento. Proposta: estilhaços de osso no lugar da bola. |
+
+Cada inimigo passa por prévia no cenário escuro antes de publicar.
 
 O que a etapa 2 deixou pronto para os próximos inimigos:
 
 - `fx.bleed` recebe ponto, direção e dano. O sangue sai por trás do alvo, respinga de volta e `spatter` mancha o que estiver atrás.
+- `zones.add(inimigo, ponto, raio, aviso, duração, tipo)` avisa com névoa e quebra o piso no golpe. O tipo `'spikes'` faz os espinhos do Reaper crescerem. `upheaval.js` desenha as placas e os espinhos.
 - `rock` e `sway`, em `battle.js`, inclinam o corpo inteiro em volta dos pés a cada acerto. Um modelo novo ganha isso sem trabalho extra, desde que o pivô continue no chão.
 - `vessels.scatter(ponto, 'metal' | 'stone' | 'flesh', quantidade, direção, força)` joga destroços soltos. No build com Rapier eles são corpos rígidos. No build comum usam um passo balístico simples.
 - `fx.wave` desenha a onda de fogo do Warden. O dano exige fogo aceso naquele ponto e linha livre até quem joga.
 - Efeitos sorteiam com `fx.roll()`. Assim uma partícula nova não muda o resultado de uma luta nos testes.
 
-## Ordem combinada
+## Publicação
 
-1. Gancho desligado e visor de celular novo.
-2. Sons e efeitos gerais: explosão, arma de raio, tiros, sangue, onda de fogo, chão rachando e Rapier nos estilhaços.
-3. Um inimigo por vez, do modelo à queda, com prévia no cenário escuro antes de publicar: Hound, Weaver, Seer, Warden e um acabamento no Reaper.
-
-Cada etapa vai para a `testes`. A `main` só recebe o que quem joga aprovar, uma coisa de cada vez.
+Cada etapa vai para a `testes`, na ordem da tabela de estado. A `main` só recebe o que quem joga aprovar, uma coisa de cada vez.

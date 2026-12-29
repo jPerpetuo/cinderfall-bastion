@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {solid,floor,boxes} from 'terrain';
 import {footprint,groundBuffer} from 'ground';
+import {upheaval} from 'upheaval';
 const {abs,min,max,hypot}=Math;
 const V=T.Vector3;
 
@@ -75,56 +76,44 @@ export function route(from,to,out){
  return out.set(cx(at),.01,cz(at))
 }
 
-// Ground warnings are generated at the committed impact point. Only an active
-// Oracle burn persists beyond the strike. A canceled cast leaves no damage.
+// Ground attacks. A low mist gathers where the blow is going to land, with no outline.
+// Then the deck breaks for real, and later closes again. Only an active burn and the
+// Reaper's thorns can hurt after the strike. A canceled cast leaves no damage.
 const at=new V();
 export function groundEffects(scene,mat,damage,fx,snd,throwDebris=null){
- const list=[],free=[],cooling=[];
+ const list=[],free=[],cooling=[],ground=upheaval(scene,mat);
+ // Looks here must not consume the dice that decide a fight.
+ let own=5113;const chance=()=>((own=Math.imul(own,1664525)+1013904223>>>0)/4294967296);
  const shader=new T.ShaderMaterial({
    transparent:true,depthWrite:false,premultipliedAlpha:true,
    uniforms:{stamp:{value:0},field:{value:mat.field},power:{value:0},hot:{value:0},span:{value:3},seen:{value:1}},
    vertexShader:`varying vec2 q;
     void main(){q=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-   // The deck itself gives way. Fissures run out from the middle and heat shows through
-   // them. The broken rim is there from the first frame, so the whole reach can be read.
+   // Before the blow: mist creeping over the plates. After it: the pit under them.
    fragmentShader:`varying vec2 q;uniform float stamp,power,hot,span,seen;uniform sampler2D field;
-    vec2 cell(vec2 p){return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453);}
     void main(){
      float r=length(q);if(r>1.)discard;
-     vec2 still=texture2D(field,q*span*.083).gb-.5;
-     vec2 p=q*span*1.05+still*1.15,home=floor(p),in_=p-home;
-     float near=8.,next=8.;vec2 slab=vec2(0.);
-     for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
-       vec2 g=vec2(float(x),float(y)),o=cell(home+g),d=g+o-in_;
-       float l=dot(d,d);
-       if(l<near){next=near;near=l;slab=o;}else if(l<next)next=l;
-     }
-     float gap=sqrt(next)-sqrt(near);
-     float churn=texture2D(field,q*span*.12-vec2(.09,.04)*stamp).r;
-     float grit=texture2D(field,q*span*.21+.37).r;
-     float grown=smoothstep(r-.3,r+.06,power*1.34);
-     // Uneven black gaps. Heat sits deep in the widest ones and never fills them.
-     float width=(.02+.075*power+.03*hot)*grown*(.25+1.7*grit*grit);
-     float fissure=1.-smoothstep(width*.6,width+.014,gap);
-     float deep=(1.-smoothstep(width*.06,width*.62,gap))*step(.004,width);
-     float lip=(1.-smoothstep(width,width+.12,gap))*grown;
-     float hair=(1.-smoothstep(.006,.022,abs(grit-.5)))*grown;
-     float edge=abs(r-.93-.075*still.y-.05*still.x);
-     float rim=1.-smoothstep(.006,.02,edge);
-     float rimHeat=exp(-edge*58.);
-     float pulse=.72+.28*sin(stamp*(7.+9.*power)-r*5.);
-     float heat=deep*(.05+.3*power+.65*power*power+1.15*hot)*(.1+1.5*churn*churn);
-     heat+=lip*(.012+.05*power+.13*hot)*churn+rimHeat*(.3+.5*power)*pulse*(.45+churn)*(1.-hot*.85);
-     heat+=(.01+.03*power+.05*hot)*churn*smoothstep(.1,.95,r);
-     vec3 c=mix(vec3(2.,.1,.008),vec3(4.1,.86,.06),clamp(heat*.42,0.,1.))*heat;
-     // Loose slabs settle at different heights, so each one takes its own shade.
-     float dark=max(max(fissure*.96,lip*.55),max(rim*.7,hair*.6));
-     dark=max(dark,grown*(.12+.46*slab.x)*(.5+.5*power));
-     float soft=smoothstep(0.,.045,1.-r)*seen;
-     gl_FragColor=vec4(c*soft,dark*soft);
+     vec2 w=q*span;
+     vec3 slow=texture2D(field,w*.047+vec2(.011,.017)*stamp).rgb;
+     vec3 fine=texture2D(field,w*.13-vec2(.021,.013)*stamp+slow.rg*.2).rgb;
+     float body=slow.r*.62+fine.g*.38;
+     float fog=smoothstep(.34,.72,body+.2-r*.33)*(1.-smoothstep(.45,1.,r+(slow.b-.5)*.5));
+     fog*=power*(1.-hot);
+     // Heat is only guessed through the mist, and grows as the blow comes near.
+     vec3 c=vec3(.125,.06,.047)*fog+vec3(.85,.085,.012)*fog*pow(fine.b,3.)*power*power*.5;
+     float shade=fog*.62;
+     vec3 still=texture2D(field,w*.071+.31).rgb,crust=texture2D(field,w*.37+still.rg*.3).rgb;
+     float pit=(1.-smoothstep(.5,.72,r+(still.g-.5)*.5))*hot;
+     float soot=(1.-smoothstep(.6,1.,r+(still.b-.5)*.3))*hot;
+     float churn=texture2D(field,w*.21+vec2(.03,-.02)*stamp).r;
+     // Coals sit in a few deep spots. The rest of the pit is black.
+     float coal=smoothstep(.62,.9,crust.r*.55+churn*.55)*power*(1.-smoothstep(.2,.6,r));
+     c=c*(1.-pit)+mix(vec3(1.3,.09,.007),vec3(3.6,.7,.05),coal)*coal*coal*pit;
+     shade=max(shade,max(pit*.985,soot*.6*crust.g));
+     gl_FragColor=vec4(c*seen,shade*seen);
     }`
  });
- function add(e,target,r,duration,persist=0){
+ function add(e,target,r,duration,persist=0,kind=''){
    // Keep the compiled program and texture bindings alive across encounters.
    let mesh=free.pop();
    if(!mesh){
@@ -138,24 +127,46 @@ export function groundEffects(scene,mat,damage,fx,snd,throwDebris=null){
    const patch=footprint(target.x,target.z,target.y,r),buffer=mesh.userData.surface;
    mesh.position.set(patch.x,patch.h+.04,patch.z);
    buffer.begin(patch.tiles.length);buffer.write(patch,mesh.position,.04);buffer.finish();
-   scene.add(mesh);list.push({mesh,patch,e,r,age:0,duration,persist,next:duration});
+   scene.add(mesh);list.push({mesh,patch,e,r,age:0,duration,persist,kind,next:duration,puff:0});
+   snd.play('tremor',mesh.position);
    return patch
  }
  function remove(i){const m=list[i].mesh;scene.remove(m);free.push(m);list.splice(i,1)}
- // A spent zone no longer hurts. Its cracks stay a moment and go cold.
- function cool(i){cooling.push({mesh:list[i].mesh,left:2.4});list.splice(i,1)}
+ // A spent zone no longer hurts by itself. The pit goes cold while the plates settle.
+ function cool(i){const v=list[i],left=v.kind==='spikes'?4.9:v.persist?1.5:2.9;cooling.push({mesh:v.mesh,left,all:left});list.splice(i,1)}
+ // Thorns cut whoever walks into them, then give a moment to get out.
+ let sting=0;
+ function prick(s,dt){
+   sting-=dt;const thorn=ground.touch(s.p,.396);
+   if(!thorn)return;
+   s.danger=max(s.danger,.9);
+   if(sting>0)return;
+   sting=.62;at.set(thorn.x,thorn.y+.4,thorn.z);damage(9,at)
+ }
  function tick(s,dt){
    s.danger=0;
    for(let i=cooling.length-1;i>=0;i--){
      const c=cooling[i],u=c.mesh.material.uniforms;c.left-=dt;
-     u.stamp.value=s.t;u.hot.value=max(0,c.left/1.2-1.1);u.power.value=min(1,c.left);u.seen.value=min(1,c.left*1.1);
+     u.stamp.value=s.t;u.hot.value=1;u.power.value=min(1,(c.left/c.all)**1.5);u.seen.value=min(1,c.left/1.1);
      if(c.left<=0){scene.remove(c.mesh);free.push(c.mesh);cooling.splice(i,1)}
    }
    for(let i=list.length-1;i>=0;i--){
      const v=list[i];v.age+=dt;const p=v.mesh.position,u=v.mesh.material.uniforms;
-     if(v.age>v.duration+v.persist){cool(i);continue}
+     // The strike always lands first, even when one step jumps past the whole life.
+     if(v.age>v.duration+v.persist&&v.next>v.duration){cool(i);continue}
      if((v.e.dead||v.e.stagger)&&v.age<v.duration){remove(i);continue}
-     u.stamp.value=s.t;u.power.value=min(1,v.age/v.duration);u.hot.value=v.age>=v.duration?1:0;
+     const warn=min(1,v.age/v.duration);
+     u.stamp.value=s.t;u.power.value=v.age<v.duration?warn**.6:1;u.hot.value=v.age>=v.duration?1:0;
+     if(v.age<v.duration){
+       // The mist has some body, so it can be seen from the side at eye level.
+       v.puff+=dt*(9+3.4*v.r)*(.35+.65*warn)*(scene.userData.fxDensity??1);
+       while(v.puff>1){
+         v.puff--;const a=chance()*6.283,far=v.r*.92*Math.sqrt(chance());
+         at.set(p.x+Math.cos(a)*far,p.y,p.z+Math.sin(a)*far);
+         const h=v.patch.height(at.x,at.z);
+         if(h===h){at.y=h+.32;fx.plume(at,'mist',1.15+.75*chance());if(chance()<.2*warn)fx.coals?.(at,1,1.5)}
+       }
+     }
      const distance=hypot(s.p.x-p.x,s.p.z-p.z);
      const gap=distance<v.r?abs(s.p.y-(v.patch.height(s.p.x,s.p.z)+.04)):Infinity;
      if(gap<1.09){
@@ -163,29 +174,34 @@ export function groundEffects(scene,mat,damage,fx,snd,throwDebris=null){
      }
      if(v.age>=v.next){
        if(v.next===v.duration){
-         fx.burst(p,'fire',23);snd.play('boom',p);throwDebris?.(p,'stone',12,null,.85);
-         // Dust jumps along the rim and flame through the cracks.
+         const thorns=v.kind==='spikes',small=v.kind==='pounce';
+         if(!thorns)fx.burst(p,'fire',small?9:23);snd.play(thorns?'spikes':'boom',p);throwDebris?.(p,'stone',small?7:12,null,.85);
+         ground.plates(v.patch,v.r*(small?.62:.94),v.persist+(thorns?3.9:small?1.1:1.9));
+         if(thorns)ground.thorns(v.patch,v.r*.93,3.6);
          for(let k=0;k<12;k++){
-           const a=k*2.4,far=v.r*(k%3?.9:.45);at.set(p.x+Math.cos(a)*far,p.y+.2,p.z+Math.sin(a)*far);
-           fx.plume(at,k%3?'dust':'flame',k%3?1.05:1.25)
+           const a=k*2.4,far=v.r*(k%3?.8:.4)*(small?.65:1);at.set(p.x+Math.cos(a)*far,p.y+.2,p.z+Math.sin(a)*far);
+           fx.plume(at,k%3||small||thorns?'dust':'flame',k%3?1.05:thorns?1.4:1.1)
          }
        }
        v.next+=.47;
-       if(distance<v.r*.94&&gap<.84)damage(13,p);
+       // A single blow is judged by the creature that throws it. Only a burn ticks here.
+       if(v.persist&&distance<v.r*.94&&gap<.84)damage(13,p);
        fx.plume(p,'impact',.63)
      }
      if(v.persist&&v.age>v.duration){
        // Standing fire over the whole burning area, at a steady rate.
        v.lick=(v.lick||0)+dt*17;
        while(v.lick>1){
-         v.lick--;const a=Math.random()*6.283,far=v.r*.9*Math.sqrt(Math.random());
+         v.lick--;const a=chance()*6.283,far=v.r*.9*Math.sqrt(chance());
          at.set(p.x+Math.cos(a)*far,p.y+.12,p.z+Math.sin(a)*far);
          const h=v.patch.height(at.x,at.z);if(h===h){at.y=h+.16;fx.plume(at,'flame',.8)}
        }
      }
    }
+   ground.tick(dt);prick(s,dt)
  }
- return {add,tick,clear(){
+ return {add,tick,ground,clear(){
+   ground.clear();sting=0;
    while(list.length)remove(0);
    while(cooling.length){const m=cooling.pop().mesh;scene.remove(m);free.push(m)}
  }}

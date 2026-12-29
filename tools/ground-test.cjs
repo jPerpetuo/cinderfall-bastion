@@ -82,6 +82,33 @@ module.exports=function groundTest(M,m,g){
   zones.add({stagger:true},upper,3.65,.5,3.25);
   zones.tick(s,.04);assert(!scene.getObjectByName('Attack / ground'));
 
+  // The Reaper's thorns stand on the deck, cut whoever touches them, spare the gaps
+  // and the middle, and leave nothing behind.
+  for(const [center,r] of [[new V(0,0,8),3.78],[new V(25,4.2,18),3.78],[new V(12,0,2),3.78]]){
+    zones.clear();hits=0;s.p.set(0,0,-30);
+    const patch=zones.add({},center,r,.3,0,'spikes');
+    zones.tick(s,.2);assert.equal(zones.ground.thickets.length,0);
+    // One long step may carry a zone past its whole life. The deck still has to break.
+    zones.tick(s,.2);zones.tick(s,.5);
+    assert.equal(zones.ground.live.length,1);assert(scene.getObjectByName('Attack / plates'));
+    const sharp=zones.ground.thickets[0].list.filter(k=>k.cuts);
+    assert(sharp.length>=6,'too few thorns: '+sharp.length);
+    for(const k of sharp){
+      near(k.y,patch.height(k.x,k.z));assert(!M.collision.solid(k.x,k.y+.2,k.z));
+      const d=Math.hypot(k.x-center.x,k.z-center.z);assert(d>.9&&d<r)
+    }
+    assert.equal(hits,0);
+    s.p.copy(center);zones.tick(s,.02);assert.equal(hits,0);
+    const k=sharp[0];s.p.set(k.x,k.y,k.z);
+    zones.tick(s,.02);assert.equal(hits,9);assert(s.danger>.8);
+    zones.tick(s,.1);assert.equal(hits,9);zones.tick(s,.6);assert.equal(hits,18);
+    s.p.y+=2.2;zones.tick(s,.7);assert.equal(hits,18);s.p.y-=2.2;
+    zones.tick(s,3);const total=hits;zones.tick(s,.9);assert.equal(hits,total);
+    zones.tick(s,1.5);zones.tick(s,.1);
+    assert.equal(zones.ground.thickets.length,0);assert.equal(zones.ground.live.length,0);
+    assert(!scene.getObjectByName('Attack / plates'));assert(!scene.getObjectByName('Attack / ground'))
+  }
+
   // Exercise the real magnet across the gallery crest.
   g.reset();
   const a=g.supplies.find(it=>it.type==='ammo');
@@ -97,5 +124,5 @@ module.exports=function groundTest(M,m,g){
   }
   assert(pulled&&!g.supplies.includes(a));assert.equal(g.s.ammo,16);
   g.cleanup();
-  console.log('Ground effects passed on all 8 ramps, ledges, underpasses, jumping, pickup lights and magnetic pickup')
+  console.log('Ground effects passed on all 8 ramps, ledges, underpasses, jumping, broken deck, thorns, pickup lights and magnetic pickup')
 };

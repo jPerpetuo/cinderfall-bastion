@@ -34,7 +34,7 @@ export function makeEffects(scene,m,camera){
    pos.setXYZ(i,x*w,y*w,z*w)
  }
  chunk.computeVertexNormals();
- const tissue=new T.MeshStandardMaterial({color:0xa51a17,emissive:0x240202,metalness:.07,roughness:.216,map:m.rust.map,normalMap:m.rust.normalMap,normalScale:new T.Vector2(.16,.16)});
+ const tissue=new T.MeshStandardMaterial({color:0x6b100d,emissive:0x100101,metalness:.04,roughness:.31,map:m.rust.map,normalMap:m.rust.normalMap,normalScale:new T.Vector2(.16,.16)});
  const pools=[pool(chunk,tissue,980),pool(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({color:0xffffff}),980)];
  const red=new T.Color(13,1.79,.088),volt=new T.Color(6.4,7.9,9.8),orange=new T.Color(14,5.5,.68);
  // Prime the colored spark shader during the existing warmup draws.
@@ -42,7 +42,7 @@ export function makeEffects(scene,m,camera){
  const freeParticles=[],freeSmoke=[];
  function particle(p){
    const o=freeParticles.pop()||{p:new V(),v:new V()};
-   o.p.copy(p);o.len=0;o.float=o.big=o.stain=false;o.trail=o.bounces=0;particles.push(o);
+   o.p.copy(p);o.len=0;o.tie=null;o.float=o.big=o.stain=false;o.trail=o.bounces=0;particles.push(o);
    return o
  }
  function burst(p,kind,num,dir=null){
@@ -59,33 +59,119 @@ export function makeEffects(scene,m,camera){
    }
  }
  const spread=new V(),knee=new V(),last=new V();
- // Blood leaves as a narrow jet of fast drops. A few of them mark the floor.
- function jet(p,dir,num,speed,cone){
-   num*=scene.userData.fxDensity??1;num=Math.floor(num)+(R()<num%1);
-   for(let i=0;i<num&&particles.length<916;i++){
-     const o=particle(p),pace=speed*(.35+.9*R());
-     o.v.copy(dir).multiplyScalar(pace);
-     o.v.add(spread.set(R()-.5,R()-.34,R()-.5).multiplyScalar(pace*cone));
-     o.life=o.max=.55+.75*R();o.size=.014+.036*R()*R();o.i=0;o.stain=R()<.3;
+ // Blood is hundreds of thin drops. The GPU flies each one from the instant it left,
+ // so a spray costs nothing after it is written. Drag slows the small ones and a
+ // moving drop smears along its path, the way a shutter sees it.
+ const DROPLETS=device.handheld?560:1900;
+ const sprayGeo=new T.InstancedBufferGeometry(),quad=new T.PlaneGeometry(2,2);
+ sprayGeo.index=quad.index;sprayGeo.setAttribute('position',quad.attributes.position);
+ const lane=k=>new T.InstancedBufferAttribute(new Float32Array(DROPLETS*k),k).setUsage(T.DynamicDrawUsage);
+ const from=lane(4),go=lane(4),fate=lane(2);
+ sprayGeo.setAttribute('from',from);sprayGeo.setAttribute('go',go);sprayGeo.setAttribute('fate',fate);sprayGeo.instanceCount=DROPLETS;
+ const spray=new T.Mesh(sprayGeo,new T.ShaderMaterial({
+   transparent:true,depthWrite:false,uniforms:{time:{value:0}},
+   vertexShader:`
+    attribute vec4 from,go;attribute vec2 fate;uniform float time;
+    varying vec2 q;varying vec2 look;
+    const float drag=1.35,pull=15.5;
+    void main(){
+      q=position.xy;
+      float t=time-from.w,left=exp(-drag*max(t,0.));
+      vec3 v=go.xyz*left,p=from.xyz+go.xyz*(1.-left)/drag;
+      v.y-=pull/drag*(1.-left);p.y-=pull/drag*(t-(1.-left)/drag);
+      float live=step(0.,t)*step(t,fate.y)*step(fate.x,p.y);
+      vec4 at=viewMatrix*vec4(p,1.);
+      vec2 path=(mat3(viewMatrix)*v).xy;float pace=length(path);
+      vec2 along=pace>.001?path/pace:vec2(0.,1.);
+      // Never thinner than a pixel or so. Distant drops fade instead of flickering.
+      float thin=-at.z*.0011,fat=max(go.w,thin);
+      at.xy+=(along*q.y*(fat+min(.17,pace*.0125))+vec2(along.y,-along.x)*q.x*fat)*live;
+      look=vec2(t/fate.y,exp(-24.*t));
+      gl_Position=projectionMatrix*at;
+    }`,
+   fragmentShader:`
+    varying vec2 q;varying vec2 look;
+    void main(){
+      // A round head with a drawn-out tail.
+      float w=q.y>.35?sqrt(max(0.,1.-pow((q.y-.35)/.65,2.))):mix(.06,1.,(q.y+1.)/1.35);
+      float x=abs(q.x),a=1.-smoothstep(w*.62,w,x);
+      if(a<.02)discard;
+      vec3 c=mix(vec3(.70,.018,.011),vec3(.16,.0045,.003),x/max(w,.01));
+      c*=1.+1.9*look.y;
+      c+=vec3(.34,.13,.11)*(1.-smoothstep(.05,.42,length(q-vec2(-.24,.42))));
+      gl_FragColor=vec4(c,a*(1.-smoothstep(.78,1.,look.x)));
+    }`
+ }));
+ spray.name='Blood / spray';spray.frustumCulled=false;spray.renderOrder=4;scene.add(spray);
+ let drop=0,moment=0,wet=0;
+ function fling(p,x,y,z,size,life,base){
+   const i=drop;drop=(drop+1)%DROPLETS;
+   from.setXYZW(i,p.x,p.y,p.z,moment);go.setXYZW(i,x,y,z,size);fate.setXY(i,base,life);
+   for(const a of [from,go,fate])a.addUpdateRange(i*a.itemSize,a.itemSize);
+   wet=1
+ }
+ const thinned=n=>{n*=scene.userData.fxDensity??1;return Math.floor(n)+(R()<n%1?1:0)};
+ const aimed=new V();
+ function mist(p,dir,num,speed,cone,size,base){
+   for(let i=thinned(num);i>0;i--){
+     // Most drops are tiny and slow down early. A few heavy ones go far.
+     const heavy=R()**3,pace=speed*(.3+.95*R());
+     aimed.set(R()-.5,R()-.42,R()-.5).multiplyScalar(2*cone).add(dir).multiplyScalar(pace);
+     fling(p,aimed.x,aimed.y,aimed.z,size*(.3+1.5*heavy),.28+.62*R(),base)
    }
  }
- // Shots go through meat: most of it exits behind the target, some comes back.
- function bleed(p,dir,damage,critical=false){
-   const k=Math.min(3.2,Math.sqrt(damage/14))*(critical?1.5:1);
-   jet(p,dir,6.5*k,8.4,.62);
-   jet(p,spread.copy(dir).negate().clone(),3.6*k,4.1,1.15);
-   // The burst itself: torn sheets of blood that open for a moment and fall apart.
-   if(R()<.42*k)spurt(p,dir,(.33+.17*k)*(.75+.5*R()),2.8);
-   if(R()<.3*k)spurt(p,spread.copy(dir).negate().clone(),.3+.12*k,1.1)
+ // One string of drops thrown by the same motion. It opens into an arc as it travels.
+ function string(p,dir,speed,size,base){
+   const n=device.handheld?6:11,swing=.05+.1*R(),a=R()-.5,b=R()-.5,c=R()-.5;
+   for(let i=0;i<n;i++){
+     const u=i/(n-1),pace=speed*(.34+.72*u);
+     fling(p,(dir.x+a*swing*u)*pace+.16*(R()-.5),(dir.y+b*swing*u)*pace+.16*(R()-.5),(dir.z+c*swing*u)*pace+.16*(R()-.5),
+       size*(1.25-.8*u)*(.6+.7*R()),.62+.5*R(),base)
+   }
  }
- // Sixteen pellets land in one tick. A few open sheets read the same as sixteen.
- const SHEETS=device.handheld?2:5;let sheets=SHEETS;
- function spurt(p,dir,size,speed){
-   if(sheets<1)return;
-   sheets--;const o=puff(p);
-   o.p.addScaledVector(dir,size*.2);o.v.copy(dir).multiplyScalar(speed*(.6+.8*R()));
-   o.v.x+=R()-.5;o.v.y+=.5+R()*.9;o.v.z+=R()-.5;o.heavy=true;
-   o.max=.24+.2*R();o.size=size;o.k=9;o.opacity=1
+ const sideways=new V();
+ function strings(p,dir,num,speed,size,base){
+   for(let i=thinned(num);i>0;i--){
+     // Off to the sides and up, where the body does not hide them.
+     sideways.set(R()-.5,.12+.5*R(),R()-.5).normalize();
+     sideways.addScaledVector(dir,R()<.62?.75:-.5).normalize();
+     string(p,sideways,speed*(.6+.7*R()),size,base)
+   }
+ }
+ // A handful of solid drops land and stain the deck.
+ function drip(p,dir,num,speed){
+   for(let i=thinned(num);i>0&&particles.length<916;i--){
+     const o=particle(p);
+     o.v.copy(dir).multiplyScalar(speed*(.3+.8*R())).add(spread.set(R()-.5,R()-.3,R()-.5).multiplyScalar(speed*.7));
+     o.life=o.max=.6+.7*R();o.size=.006+.009*R();o.i=0;o.stain=R()<.62
+   }
+ }
+ // Shots go through meat: most of it exits behind the target, the rest crowns the
+ // wound and comes back. Sixteen pellets share one breath of fine haze.
+ const HAZE=device.handheld?1:2;let haze=HAZE;
+ function bleed(p,dir,damage,critical=false){
+   const k=Math.min(3.2,Math.sqrt(damage/14))*(critical?1.4:1),base=floor(p.x,p.z,p.y)+.01;
+   mist(p,dir,12*k,9.5,.34,.0125,base);
+   last.copy(dir).multiplyScalar(-.4);mist(p,last,13*k,6.1,1.05,.0125,base);
+   strings(p,dir,1.05*k,7.2,.0165,base);
+   drip(p,dir,1.5*k,5.4);
+   if(haze>=1){haze--;const o=puff(p);o.v.copy(dir).multiplyScalar(1.6);o.max=.2+.12*R();o.size=.2+.07*k;o.k=1;o.opacity=.34}
+ }
+ // An opened body keeps pumping while it falls. Each beat is weaker than the last.
+ const veins=[];
+ function gush(at,dir,seconds){
+   if(veins.length>3)veins.shift();
+   veins.push({at,dir:dir.clone(),left:seconds,all:seconds,next:.05})
+ }
+ function pump(dt){
+   for(let i=veins.length-1;i>=0;i--){
+     const v=veins[i];v.left-=dt;v.next-=dt;
+     if(v.left<=0){veins.splice(i,1);continue}
+     if(v.next>0)continue;
+     v.next=.11+.05*R();const k=v.left/v.all,base=floor(v.at.x,v.at.z,v.at.y)+.01;
+     strings(v.at,v.dir,3.2*k+.6,5.2*(.45+.55*k),.0175,base);
+     mist(v.at,v.dir,9*k,4.2,.8,.014,base);drip(v.at,v.dir,2*k,2.6)
+   }
  }
  // Fine hot grains leave the bore ahead of the smoke.
  function muzzle(p,aim){
@@ -110,20 +196,28 @@ export function makeEffects(scene,m,camera){
      o.life=o.max=.9+1.9*R();o.size=.008+.011*R();o.i=1;o.color=R()<.7?red:orange
    }
  }
- function link(a,b,size,life,tint){
-   const o=particle(a);o.p.lerp(b,.5);o.v.subVectors(b,a);o.len=o.v.length()*.54;o.v.normalize();
-   o.life=o.max=life;o.size=size;o.i=1;o.color=tint
+ // A tracer hangs from the barrel for as long as it is seen. `ua` and `ub` say how far
+ // along the shot each end sits: 0 follows the bore, 1 stays at the impact.
+ const bore=new V(),shift=new V(),ends=[new V(),new V()];
+ function link(a,b,size,life,tint,ua=1,ub=1){
+   const o=particle(a);o.life=o.max=life;o.size=size;o.i=1;o.color=tint;o.len=1;
+   o.tie=ua<1?{a:a.clone(),b:b.clone(),bore:muzzled.clone(),ua,ub}:null;stretch(o,a,b)
  }
+ function stretch(o,a,b){
+   o.p.lerpVectors(a,b,.5);o.v.subVectors(b,a);o.len=o.v.length()*.54;o.v.normalize()
+ }
+ const muzzled=new V();
  // A pellet draws one streak. The ray gun draws a thin core and a broken arc around it.
  function trace(a,b,plasma){
-   if(!plasma){link(a,b,.0075,.045,orange);return}
-   link(a,b,.011,.058,volt);
+   muzzled.copy(a);
+   if(!plasma){link(a,b,.0075,.045,orange,0);return}
+   link(a,b,.011,.058,volt,0);
    const span=a.distanceTo(b),n=Math.min(9,3+Math.ceil(span*.55));
    last.copy(a);
    for(let i=1;i<=n;i++){
      knee.lerpVectors(a,b,i/n);
      if(i<n)knee.add(spread.set(R()-.5,R()-.5,R()-.5).multiplyScalar(.06+.016*Math.min(span,14)));
-     link(last,knee,.0065,.04+.045*R(),volt);last.copy(knee)
+     link(last,knee,.0065,.04+.045*R(),volt,(i-1)/n,i/n);last.copy(knee)
    }
  }
  // Short forks crawl over whatever the ray touches.
@@ -181,7 +275,7 @@ export function makeEffects(scene,m,camera){
       st=mat2(cos(a),-sin(a),sin(a),cos(a))*(uv-.5);
       params=detail;
       fading=smoothstep(.12,.65,-center.z)*clamp(1.-detail.x,0.,1.);
-      center.xy+=position.xy*diameter;
+      center.xy+=position.xy*diameter*vec2(1.,detail.z>8.5?.36:1.);
       gl_Position=projectionMatrix*center;
     }`,
    fragmentShader:`
@@ -213,11 +307,10 @@ export function makeEffects(scene,m,camera){
       base=base*vec3(.33,.275,.235)+vec3(1.9,.36,.03)*ember*ember*smoothstep(.4,.7,noise);
     }else if(typ<7.5)base=base*vec3(.46,.4,.34);
     else if(typ>8.5){
-      // Hard-edged strings and drops, not mist. Wet red where it is thin.
-      float f=texture2D(field,st*vec2(1.5,.62)+params.y*1.7).r*.6+texture2D(field,st*vec2(3.6,1.9)+params.y).g*.4;
-      float cut=f+.31-r*1.06-age*.42;
-      alpha=smoothstep(.27,.335,cut)*(1.-smoothstep(.4,.5,r))*min(1.,fading*3.2)*params.w;
-      base=mix(vec3(.4,.014,.009),vec3(.115,.003,.003),smoothstep(.3,.52,cut));
+      // Ground mist. It swells and thins with no hard side, and the heat below tints it.
+      base=mix(vec3(.10,.056,.047),vec3(.36,.19,.15),smoothstep(.3,.8,noise));
+      alpha=smoothstep(.2,.75,noise+.2-r*.9)*(1.-smoothstep(.12,.5,r))*sin(3.1416*min(1.,age))*params.w;
+      alpha*=smoothstep(.12,.65,fading*4.);
     }else{
       // Loose flame on burning ground and behind hot shards.
       float heat=smoothstep(.3,.66,noise+.3-r*.8-age*.62);
@@ -236,7 +329,11 @@ export function makeEffects(scene,m,camera){
    o.p.copy(p);o.age=0;o.start=5*R();o.heavy=false;smoke.push(o);return o
  }
  function plume(p,kind,size=1,dir){
-   let k={gun:0,gore:1,ion:2,blast:3,impact:4,dust:7,flame:8}[kind],big=k===3;
+   let k={gun:0,gore:1,ion:2,blast:3,impact:4,dust:7,flame:8,mist:9}[kind],big=k===3;
+   if(k===9){
+     const o=puff(p);o.v.set(R()-.5,.1*R(),R()-.5).multiplyScalar(.7);
+     o.max=.8+.6*R();o.size=size*(.8+.5*R());o.k=9;o.opacity=.6;return
+   }
    if(k>6){
      const o=puff(p);
      o.v.set(R()-.5,k===8?1.1+R():R()*.7,R()-.5);if(dir)o.v.addScaledVector(dir,.6+1.9*R());
@@ -248,7 +345,7 @@ export function makeEffects(scene,m,camera){
     o.p.copy(p);o.v.set(R()-.5,R()*.8+.26,R()-.5).multiplyScalar(big?5:1.63);
     if(dir)o.v.addScaledVector(dir,1+4*R());
     o.heavy=false;o.age=0;o.max=(big?1.44:k===2?.235:k===1?.43:.78)*(.61+R()*.7);
-    o.start=5*R();o.size=size*(.68+R()*.64);o.k=k;o.opacity=big?1.15:k===1?.82:k===4?.51:.46;
+    o.start=5*R();o.size=size*(.68+R()*.64);o.k=k;o.opacity=big?1.15:k===1?.82:k===4?.51:k===0?.27:.46;
     smoke.push(o);
    }
  }
@@ -397,7 +494,9 @@ export function makeEffects(scene,m,camera){
        }
      }
    }
-   volley(t,bolts);ingress(dt);supply.sync();smoulder(dt);sheets=Math.min(SHEETS,sheets+dt*SHEETS*9);
+   volley(t,bolts);ingress(dt);supply.sync();smoulder(dt);
+   spray.material.uniforms.time.value=moment=t;pump(dt);haze=Math.min(HAZE,haze+dt*HAZE*9);
+   if(wet){from.needsUpdate=go.needsUpdate=fate.needsUpdate=true;wet=0}
    cloud.count=0;
    for(let i=smoke.length-1;i>=0;i--){
       const c=smoke[i];c.age+=dt;
@@ -413,6 +512,10 @@ export function makeEffects(scene,m,camera){
    for(let i=particles.length-1;i>=0;i--){
      let o=particles[i],mesh=pools[o.i];o.life-=dt;
     if(o.life<=0||o.p.y<-.3){particles[i]=particles[particles.length-1];particles.pop();freeParticles.push(o);continue}
+     if(o.tie){
+       const tie=o.tie;shift.subVectors(bore,tie.bore);
+       stretch(o,ends[0].copy(tie.a).addScaledVector(shift,1-tie.ua),ends[1].copy(tie.b).addScaledVector(shift,1-tie.ub))
+     }
      if(!o.len&&o.float){o.p.addScaledVector(o.v,dt)}else if(!o.len&&o.bounces<3){
        o.v.y-=21.2*dt;o.p.addScaledVector(o.v,dt);
        let h=floor(o.p.x,o.p.z,o.p.y);
@@ -770,12 +873,12 @@ export function makeEffects(scene,m,camera){
  function clear(){
    while(smoke.length)freeSmoke.push(smoke.pop());
    while(particles.length)freeParticles.push(particles.pop());
-   fires.length=0;
+   fires.length=veins.length=0;from.array.fill(-99);from.clearUpdateRanges();from.needsUpdate=true;
    for(const mesh of [poolsOfBlood,charring,pits])mesh.userData.next=mesh.count=0;
    hot=0;wave.stop();
    for(const e of portals){e.mesh.visible=false;e.hit=false;e.age=2}
    for(const mesh of pools)mesh.count=0;
    litBolt=null;cloud.count=illumination.intensity=projectile.intensity=0;
  }
- return {roll:R,burst,muzzle,bleed,glance,coals,fork,trace,plume,explode,splat,mark,wave,update,orb,arc,supply,collect,arrive,impact,clear}
+ return {roll:R,aim:p=>bore.copy(p),burst,muzzle,bleed,gush,glance,coals,fork,trace,plume,explode,splat,mark,wave,update,orb,arc,supply,collect,arrive,impact,clear}
 }

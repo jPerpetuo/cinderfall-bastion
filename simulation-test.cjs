@@ -32,6 +32,21 @@ function looseTest(M,scene,vessels){
 }
 // Fire is drawn where the wave can hurt and nowhere else. Only rays that graze a corner
 // may disagree, because both sides sample the line. The fight asks for both, so such a ray never hurts.
+// Every drop has to leave, fall and expire. None may survive a restart of the clock.
+function bloodTest(M,scene,fx){
+ const V=M.three.Vector3,a=scene.getObjectByName('Blood / spray').geometry.attributes,n=a.from.count;
+ const alive=t=>{let k=0;for(let i=0;i<n;i++){const b=t-a.from.getW(i);if(b>=0&&b<a.fate.getY(i))k++}return k};
+ fx.clear();fx.update(.016,400,[]);assert.equal(alive(400),0);
+ for(let i=0;i<16;i++)fx.bleed(new V(0,1.6,0),new V(0,0,-1),14,i%5===0);
+ const shot=alive(400.01);assert(shot>250&&shot<=n,'drops '+shot);
+ for(const lane of [a.from,a.go,a.fate])for(const v of lane.array)assert(Number.isFinite(v));
+ assert.equal(alive(402),0);
+ const spot=new V(0,1.4,0);fx.gush(spot,new V(0,0,-1),1);
+ for(let i=1;i<60;i++)fx.update(1/60,400+i/60,[]);
+ assert(alive(400.98)>40);assert(alive(403)===0);
+ fx.clear();assert.equal(alive(0),0);assert.equal(alive(400.9),0);
+ console.log('Blood spray passed:',shot,'drops from one shell')
+}
 function waveTest(M,scene,m,cam){
  const V=M.three.Vector3,{sight}=M.tactics,fx=M.effects.makeEffects(new M.three.Scene(),m,cam);
  let shown=0,hidden=0,behind=0,missing=0;
@@ -290,7 +305,7 @@ async function main(){
  hull.getMatrixAt(0,tx);assert(hull.visible&&!panel.batch.visible&&tx.determinant()===0);
  g.vessels.reset();hull.getMatrixAt(0,tx);assert.equal(tx.determinant(),1);
  console.log('Grouped pickups, vessel fracture, settling and reset passed');
- looseTest(M,scene,g.vessels);waveTest(M,scene,m,cam);
+ looseTest(M,scene,g.vessels);waveTest(M,scene,m,cam);bloodTest(M,scene,fx);
  let fails=0;
  for(const [rad,height] of [[.396,1.82],[.87,1.78],[1.03,2.08],[1.15,4.73]]){
   const p=new V();
