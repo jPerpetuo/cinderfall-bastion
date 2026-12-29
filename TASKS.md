@@ -10,6 +10,7 @@ Ponto de partida jogável em [6a7a922](https://github.com/jPerpetuo/cinderfall-b
 | 3D-02 | Arte e integração | PR #2 integrado em `1ef8359` | Hound e Weaver, montagem e luminosidade à distância. |
 | 3D-03 | Arte | PR #3 integrado em `c2dfd9e` | Reaper com garra, paredes e pacote de doze movimentos. |
 | INT-02 | Codex · `codex/reaper-motion` | Em teste | Reproduzir a animação de 34 ossos, sincronizar os ataques e gerar duas prévias offline. Aguardar o teste do jogador antes de promover a versão. |
+| FIS-01 | Codex · `codex/rapier-testes` | Em comparação | Integrar `b3451d2` à base de testes `3daded8`. Validar Reaper, cenário e tanques nos dois builds. Manter a produção intacta e aguardar aprovação para a integração. |
 
 ## INT-02 · validação
 

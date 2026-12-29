@@ -1,16 +1,16 @@
 name: Testes no Pages
 on:
   push:
-    branches: [testes]
+    branches: [testes, codex/rapier-testes]
 permissions:
   contents: read
 concurrency:
-  group: pages-testes
+  group: pages-testes-${{ github.ref_name }}
   cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: read
       pages: read
@@ -38,6 +38,13 @@ jobs:
       - run: npm run rig:check
       - run: npm test
       - run: npm run test:pages
+      - run: npm run test:rapier
+      - run: npm run bench:fragments
+      - name: Verify the merged art and release files
+        run: |
+          git diff --exit-code 3daded8 HEAD -- bestiary.py bestiary.js bastion.py bastion.js motion.js animation
+          git diff --exit-code origin/main HEAD -- docs
+          git -c core.whitespace=cr-at-eol diff --check 3daded8 HEAD -- build.cjs package.json simulation-test.cjs .github/workflows/testes.yml tools/check-fragment-pages.cjs TESTES.md TASKS.md
       - name: Keep the public build at the root and place the preview under /testes/
         id: site
         run: |
@@ -46,15 +53,26 @@ jobs:
           git archive origin/main:docs | tar -x -C work/pages
           test -s work/pages/index.html
           test ! -e work/pages/testes
-          cp -R work/site work/pages/testes
+          cp -R work/rapier work/pages/testes
           git show origin/main:docs/index.html | cmp - work/pages/index.html
           node tools/check-pages.cjs work/pages/testes
+          node tools/check-fragment-pages.cjs work/pages/testes
+          diff -qr work/rapier work/pages/testes
           printf '%s\n' "$GITHUB_SHA" > work/pages/testes/versao.txt
           echo "stable=$(git rev-parse origin/main)" >> "$GITHUB_OUTPUT"
           echo "home=$(sha256sum work/pages/index.html | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "preview=$(sha256sum work/pages/testes/index.html | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           curl -fsSL --retry 2 'https://jperpetuo.github.io/cinderfall-bastion/' | cmp - work/pages/index.html
+      - name: Measure both web builds on the same runner
+        if: github.ref == 'refs/heads/codex/rapier-testes'
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          for dir in work/site work/pages/testes; do
+            echo "STARTUP $dir"
+            node tools/startup.cjs "$dir"
+          done
       - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/testes'
         with:
           path: work/pages
   publish:
