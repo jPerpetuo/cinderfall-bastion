@@ -49,35 +49,33 @@ export function createFragmentPhysics(parts,targets){
  // repeated fights instead of building a rigid body during each explosion.
  const desc=R.RigidBodyDesc.dynamic().setAngularDamping(.55).setLinearDamping(.09)
    .setSoftCcdPrediction(.06);
- const bodies=[];
+ const bodies=[],shapes=new Map();
+ // A piece owns a collider only while it is in play. Rapier 0.19 keeps the contacts of a
+ // body that is disabled on the floor, and they push it through the air on its next flight.
+ function rest(shape){
+   const body=world.createRigidBody(desc);
+   body.setEnabled(false);shapes.set(body,shape);bodies.push(body);
+   return body
+ }
  for(let i=0;i<parts.length;i++){
    if(parts[i].name==='Foot')continue;
    const shape=shapeFor(parts[i]).setRestitution(.27).setFriction(.68);
-   for(const tank of targets){
-     const body=world.createRigidBody(desc);
-     world.createCollider(shape,body);
-     body.setEnabled(false);
-     tank.parts[i].body=body;
-     bodies.push(body)
-   }
+   for(const tank of targets)tank.parts[i].body=rest(shape)
  }
  // Loose shards, rubble and meat meet the arena and the tank panels, never each other.
  function adopt(pieces){
-   for(const o of pieces){
-     const body=world.createRigidBody(desc);
-     world.createCollider(R.ColliderDesc.cuboid(o.size.x,o.size.y,o.size.z)
-       .setRestitution(.31).setFriction(.72).setCollisionGroups(0x00020001),body);
-     body.setEnabled(false);o.body=body;bodies.push(body)
-   }
+   for(const o of pieces)o.body=rest(R.ColliderDesc.cuboid(o.size.x,o.size.y,o.size.z)
+     .setRestitution(.31).setFriction(.72).setCollisionGroups(0x00020001))
  }
  let active=0;
  function launch(a){
    const b=a.body;
-   if(b.isEnabled())active--;
-   b.setEnabled(true);
+   if(!b.isEnabled()){world.createCollider(shapes.get(b),b);b.setEnabled(true);active++}
    b.setTranslation(a.p,true);b.setRotation(a.q,true);
-   b.setLinvel(a.v,true);b.setAngvel(a.spin,true);
-   active++
+   b.setLinvel(a.v,true);b.setAngvel(a.spin,true)
+ }
+ function retire(b){
+   world.removeCollider(b.collider(0),false);b.setEnabled(false);active--
  }
  function step(dt){
    if(!active||dt<=0)return;
@@ -86,7 +84,7 @@ export function createFragmentPhysics(parts,targets){
  }
  function read(a,expired){
    const b=a.body;
-   if(expired){if(b.isEnabled()){b.setEnabled(false);active--}return}
+   if(expired){if(b.isEnabled())retire(b);return}
    // A sleeping panel may be woken by another panel.
    const sleeping=b.isSleeping();
    if(!sleeping||!a.done){
@@ -96,8 +94,7 @@ export function createFragmentPhysics(parts,targets){
    a.done=sleeping
  }
  function reset(){
-   if(active)for(const b of bodies)if(b.isEnabled())b.setEnabled(false);
-   active=0
+   if(active)for(const b of bodies)if(b.isEnabled())retire(b)
  }
  return {adopt,launch,step,read,reset,dispose(){world.free()}}
 }

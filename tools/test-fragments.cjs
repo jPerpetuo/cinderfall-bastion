@@ -71,6 +71,15 @@ const {readFileSync}=require('node:fs'),vm=require('node:vm');
    const settled=rest.filter(p=>p.y<.4).length;assert(settled>cap*.8,settled+' of '+cap+' landed');
    tick(900);assert.equal(flying().length,0);assert(heap.every(o=>!o.visible));assert(hull.visible);
    sim.scatter(spot,'metal',8);tick(5);sim.reset();assert.equal(flying().length,0);intact();
+   // A piece that waited on the floor before being thrown again must not inherit its old contacts.
+   // The fastest throw tops out below four metres, so anything higher was pushed by nothing.
+   let top=0;
+   for(let round=0;round<60;round++){
+     sim.scatter(spot,'metal',9);sim.scatter(spot,'stone',7);
+     for(let k=0;k<12;k++){tick(20);for(const p of flying())top=Math.max(top,p.y)}
+     assert(flying().every(p=>p.y<1.2),'debris still in the air after two seconds');sim.reset()
+   }
+   assert(top<4.6,'debris rose to '+top);intact();
    console.log('Rapier loose debris passed:',cap,'pieces,',settled,'at rest after two seconds');
    console.log('Rapier',M.rapier.version(),'passed: launch, midair reset, expiry, 100 reused bodies, height range',low,high)
  }finally{sim.dispose()}
