@@ -2,6 +2,7 @@
 // Render cost stays at two skinned draws per animal, including the organs.
 import * as T from 'three';
 import {flay,kindle} from 'hide';
+import {device} from 'device';
 
 const V=T.Vector3,Q=T.Quaternion,PI=Math.PI,TAU=PI*2;
 const {sin,cos,abs,pow,max,min,hypot,exp,sqrt,floor}=Math;
@@ -720,7 +721,8 @@ export function makeBeast(kind,strain=0){
  function update(dt,state={}){
    dt=min(.05,max(.000001,dt));
    const {distance=0,time=0,speed=0,seed=0,attack:a=0,hurt=0,action='',dead=0}=state;
-   const next=distance>18?2:distance<7?0:distance>8.1&&distance<16?1:tier===0&&distance>8.1||tier===2&&distance<16?1:tier;
+   const reach=device.lean?max(8.2,distance*1.35):distance;
+   const next=reach>18?2:reach<7?0:reach>8.1&&reach<16?1:tier===0&&reach>8.1||tier===2&&reach<16?1:tier;
    if(tier!==next){tier=next;hide.geometry=lod[tier].skin}
    const yaw=root.rotation.y,s=sin(yaw),c=cos(yaw),pos=root.position;
    const t=time+seed+strain*.879;

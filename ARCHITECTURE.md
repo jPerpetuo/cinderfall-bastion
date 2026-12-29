@@ -14,6 +14,7 @@ FPS original de campanha para um jogador na fundição Ares, em Marte. A campanh
 | Movimento | `collision.js`, `tether.js` e `pointer.js` | Colisões, testes de trajetória, gancho e entrada de mouse. |
 | Ambiente | `bastion.py`, `blight.py`, `vessel.py` e seus dados gerados | Arquitetura, clima e destroços. Mantenha essas exportações separadas do bestiário. |
 | Renderização | `graphics.js`, `webgpu-visibility.js`, `temporal-gl.js`, `smaa.js` | Three.js r180 e WebGL 2 para a cena. WebGPU auxilia na geração de dados e no processamento temporal quando disponível. Há caminhos alternativos sem WebGPU. `lamps.js` distribui um conjunto fixo de luzes entre as luminárias exportadas por `bastion.py` e captura um reflexo por câmara. `surfaces.js` gera as texturas de chapa e piso. |
+| Celular | `device.js`, `touch.js` | `device.js` decide uma vez se o aparelho é de mão, ajusta a resolução ao ritmo de quadros e agrupa as cópias visíveis dos lotes. `touch.js` transforma os dedos em direção, mira e botões, e ajuda a mira só no toque. Entram no combate por `steer`, `press`, `trigger` e `mouse`, os mesmos caminhos do teclado e do mouse. |
 | Apresentação | `shell.html`, `game.js`, `screen.js`, `settings.js` | Menu, ciclo principal, opções e visor com layout vertical ou horizontal. |
 | Empacotamento | `build.cjs` | A versão offline incorpora tudo no HTML. A versão web usa `pages-loader.js`, código e cinco pacotes de dados com nomes derivados do conteúdo. Respeite a sintaxe de módulos já suportada pelo empacotador. |
 

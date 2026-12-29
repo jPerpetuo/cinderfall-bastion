@@ -2,6 +2,7 @@ import {bestiary} from 'bestiary';
 import {reaper,createPlayer} from 'reaper';
 import {bytes} from 'packed';
 import {flay,kindle} from 'hide';
+import {device} from 'device';
 import * as T from 'three';
 
 // The pelt, calcified plates, foundry iron and black horn share a UV atlas.
@@ -629,7 +630,7 @@ export function makeFiend(kind='reaper',variant=0){
   function update(dt,state){
     const {time=0,speed=0,attack=0,hurt=0,dead=0,seed=0,distance=0}=state;
     // Hysteresis prevents popping when circling a monster near an LOD boundary.
-    const radius=distance/sy+(dead>.42?4:0);
+    const reach=distance/sy+(dead>.42?4:0),radius=device.lean?Math.max(8,reach*1.35):reach;
     if(radius>17.2)opaque.geometry=base.distant;
     else if(radius<6.9)opaque.geometry=base.opaque;
     else if(radius>7.8&&radius<15.1||opaque.geometry===base.opaque&&radius>7.8||opaque.geometry===base.distant&&radius<15.1)opaque.geometry=base.medium;

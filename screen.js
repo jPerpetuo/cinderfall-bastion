@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {stations} from 'terrain';
+import {device} from 'device';
 const pad=x=>String(x).padStart(2,'0'),{min,max,abs,PI,sin,cos}=Math;
 const unit=x=>max(0,min(1,x));
 export const timer=t=>pad(Math.floor(t/60))+':'+pad(Math.floor(t%60));
@@ -88,12 +89,18 @@ export function interfaceLayer(canvas,cam){
  let c=canvas.getContext('2d');const point=new T.Vector3();
  const [bruise,veins]=woundedVisor();
  const red='#ff603f',white='#fcfaf1',ice='#85e1ff',amber='#ffc373',dark='#07111eda';
- let w,h,z,visor;
+ let w,h,z,visor,notch=0;
  function resize(){
   visor=null;
   const ratio=Math.min(2,devicePixelRatio);
   canvas.width=innerWidth*ratio;canvas.height=innerHeight*ratio;
-  z=Math.min(canvas.width/1060,canvas.height/780);w=canvas.width/z;h=canvas.height/z;
+  z=Math.min(canvas.width/1060,canvas.height/780);
+  if(device.touch){
+   // Small glass, read at arm's length. Thumbs own the lower corners, so the plate moves up.
+   z=Math.min(canvas.width/830,canvas.height/430);
+   notch=parseFloat(getComputedStyle(document.getElementById('touch')).getPropertyValue('--inset'))||0
+  }
+  w=canvas.width/z;h=canvas.height/z;
   c.setTransform(z,0,0,z,0,0);c.lineJoin='round';c.lineCap='round'
  }
  function number(n,x,y,size,color=white,align='left'){
@@ -183,7 +190,8 @@ export function interfaceLayer(canvas,cam){
    }
    c.save();c.shadowBlur=c.shadowOffsetY=0;
    c.globalAlpha=ammo<(s.weapon?12:3)?.98:.84+pickup*.012;
-   c.translate(Math.round((w-max(58,w*.055)-width)*z)/z,Math.round((h-max(69,h*.09)-height)*z)/z);
+   if(device.touch)c.translate(Math.round((notch*Math.min(2,devicePixelRatio)/z+16)*z)/z,12);
+   else c.translate(Math.round((w-max(58,w*.055)-width)*z)/z,Math.round((h-max(69,h*.09)-height)*z)/z);
    c.drawImage(film,0,0,film.width/z,film.height/z);c.restore()
  }
  function clear(){c.clearRect(0,0,w,h)}
@@ -200,8 +208,8 @@ export function interfaceLayer(canvas,cam){
     c.drawImage(veins,0,0,w,h);c.globalAlpha=1
   }
   c.shadowColor='#000b';c.shadowBlur=2*z;c.shadowOffsetY=z;
-  instruments(s,layout);
-  if(fps)number(fps,24,33,13,ice);
+  instruments(s,device.touch?'row':layout);
+  if(fps)number(fps,device.touch?w-86:24,33,13,ice,device.touch?'right':'left');
   for(const e of enemies){
    if(e.dead||e.arrival>0)continue;
    if(e.boss){

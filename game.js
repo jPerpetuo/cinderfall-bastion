@@ -1,5 +1,7 @@
 import {architecture} from 'architecture';
+import {device,pacer} from 'device';
 import {pointer} from 'pointer';
+import {touchControls,aimHelp} from 'touch';
 import {settings} from 'settings';
 import {storm} from 'storm';
 import {clarity} from 'clarity';
@@ -20,7 +22,7 @@ const progress=async phase=>{
   $('phase').textContent=phase;
   await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))
 };
-const snd=makeSound(boxes),preparingAA=clarity(canvas);
+const snd=makeSound(boxes),preparingAA=device.handheld?null:clarity(canvas);
 await progress('FORGING STEEL');
 const m=await finishes(r);sc.userData.field=m.field;
 await progress("BUILDING THE FOUNDRY");
@@ -40,12 +42,16 @@ view.traverse(o=>{if(o.isMesh&&o.material?.isMeshStandardMaterial&&!o.material.t
 const ui=interfaceLayer($('hud'),cam);
 let state='title',time=0,prev=performance.now(),hard=1,locked=false,muted=false,released=0,fps=0,windowStart=prev,frames=0;
 const game=battle(sc,cam,gun,lights,fx,m,snd,finish),s=game.s,opts={};
-function save(){try{localStorage.setItem('cinderfall-settings',JSON.stringify({...opts,hard,muted}))}catch{}}
+function save(){try{localStorage.setItem('cinderfall-settings',JSON.stringify({...opts,hard,muted,handheld:device.handheld}))}catch{}}
 let prefs={};try{prefs=JSON.parse(localStorage.getItem('cinderfall-settings'))||{}}catch{}
+// Choices saved before the phone had its own defaults were made for another machine.
+if(device.handheld&&!prefs.handheld)prefs={hard:prefs.hard,muted:prefs.muted,volume:prefs.volume};
 hard=prefs.hard??1;muted=prefs.muted??false;
 // Start large displays at a playable scale, but make 100% mean native
 // pixels. The size readout includes the allocation cap for ultrawide panels.
 const resolutionLimit=3840*2160;
+// The render scale is a ceiling. With adaptive resolution on, the pacer picks how much of it to use.
+const pace=pacer(()=>fit(),{target:()=>Math.min(60,opts.cap||60)});
 function volume(){
  muted=opts.silence;snd.mix(opts.sfx*.01,opts.ambience*.01);
  $('muter').classList.toggle('off',muted||!opts.volume);
@@ -56,10 +62,16 @@ function volume(){
 function resize(){
  let aspect=innerWidth/innerHeight;
  for(let c of [cam,gunCam]){c.aspect=aspect;c.updateProjectionMatrix()}
+ const root=$('touch'),unit=Math.max(.7,Math.min(1.25,innerHeight/390,innerWidth/760));
+ root.style.setProperty('--u',unit.toFixed(3));
+ root.style.setProperty('--inset',parseFloat(getComputedStyle($('gap')).width)||0);
+ fit();ui.resize()
+}
+function fit(){
  const limit=Math.min(r.capabilities.maxTextureSize,8192);
- let scale=Math.min(devicePixelRatio*opts.quality/100,Math.sqrt(resolutionLimit/innerWidth/innerHeight),limit/Math.max(innerWidth,innerHeight));
+ let scale=Math.min(devicePixelRatio*opts.quality/100*(opts.adaptive?pace.scale:1),Math.sqrt(resolutionLimit/innerWidth/innerHeight),limit/Math.max(innerWidth,innerHeight));
  const width=Math.max(2,Math.round(innerWidth*scale)),height=Math.max(2,Math.round(innerHeight*scale));
- post.resize(width,height);ui.resize();
+ post.resize(width,height);
  $('pixels').textContent=width+' × '+height
 }
 settings($,opts,prefs,hardware,post,resize,save,volume,snd);
@@ -67,13 +79,30 @@ const look=pointer(canvas,(x,y)=>{
  const k=.0021*opts.sens/100;
  game.mouse(x*k,y*k*(opts.invert?-1:1))
 },()=>state==='play');
+const panel=$('touch'),aid=aimHelp();
+const touchPads=touchControls(panel,{active:()=>state==='play'&&!turned(),pause:()=>showMenu('pause'),
+ press:k=>game.press(k),release:k=>{game.keys[k]=false},fire:on=>game.trigger(on),
+ look(x,y){const k=opts.sens/100*(opts.assist?aid.slow:1);game.mouse(x*k,y*k*(opts.invert?-1:1))}});
+game.steer(touchPads.state);
+// Held upright, the view is a slot. The run waits until the phone is turned.
+function turned(){return device.touch&&innerHeight>innerWidth}
+function setTouch(on){
+ device.touch=on;document.body.dataset.touch=on?1:0;
+ if(!on)touchPads.clear();
+ ui.resize()
+}
+setTouch(device.touch);
+window.addEventListener('pointerdown',e=>{
+ if(e.pointerType==='touch'&&!device.touch)setTouch(true);
+ else if(e.pointerType==='mouse'&&device.touch&&!device.handheld)setTouch(false)
+},true);
 function setLevel(i){hard=(i+3)%3;document.body.dataset.level=String(hard);$('level').lastElementChild.textContent=['RECRUIT','VETERAN','INFERNO'][hard]}
 setLevel(hard);
 $('down').onclick=()=>{setLevel(hard-1);save()};$('up').onclick=()=>{setLevel(hard+1);save()};
 $('muter').onclick=()=>{opts.silence=$('silence').checked=!!opts.volume&&!muted;if(!opts.silence&&!opts.volume){opts.volume=72;$('volume').value=72;$('volume').nextElementSibling.value='72%'}volume();save()};
 $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{$('full').title='Press F11 for fullscreen'}};
 function popup(controls){
- $('heading').textContent=controls?'CONTROLS':'SETTINGS';$('guide').hidden=!controls;$('prefs').hidden=controls;modal.hidden=false;$('close').focus()
+ $('heading').textContent=controls?'CONTROLS':'SETTINGS';$('guide').hidden=!controls||device.touch;$('thumbs').hidden=!controls||!device.touch;$('prefs').hidden=controls;modal.hidden=false;$('close').focus()
 }
 $('controls').onclick=()=>popup(true);$('settings').onclick=()=>popup(false);$('close').onclick=()=>modal.hidden=true;
 modal.onclick=e=>{if(e.target===modal)modal.hidden=true};
@@ -87,7 +116,7 @@ function scar(){
 }
 scar();
 function showMenu(which){
- look.reset();state=which;document.body.dataset.mode=which;game.clearInputs();ui.clear();
+ look.reset();state=which;document.body.dataset.mode=which;game.clearInputs();touchPads.clear();ui.clear();
  let title=which==='title',pause=which==='pause',dead=which==='dead',win=which==='win';
  $('shade').hidden=menu.hidden=false;$('shade').style.opacity=title?'1':'.93';
  $('title').style.display=title?'':'none';$('result').hidden=title;$('difficulty').hidden=!title;$('quit').hidden=title;
@@ -100,9 +129,16 @@ function showMenu(which){
  if(pause||title)snd.pause(true)
 }
 function lock(){look.lock()}
+// Phones: fill the glass and stay sideways. iPhones offer neither call, so both may fail quietly.
+async function immerse(){
+ try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen({navigationUI:'hide'})}catch{}
+ try{await screen.orientation.lock('landscape')}catch{}
+}
+if(!document.fullscreenEnabled)$('full').hidden=true;
+document.addEventListener('fullscreenchange',()=>{if(device.handheld&&!document.fullscreenElement&&state==='play')showMenu('pause')});
 function start(){
  if(state==='play'||!modal.hidden)return;
- let prevState=state;finale=0;nextDue=0;state='play';lock();snd.start();snd.pause(false);volume();
+ let prevState=state;finale=0;nextDue=0;state='play';if(device.touch){if(device.handheld)immerse()}else lock();pace.reset();snd.start();snd.pause(false);volume();
  document.body.dataset.mode='play';
  if(prevState!=='pause')game.reset(prevState==='dead',hard);
  menu.hidden=$('shade').hidden=true;document.activeElement?.blur();canvas.style.cursor='crosshair';
@@ -116,7 +152,7 @@ document.addEventListener('pointerlockchange',()=>{
  if(was&&!locked&&state==='play'){released=performance.now();showMenu('pause')}
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='play')showMenu('pause')});
-window.addEventListener('blur',()=>{if(state==='play')showMenu('pause')});
+window.addEventListener('blur',()=>{if(state==='play'&&!device.touch)showMenu('pause')});
 window.addEventListener('contextmenu',e=>e.preventDefault());
 window.addEventListener('keydown',e=>{
  if(e.repeat)return;
@@ -132,7 +168,7 @@ window.addEventListener('keydown',e=>{
  game.press(k)
 });
 window.addEventListener('keyup',e=>{game.keys[e.code]=false});
-window.addEventListener('mousedown',e=>{if(state!=='play')return;if(!locked)lock();if(e.button===0)game.trigger(true);if(e.button===2)game.press('ShiftLeft')});
+window.addEventListener('mousedown',e=>{if(state!=='play'||device.touch)return;if(!locked)lock();if(e.button===0)game.trigger(true);if(e.button===2)game.press('ShiftLeft')});
 window.addEventListener('mouseup',e=>{if(e.button===0)game.trigger(false)});
 window.addEventListener('wheel',e=>{if(state==='play'&&e.deltaY)game.press('KeyQ')},{passive:true});
 let previousDraw=0,nextDue=0;
@@ -146,9 +182,12 @@ function loop(now){
    nextDue=nextDue&&now-nextDue<period?nextDue+period:now+period
  }else nextDue=0;
  previousDraw=now;
- const dt=Math.min(.065,Math.max(.0001,(now-prev)*.001));prev=now;
+ const dt=Math.min(.065,Math.max(.0001,(now-prev)*.001));
+ if(state==='play'&&opts.adaptive)pace.frame(now-prev);
+ prev=now;
  frames++;if(now-windowStart>650){fps=Math.round(frames*1000/(now-windowStart));windowStart=now;frames=0}
  const intro=state==='title';
+ device.pack=device.lean&&!(opts.gpu&&['taa','hybrid'].includes(opts.aa));
  district.visible=intro||state==='win'||!s.lock||!!s.gate;
  let exposure=.754*opts.light/100;
  if(intro){
@@ -164,7 +203,12 @@ function loop(now){
   fx.update(dt,s.t+finale);map(s.t+finale,0);foundry(s.t+finale,close);lights.update(s.t+finale,cam.position,close);lights.flash.intensity=0;
   exposure*=.73+Math.exp(-((finale-.87)**2)*72);
  }else{
-  if(state==='play'){
+  if(state==='play'&&!turned()){
+    if(device.touch){
+      touchPads.sync(s);
+      const t=touchPads.state,h=aid.update(dt,s,game.enemies,t.firing,now-t.steered<120);
+      if(opts.assist)game.mouse(-h.yaw,-h.pitch)
+    }
     let k=game.keys;game.mouse(((k.ArrowRight?1:0)-(k.ArrowLeft?1:0))*dt*2.26,((k.ArrowDown?1:0)-(k.ArrowUp?1:0))*dt*1.8);
     game.advance(dt);
     if(state==='play')ui.draw(s,game.enemies,opts.stats?fps:0,opts.visor);
@@ -174,9 +218,11 @@ function loop(now){
   foundry(s.t);map(s.t,s.lock);lights.update(s.t,cam.position)
  }
  const bolt=weather(intro?time:s.t+finale,opts)||0;
+ sc.userData.thrift=opts.adaptive&&pace.thrift;
  sc.userData.bolt=bolt;sc.userData.fxDensity=opts.particles*.01;
  lights.adjust(opts,bolt,cam.position);
  snd.weather(opts.rain*.01,bolt);
+ cam.updateMatrixWorld();game.vessels.cull(cam);
  post.draw(intro?time:s.t+finale,intro?0:s.hurt,intro?0:s.dash*6.3,!intro&&state!=='win',exposure,opts,state);
  if(!$('loading').hidden)$('loading').hidden=true
 }

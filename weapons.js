@@ -2,6 +2,9 @@
 // Each articulated assembly is batched down to one draw per surface type.
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { device } from 'device';
+// On a phone the whole weapon is a few centimetres of glass. Fewer sides, and bevels only where they show.
+const facets=n=>device.handheld?Math.max(6,Math.round(n*.55)):n;
 
 export function makeWeapons(scene, camera) {
   const V=T.Vector3, PI=Math.PI, H=PI/2, sides=[-1,1], clamp=T.MathUtils.clamp;
@@ -212,19 +215,20 @@ export function makeWeapons(scene, camera) {
     else for(let i=0;i<A.position.count;i++)b.i.push(off+i);
   }
   function box(g,c,x,y,z,w,h,d,bevel=.1,mat=metal,rx=0,ry=0,rz=0){
-    const geo=get([w,h,d,bevel].join(),()=>bevel>0?new RoundedBoxGeometry(w,h,d,1,bevel):new T.BoxGeometry(w,h,d));
+    const geo=get([w,h,d,bevel].join(),()=>bevel>0&&!(device.handheld&&Math.max(w,h,d)<4.5)?new RoundedBoxGeometry(w,h,d,1,bevel):new T.BoxGeometry(w,h,d));
     add(g,geo,c,x,y,z,rx,ry,rz,mat,bevel>0&&mat!==rubber&&mat!==light);
   }
   function tube(g,c,x,y,z,r,d,mat=metal,rx=0,ry=0,count=24,r2=r){
+    count=facets(count);
     const geo=get('c'+[r,r2,d,count].join(),()=>new T.CylinderGeometry(r2,r,d,count).rotateX(H));
     add(g,geo,c,x,y,z,rx,ry,0,mat);
   }
   function arc(g,c,x,y,z,r,t,mat=metal,rx=0,ry=0){
-    add(g,get('r'+[r,t].join(),()=>new T.TorusGeometry(r,t,6,28)),c,x,y,z,rx,ry,0,mat);
+    add(g,get('r'+[r,t].join(),()=>new T.TorusGeometry(r,t,facets(6),facets(28))),c,x,y,z,rx,ry,0,mat);
   }
   function hose(g,c,coords,r,mat=rubber){
     const curve=new T.CatmullRomCurve3(coords.map(a=>new V(...a)));
-    add(g,new T.TubeGeometry(curve,Math.max(12,coords.length*5),r,8,false),c,0,0,0,0,0,0,mat);
+    add(g,new T.TubeGeometry(curve,Math.max(12,coords.length*5),r,facets(8),false),c,0,0,0,0,0,0,mat);
   }
   function screw(g,x,y,z,r=.42,rx=-H,ry=0){
     const dir=new V(0,0,1).applyEuler(new T.Euler(rx,ry,0,'YXZ'));
@@ -277,7 +281,7 @@ export function makeWeapons(scene, camera) {
     pin(g,glow,x,y+.205,z,r*.78,.08,light)
   }
   function knurl(g,x,y,z,r,len,col,count=16){
-    const unit=get(['h',r,len,count].join(),()=>new T.CylinderGeometry(r,r,len,count,1,true).rotateX(H));
+    const unit=get(['h',r,len,count].join(),()=>new T.CylinderGeometry(r,r,len,facets(count),1,true).rotateX(H));
     for(let j=0;j<4;j++)add(g,unit,j%2?black:col,x,y,z+j*len*1.01,0,0,0);
   }
   // Reverse-stenciled part numbers are drawn onto distinct plaques.

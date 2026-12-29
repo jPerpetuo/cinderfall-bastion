@@ -3,7 +3,9 @@
 // around the camera, which keeps the light count, and therefore every shader program, constant.
 import * as T from 'three';
 import {bastion} from 'bastion';
-const SPOTS=3,POINTS=5,{sin,min,max,exp}=Math,DOWN=new T.Vector3(0,-1,0);
+import {device} from 'device';
+// Every light costs every pixel. A phone gets the closest few.
+const SPOTS=device.handheld?2:3,POINTS=device.handheld?4:5,FOG=8,{sin,min,max,exp}=Math,DOWN=new T.Vector3(0,-1,0);
 const hash=n=>{const x=sin(n*127.1)*43758.5453;return x-Math.floor(x)};
 
 // 0 burns steadily, 1 buzzes and drops out, 2 is molten metal, 3 is a slow alarm pulse.
@@ -37,7 +39,7 @@ export function practicals(scene){
    scene.add(light);slots.push({light,spot,lamp:null,next:null,gain:0})
  }
  // Fog reads the same slots. xyz and strength, then colour and cone cosine.
- const beams={at:slots.map(()=>new T.Vector4()),tint:slots.map(()=>new T.Vector4())};
+ const row=()=>Array.from({length:FOG},()=>new T.Vector4()),beams={at:row(),tint:row()};
  const taken=new Set(),black=new T.Color(0);let last=null,turn=0,ambient=0;const seen=new T.Vector3(1e6,0,0);
  const score=(lamp,pos)=>{const d=lamp.p.distanceTo(pos);return lamp.power/(30+d*d)*max(0,1-d/62)};
  function assign(spot,pos){

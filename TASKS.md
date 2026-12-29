@@ -11,6 +11,8 @@ Ponto de partida jogável em [6a7a922](https://github.com/jPerpetuo/cinderfall-b
 | 3D-03 | Arte | PR #3 integrado em `c2dfd9e` | Reaper com garra, paredes e pacote de doze movimentos. |
 | INT-02 | Codex · `codex/reaper-motion` | Em teste | Reproduzir a animação de 34 ossos, sincronizar os ataques e gerar duas prévias offline. Aguardar o teste do jogador antes de promover a versão. |
 | FIS-01 | Codex · `codex/rapier-testes` | Em comparação | Integrar `b3451d2` à base de testes `3daded8`. Validar Reaper, cenário e tanques nos dois builds. Manter a produção intacta e aguardar aprovação para a integração. |
+| MOB-01 | Claude · `testes` | Em teste | Controles de toque, visor de celular e predefinição Mobile. Falta medir em aparelhos reais. Veja [PERFORMANCE.md](PERFORMANCE.md). |
+| INI-01 | Arte e integração | A fazer | Remodelagem, animação e efeitos dos inimigos, a partir do [feedback registrado](INIMIGOS.md). |
 | FX-01 | Codex · `codex/ramp-effects` | Em teste | Projetar avisos, fogo persistente e luz dos itens nos trechos conectados de piso. Conferir dano, saltos, mezaninos e atração da munição nas oito rampas nos dois builds. |
 
 ## INT-02 · validação

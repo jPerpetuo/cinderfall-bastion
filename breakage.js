@@ -2,6 +2,7 @@ import * as T from 'three';
 import vessel from 'vessel';
 import {createFragmentPhysics} from 'fragment-physics';
 import {floor,solid} from 'terrain';
+import {device,packer} from 'device';
 const V=T.Vector3,random=Math.random,{abs,min,max,hypot}=Math;
 export function makeBreakage(scene,mat){
  const origin=new V(),axis=new V(),face=new V(),A=new V(),B=new V(),C=new V();
@@ -12,10 +13,10 @@ export function makeBreakage(scene,mat){
  tankMat.side=T.DoubleSide;
  tankMat.onBeforeCompile=shader=>{
    shader.uniforms.tankField={value:mat.field};
-   shader.vertexShader='attribute vec3 coat;varying vec3 vCoat;varying vec2 vTank;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+   shader.vertexShader='attribute vec3 coat;attribute float tank;varying vec3 vCoat;varying vec2 vTank;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
      vCoat=coat;vTank=uv;
      #ifdef USE_INSTANCING
-       vTank+=float(gl_InstanceID)*vec2(.37,.213);
+       vTank+=tank*vec2(.37,.213);
      #endif`);
    shader.fragmentShader='varying vec3 vCoat;varying vec2 vTank;uniform sampler2D tankField;\n'+shader.fragmentShader
     .replace('#include <map_fragment>',`#include <map_fragment>
@@ -35,6 +36,8 @@ export function makeBreakage(scene,mat){
  };
  const locations=[[-5.58,5.85],[5.59,-6],[-12.64,-12.31],[12.8,11.15],[24.8,-5.6],[-24.8,8.4],[-68.6,-8.71],[-56.61,6.17],[55.45,-5.1],[66.61,8.7]];
  const targets=locations.map(([x,z])=>({p:new V(x,floor(x,z,4),z),hp:1,parts:[],age:0}));
+ // The paint pattern belongs to the tank, not to its slot in the draw.
+ function number(geo){geo.setAttribute('tank',new T.InstancedBufferAttribute(Float32Array.from(targets,(_,i)=>i),1))}
  const batches=vessel.parts.map(part=>{
    const p=[],n=[],c=[],f=[],uv=[],idx=[],mid=new V(...part.pivot);
    for(let [type,i,,soft] of part.faces){
@@ -56,7 +59,7 @@ export function makeBreakage(scene,mat){
    }
    const geo=new T.BufferGeometry();
    for(let [name,array,size] of [['position',p,3],['normal',n,3],['uv',uv,2],['color',c,3],['coat',f,3]])geo.setAttribute(name,new T.Float32BufferAttribute(array,size));
-   geo.setIndex(idx);
+   geo.setIndex(idx);number(geo);
    const batch=new T.InstancedMesh(geo,tankMat,targets.length);batch.castShadow=part.name==='Dome'||part.name.startsWith('Shell');
    batch.receiveShadow=true;batch.frustumCulled=false;scene.add(batch);
    const bounds=[];
@@ -78,7 +81,13 @@ export function makeBreakage(scene,mat){
  // transforms, contact samples and physics while fragments are in motion.
  const panels=targets[0].parts.filter(a=>a.batch.castShadow);
  const hull=new T.BufferGeometry(),index=[];
+ // Up to four lights redraw every tank for its shadow. A plain drum just inside the shell, stored
+ // after the visible faces, throws the same one for a fraction of the triangles.
+ const SIDES=18,drum=[[.425,.165],[.425,1.42],[.36,1.58],[.16,1.665]],cast=[];
+ for(const [r,y] of drum)for(let i=0;i<SIDES;i++)cast.push(r*Math.cos(i*2*Math.PI/SIDES),y,r*Math.sin(i*2*Math.PI/SIDES));
+ let full=0;
  for(const name of Object.keys(panels[0].batch.geometry.attributes)){
+   if(name==='tank')continue;
    const data=[];let base=0;
    for(const {batch,mid} of panels){
      const g=batch.geometry,a=g.attributes[name],v=a.array;
@@ -88,12 +97,38 @@ export function makeBreakage(scene,mat){
        base+=a.count
      }else for(const x of v)data.push(x)
    }
+   if(name==='position'){
+     full=index.length;data.push(...cast);
+     for(let k=0;k<drum.length;k++)for(let i=0;i<SIDES;i++){
+       const p=base+k*SIDES,j=(i+1)%SIDES;
+       if(k<drum.length-1)index.push(p+i,p+SIDES+i,p+SIDES+j,p+i,p+SIDES+j,p+j);
+       if(i>1&&(!k||k===drum.length-1))index.push(p,p+i-1,p+i)
+     }
+   }else for(let i=drum.length*SIDES*panels[0].batch.geometry.attributes[name].itemSize;i>0;i--)data.push(0);
    hull.setAttribute(name,new T.Float32BufferAttribute(data,panels[0].batch.geometry.attributes[name].itemSize))
  }
- hull.setIndex(index);
+ hull.setIndex(index);hull.setDrawRange(0,full);number(hull);
  const shell=new T.InstancedMesh(hull,tankMat,targets.length);
  shell.name='Vessels / intact shells';shell.castShadow=shell.receiveShadow=true;
+ shell.onBeforeShadow=()=>hull.setDrawRange(full,Infinity);shell.onAfterShadow=()=>hull.setDrawRange(0,full);
  shell.frustumCulled=false;scene.add(shell);
+ // Fragments in flight always use the full, ordered batches.
+ const frustum=new T.Frustum(),clip=new T.Matrix4(),ball=new T.Sphere(new V(),1.3);
+ const packs=[shell,...batches.filter(b=>!panels.some(a=>a.batch===b))].map(mesh=>{
+   const label=mesh.geometry.attributes.tank;
+   return packer(mesh,targets.length,(slot,i)=>{
+     const o=targets[i],part=o.parts.find(a=>a.batch===mesh),k=o.hp||part?.foot?1:0;
+     if(part)matrix.compose(part.p,part.q,size.setScalar(k));else matrix.makeScale(k,k,k).setPosition(o.p);
+     mesh.setMatrixAt(slot,matrix);label.setX(slot,i);label.needsUpdate=true
+   })
+ });
+ const unpack=()=>{for(const p of packs)p.restore()};
+ function cull(camera){
+   if(!device.pack||!shell.visible){unpack();return}
+   frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+   const inside=i=>{ball.center.copy(targets[i].p).y+=.9;return frustum.intersectsSphere(ball)};
+   for(const p of packs)p.show(inside)
+ }
  function showFragments(moving){
    shell.visible=!moving;
    for(const {batch} of panels)batch.visible=moving;
@@ -108,7 +143,7 @@ export function makeBreakage(scene,mat){
    matrix.compose(part.p,part.q,size.setScalar(scale));part.batch.setMatrixAt(part.i,matrix);part.batch.instanceMatrix.needsUpdate=true
  }
  function reset(){
-   physics?.reset();
+   unpack();physics?.reset();
    for(let o of targets){o.hp=1;o.age=0;for(let part of o.parts){part.p.copy(o.p).add(part.mid);part.done=false;part.q.identity();sync(part)}}
    showFragments(false)
  }
@@ -133,7 +168,7 @@ export function makeBreakage(scene,mat){
  }
  function breakTank(o,dir){
    if(!o.hp)return;
-   o.hp=0;showFragments(true);
+   unpack();o.hp=0;showFragments(true);
    for(let a of o.parts){
     if(a.foot){a.done=true;continue}
     a.v.copy(a.mid);a.v.y=0;
@@ -194,5 +229,5 @@ export function makeBreakage(scene,mat){
       p.x+=x*push;p.z+=z*push
    }
  }
- return {targets,batches,probe,tick,reset,breakTank,collide,dispose(){physics?.dispose()}}
+ return {targets,batches,probe,cull,tick,reset,breakTank,collide,dispose(){physics?.dispose()}}
 }

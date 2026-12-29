@@ -4,6 +4,7 @@ import {bytes} from 'packed';
 import * as T from 'three';
 import {bastion} from 'bastion';
 import {relief} from 'surfaces';
+import {device,packer} from 'device';
 
 function decode([count,text],palette){
  const raw=bytes(text),d=new DataView(raw.buffer,raw.byteOffset,raw.byteLength);
@@ -121,8 +122,9 @@ export function architecture(scene,m,camera){
  for(const [name,parts] of Object.entries(bastion.kit)){
    kits.set(name,parts.map(data=>decode(data,palette)))
  }
- // Never compact or reorder a visible batch. Immutable instance matrices keep
- // the velocity pass coherent through sharp turns and when districts reopen.
+ // Never compact or reorder a visible batch while temporal smoothing runs. Immutable
+ // instance matrices keep the velocity pass coherent through sharp turns and when
+ // districts reopen. device.pack is only set when that pass is off.
  for(const [district,name,x,y,z,angle,sx,sy,sz,variant,pitch] of bastion.stage){
    const xf=new T.Matrix4().makeRotationFromEuler(new T.Euler(pitch,angle,0,'YXZ'));
    xf.scale(new T.Vector3(sx,sy,sz));
@@ -136,7 +138,7 @@ export function architecture(scene,m,camera){
      draws.get(key).placements.push(xf);draws.get(key).ids.push(variant)
    })
  }
- const batches=[],groups=new Map();
+ const batches=[],groups=new Map(),packs=[],frustum=new T.Frustum(),clip=new T.Matrix4();
  for(const [key,{district,level,name,geometry,placements,ids}] of draws){
    let layer=groups.get(district);
    if(!layer){layer=new T.Group();layer.name='Foundry shell '+district;scene.add(layer);groups.set(district,layer)}
@@ -148,6 +150,7 @@ export function architecture(scene,m,camera){
    mesh.computeBoundingSphere();layer.add(mesh);
    // Working fixtures glow with the lamp they belong to, flicker included.
    if(practical&&level===0&&(name==='Pendant'||name==='Bulkhead'))fixtures.push({mesh,ids,layer});
+   else if(placements.length>1)packs.push({mesh,layer,spheres,batch:packer(mesh,placements.length,(slot,i)=>mesh.setMatrixAt(slot,placements[i]))});
    const radius=level===1?(name==='Venting spire'?31:36):13.5;
    if(level)batches.push({mesh,spheres,radius,layer})
  }
@@ -162,13 +165,18 @@ export function architecture(scene,m,camera){
    }
    for(const part of batches){
      if(!part.layer.visible)continue;
-     const distance=part.radius+(part.mesh.visible?1.9:0);
+     const distance=part.radius*(device.lean?.6:1)+(part.mesh.visible?1.9:0);
      let near=false;
      for(const s of part.spheres){
        const r=distance+s.radius;
        if(s.center.distanceToSquared(camera.position)<r*r){near=true;break}
      }
      part.mesh.visible=near
+   }
+   if(device.pack)frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+   for(const {mesh,layer,spheres,batch} of packs){
+     if(!device.pack)batch.restore();
+     else if(layer.visible&&mesh.visible)batch.show(i=>frustum.intersectsSphere(spheres[i]))
    }
  }
 }

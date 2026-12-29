@@ -1,7 +1,9 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#05070a">
 <title>CINDERFALL • Bastion</title>
 <!--LICENSE-->
 <style>
@@ -123,8 +125,8 @@ output{font:normal .93em Consolas,monospace;width:4em;text-align:right;color:var
 }
 @media(max-height:280px){#menu{justify-content:flex-start}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
-#guide,.page{padding:4px 30px 18px;overflow:auto;max-height:calc(90vh - 210px);scrollbar-width:thin;scrollbar-color:#636e7c #13191f}
-#guide{max-height:calc(90vh - 95px)}
+#guide,#thumbs,.page{padding:4px 30px 18px;overflow:auto;max-height:calc(90vh - 210px);scrollbar-width:thin;scrollbar-color:#636e7c #13191f}
+#guide,#thumbs{max-height:calc(90vh - 95px)}
 #prefs nav{display:flex;gap:22px;padding:0 30px;background:#090e1577;border-bottom:1px solid #ffffff18}
 #prefs nav button{font-size:12px;white-space:nowrap;letter-spacing:.13em;line-height:3.35;border-bottom:2px solid transparent;color:#b2bbca}
 #prefs nav button.active{color:var(--lit);border-color:var(--red)}
@@ -149,10 +151,58 @@ output{font:normal .93em Consolas,monospace;width:4em;text-align:right;color:var
 #prefs #defaults:hover{color:var(--lit)}
 @media(max-width:540px){#prefs label{font-size:12px}#prefs nav,.page,#guide,#prefs .status{padding-left:14px;padding-right:14px}#prefs nav{gap:13px}#prefs nav button{font-size:10px}#prefs select{min-width:120px;max-width:48%;font-size:11px}#prefs .status{flex-wrap:wrap}#prefs #backend{display:none}}
 @media(max-height:510px){#modal header{padding:8px 20px}#prefs .status{padding:7px 20px}.page{max-height:calc(95vh - 150px)}#prefs #backend{display:none}}
+/* Thumb controls. --u scales the whole cluster to the size of the glass. */
+#touch{--u:1;position:fixed;inset:0;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;
+ --l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px);--b:env(safe-area-inset-bottom,0px);--t:env(safe-area-inset-top,0px)}
+body:not([data-touch="1"]) #touch,body:not([data-mode="play"]) #touch{display:none}
+#touch [data-act]{position:absolute;width:calc(var(--d)*var(--u)*1px);height:calc(var(--d)*var(--u)*1px);
+ right:calc(var(--r) + (var(--x) - var(--d)/2)*var(--u)*1px);bottom:calc(var(--b) + (var(--y) - var(--d)/2)*var(--u)*1px);
+ display:grid;place-items:center;border-radius:50%;color:#e9e2d8;opacity:.62;
+ background:radial-gradient(circle at 50% 38%,#1b1613a6,#080605b8 70%);
+ box-shadow:inset 0 0 0 1.5px #d9c7b266,inset 0 0 0 4px #0006,0 1px 7px #000a;transition:opacity .12s}
+/* A finger covers more than the ring it aims for. */
+#touch [data-act]:before{content:"";position:absolute;inset:calc(var(--u)*-7px);border-radius:50%}
+#touch [data-act] svg{width:46%;height:46%;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:square;stroke-linejoin:miter;pointer-events:none}
+#touch [data-act].down{opacity:1;color:#fff;background:radial-gradient(circle,#8d2a10d9,#3a0d05d9);box-shadow:inset 0 0 0 2px #ff9a68cc,0 0 14px #ff4a1a55}
+#touch [data-act="fire"]{--d:92;--x:96;--y:92;opacity:.74}
+#touch [data-act="Space"]{--d:64;--x:44;--y:192}
+#touch [data-act="ShiftLeft"]{--d:64;--x:198;--y:58}
+#touch [data-act="KeyF"]{--d:56;--x:180;--y:148}
+#touch [data-act="KeyQ"]{--d:52;--x:118;--y:212}
+#touch [data-act="pause"]{--d:44;top:calc(var(--t) + 10px);right:calc(var(--r) + 14px);bottom:auto;opacity:.5}
+#touch[data-dashes="0"] [data-act="ShiftLeft"]{opacity:.28}
+#touch[data-hook="1"] [data-act="KeyF"]{opacity:1;box-shadow:inset 0 0 0 2px #9fc7d6cc}
+#touch [data-act="KeyQ"] .shell,#touch[data-weapon="1"] [data-act="KeyQ"] .cell{display:none}
+#touch[data-weapon="1"] [data-act="KeyQ"] .shell{display:block}
+#stick{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;opacity:.34;transition:opacity .15s;
+ transform:translate(calc(var(--l) + var(--u)*104px),calc(100vh - var(--b) - var(--u)*100px))}
+@supports(height:100dvh){#stick{transform:translate(calc(var(--l) + var(--u)*104px),calc(100dvh - var(--b) - var(--u)*100px))}}
+#stick.held{opacity:.85}
+#gap{position:absolute;width:var(--l);height:0}
+#stick:before,#stick i{content:"";position:absolute;border-radius:50%}
+#stick:before{inset:calc(var(--u)*-54px);background:radial-gradient(circle,#0000 40%,#0b0807a0);box-shadow:inset 0 0 0 1.5px #d9c7b266,inset 0 0 0 4px #0006}
+#stick i{inset:calc(var(--u)*-24px);background:radial-gradient(circle at 50% 38%,#6b625acc,#241f1cdd);box-shadow:inset 0 0 0 1.5px #e7dccb88,0 2px 9px #000b}
+#turn{display:none;position:fixed;inset:0;z-index:8;background:#050607;place-content:center;justify-items:center;gap:20px;
+ font:700 15px/1.4 Arial,sans-serif;letter-spacing:.08em;color:#e7dfd4;text-align:center}
+#turn svg{width:58px;height:58px;fill:none;stroke:var(--red);stroke-width:2}
+@media(orientation:portrait){body[data-touch="1"][data-mode="play"] #turn{display:grid}}
+body[data-touch="1"] .mouse{display:none!important}
+body:not([data-touch="1"]) .thumb{display:none!important}
+@media(pointer:coarse){#prefs nav button{min-height:44px}#prefs label,#thumbs label{min-height:44px}#close{min-width:44px;min-height:44px}footer button{min-height:44px}#prefs #defaults{min-height:36px}}
+@media(pointer:coarse) and (max-height:440px){.page{max-height:calc(95vh - 176px)}#difficulty button{width:3.6em;height:3.6em}}
 </style>
 </head>
 <body data-mode="title" data-level="1">
 <canvas id="frame" aria-label="First-person game"></canvas><canvas id="hud"></canvas>
+<div id="touch" data-weapon="0" data-dashes="2" data-hook="0">
+<div id="stick"><i></i></div><span id="gap"></span>
+<div data-act="fire" role="button" aria-label="Fire"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><path d="M12 1.5V8M12 16V22.5M1.5 12H8M16 12H22.5"/></svg></div>
+<div data-act="Space" role="button" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M4 12L12 4L20 12M4 20L12 12L20 20"/></svg></div>
+<div data-act="ShiftLeft" role="button" aria-label="Dash"><svg viewBox="0 0 24 24"><path d="M4 4L12 12L4 20M12 4L20 12L12 20"/></svg></div>
+<div data-act="KeyF" role="button" aria-label="Hook"><svg viewBox="0 0 24 24"><path d="M12 2V14M12 9C5 9 3 14 4 20L8 17M12 9C19 9 21 14 20 20L16 17"/></svg></div>
+<div data-act="KeyQ" role="button" aria-label="Swap weapon"><svg viewBox="0 0 24 24"><path class="shell" d="M6 20V8L7.5 4H9.5L11 8V20ZM6 16H11M13.5 20V8L15 4H17L18.5 8V20ZM13.5 16H18.5"/><path class="cell" d="M14 2L5 13H11L9 22L19 10H13Z"/></svg></div>
+<div data-act="pause" role="button" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5V19M16 5V19" stroke-width="3"/></svg></div>
+</div>
 <div id="shade"></div>
 <main id="menu">
 <section id="main" aria-label="Cinderfall Bastion">
@@ -223,6 +273,15 @@ output{font:normal .93em Consolas,monospace;width:4em;text-align:right;color:var
 <p>Aim at solid terrain within 52 m and press F to latch on. Steer with WASD, then jump to carry your momentum. Follow the amber diamond between chambers.</p>
 <p>Take cover until the red edges fade. Blue pickups restore armor. Ammo orbs fly toward you when you get close.</p>
 </div>
+<div id="thumbs" hidden>
+<label>Move <kbd>Left thumb, anywhere</kbd></label><label>Look <kbd>Right thumb, anywhere</kbd></label>
+<label>Fire <kbd>Hold, and drag to aim</kbd></label><label>Jump / Double-jump <kbd>Double arrow up</kbd></label>
+<label>Dash / Air dash <kbd>Double arrow right</kbd></label><label>Fire hook / Release <kbd>Hook</kbd></label>
+<label>Shotgun / Plasma <kbd>Small button</kbd></label>
+<p>Every button on the right also steers the aim. Hold fire with one thumb and keep tracking.</p>
+<p>Plasma breaks a guard. Fire the shotgun into exposed cores at close range. Dash through a charging attacker or jump over a ground pulse. Red tanks explode on impact.</p>
+<p>On iPhone, use Share and Add to Home Screen to play without the browser bars.</p>
+</div>
 <div id="prefs" hidden>
 <nav aria-label="Settings sections">
 <button data-page="video" class="active">Graphics</button>
@@ -231,10 +290,12 @@ output{font:normal .93em Consolas,monospace;width:4em;text-align:right;color:var
 <button data-page="input">Aim</button>
 </nav>
 <div id="video" class="page">
-<label>Quality preset<select id="preset"><option value="low">Low</option><option value="medium">Medium</option><option value="high" selected>High</option><option value="ultra">Ultra</option><option value="custom" disabled>Custom</option></select></label>
+<label>Quality preset<select id="preset"><option value="mobile">Mobile</option><option value="low">Low</option><option value="medium">Medium</option><option value="high" selected>High</option><option value="ultra">Ultra</option><option value="custom" disabled>Custom</option></select></label>
 <label>Anti-aliasing<select id="aa"><option value="off">Off</option><option value="smaa">SMAA 1×</option><option value="taa" selected>TAA</option><option value="msaa">MSAA 4×</option><option value="hybrid">Hybrid · TAA + MSAA 4×</option></select></label>
 <label>WebGPU motion vectors<input id="gpu" type="checkbox" checked></label>
 <label>Render scale<input id="quality" type="range" min="50" max="100" step="5" value="100"><output></output></label>
+<label>Adaptive resolution<input id="adaptive" type="checkbox"></label>
+<label>Model detail<select id="geometry"><option value="0">Reduced</option><option value="1" selected>Full</option></select></label>
 <label>Detail sharpening<input id="sharpness" type="range" min="0" max="125" value="66"><output></output></label>
 <label>Brightness<input id="light" type="range" min="55" max="155" value="100"><output></output></label>
 <label>Frame rate limit<select id="cap"><option value="0">Display sync</option><option value="30">30 FPS</option><option value="60" selected>60 FPS</option><option value="90">90 FPS</option><option value="120">120 FPS</option><option value="144">144 FPS</option><option value="165">165 FPS</option><option value="240">240 FPS</option></select></label>
@@ -256,17 +317,19 @@ output{font:normal .93em Consolas,monospace;width:4em;text-align:right;color:var
 <label>Combat and effects<input id="sfx" type="range" min="0" max="100" value="100"><output></output></label>
 <label>Ambience and weather<input id="ambience" type="range" min="0" max="100" value="74"><output></output></label>
 <label>Mute audio<input id="silence" type="checkbox"></label>
-<p class="help">Press M in combat to toggle audio. Headphones help locate approaching enemies.</p>
+<p class="help"><span class="mouse">Press M in combat to toggle audio. </span>Headphones help locate approaching enemies.</p>
 </div>
 <div id="input" class="page" hidden>
-<label>Mouse sensitivity<input id="sens" type="range" min="20" max="240" value="100"><output></output></label>
+<label>Aim sensitivity<input id="sens" type="range" min="20" max="240" value="100"><output></output></label>
 <label>Field of view<input id="fovy" type="range" min="55" max="93" value="69"><output></output></label>
-<label>Visor layout<select id="visor"><option value="stacked" selected>Vertical</option><option value="row">Horizontal</option></select></label>
+<label class="thumb">Aim assist<input id="assist" type="checkbox" checked></label>
+<label class="mouse">Visor layout<select id="visor"><option value="stacked" selected>Vertical</option><option value="row">Horizontal</option></select></label>
 <label>Invert vertical aim<input id="invert" type="checkbox"></label>
-<p class="help">Mouse movement uses raw input when available. Press Esc to release the pointer. If your browser blocks mouse capture, drag to aim or use the arrow keys.</p>
+<p class="help mouse">Mouse movement uses raw input when available. Press Esc to release the pointer. If your browser blocks mouse capture, drag to aim or use the arrow keys.</p>
 </div>
 <div class="status"><div><p id="antialias"></p><p id="backend"></p></div><span id="pixels"></span><button id="defaults">Reset all</button></div>
 </div></article></div>
+<div id="turn"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="17" rx="1.5"/><path d="M3 15C3 19 6 22 10 22L8 20M10 22L8 23.9"/></svg><span>Turn your phone sideways</span></div>
 <div id="loading"><svg viewBox="0 0 52 58" fill="#ff6027"><path d="M1 1L19 17 15 21 7 14 7 26 23 46 23 56 1 29ZM51 1 33 17 37 21 45 14 45 26 29 46 29 56 51 29ZM26 0 29 13 41 26 26 44 11 26 23 13ZM26 18 18 26 26 37 34 26Z" fill-rule="evenodd"/><path d="M26 21 29 26 26 34 23 26Z"/></svg><span id="phase">STARTING CINDERFALL</span></div>
 <script>window.addEventListener('error',event=>{if(event.message)document.getElementById('loading').textContent=event.message.slice(0,170)})</script>
 <script>/*GAME_BUNDLE*/</script>

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {device} from 'device';
 import {makeBreakage} from 'breakage';
 import {makeTether} from 'tether';
 import {trace,vertical} from 'collision';
@@ -47,7 +48,7 @@ export function createDemon(kind,strain){
  });
  rig.reveal=q=>{
    gate.value.x=q;
-   for(const part of casters)part.castShadow=q>.56
+   for(const part of casters)part.castShadow=q>.56&&!device.lean
  };
  return rig
 }
@@ -549,9 +550,11 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
   e.center.copy(pos);e.center.y+=rig.height*.54;
  }
 
- const moveInput=new V(),gunPose={worldCam:cam};
+ const moveInput=new V(),gunPose={worldCam:cam};let thumb={x:0,y:0,pace:0};
  const timers=['inv','cool','flash','hit','switching','chain','dash'];
  function direction(){
+  // A thumb stick gives any heading. Its reach scales walking speed only, never a dash.
+  if(thumb.pace)return moveInput.set(thumb.x,0,thumb.y).applyAxisAngle(UP,s.yaw);
   let fw=+!!keys.KeyW-+!!keys.KeyS,side=+!!keys.KeyD-+!!keys.KeyA;
   return moveInput.set(side,0,-fw).applyAxisAngle(UP,s.yaw).normalize()
  }
@@ -594,7 +597,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
    const k=32;
    s.bend=(s.bend||0)+dt*(-2*.84*k*(s.bend||0)-k*k*s.kick);
    s.kick+=s.bend*dt;s.shake*=Math.exp(-dt*14);
-   const goal=direction();rope.tick(dt,goal);goal.multiplyScalar(9.35);
+   const goal=direction();rope.tick(dt,goal);goal.multiplyScalar(9.35*(thumb.pace||1));
    if(s.dash>0)goal.copy(s.boost).multiplyScalar(33);
    let ease=s.dash>0?1:1-Math.exp(-dt*(s.grounded?25:11));
    let {v,p}=s;
@@ -737,6 +740,6 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
    quake.position.set(0,.08,7);quake.scale.set(2,1,2);quake.visible=true;
    return ()=>{rope.clear();fx.clear();quake.visible=false;zones.clear();s.danger=0;scene.remove(bolt,wave,...kit)}
  }
- return {s,keys,enemies,bolts,supplies,vessels,prepareEffects,reset,cleanup,advance,press,clearInputs,trigger(x){fire=x},
+ return {s,keys,enemies,bolts,supplies,vessels,prepareEffects,reset,cleanup,advance,press,clearInputs,trigger(x){fire=x},steer(x){thumb=x},
   mouse(x,y){dx+=x;dy+=y;s.yaw-=x;s.pitch=T.MathUtils.clamp(s.pitch-y,-1.47,1.47)}}
 }

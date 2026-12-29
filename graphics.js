@@ -1,3 +1,4 @@
+import {device} from 'device';
 import {practicals,probes} from 'lamps';
 import {surfacePack} from 'compression';
 import {plate,deck} from 'surfaces';
@@ -202,7 +203,7 @@ export function worldLights(renderer,scene,view,mat){
    }
    key.shadow.autoUpdate=false;steelLight.shadow.autoUpdate=false;
    const tick=++frame;
-   key.shadow.needsUpdate=key.shadow.needsUpdate||shadows===2||tick%(shadows===0?3:2)===0||last!==shadows;
+   key.shadow.needsUpdate=key.shadow.needsUpdate||shadows===2||tick%(device.lean&&!shadows?6:shadows===0?3:2)===0||last!==shadows;
    steelLight.shadow.needsUpdate=steelLight.castShadow;last=shadows;
    lamps.shadows(shadows);
    // Open sky over the forge only. Past the pressure doors the storm is gone.
@@ -242,7 +243,8 @@ export function worldLights(renderer,scene,view,mat){
 }
 const vs=`varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`;
 export function composite(renderer,scene,cam,view,gun,hardware=null){
- const hdr=renderer.extensions.has('EXT_color_buffer_float');
+ // Some phones offer only the half-float extension, which is all these buffers need.
+ const hdr=renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float');
  const rt=(depth=false)=>new T.WebGLRenderTarget(10,10,{type:hdr?T.HalfFloatType:T.UnsignedByteType,depthBuffer:depth});
  const world=rt(true),mix=rt(true);world.depthTexture=new T.DepthTexture(10,10,T.UnsignedIntType);
  const bl=[rt(),rt(),rt(),rt()];
@@ -433,15 +435,15 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
  // Apply distance-dependent trilinear filtering independently of texture aspect.
  // Small positive slopes on the normals and gloss maps prevent distant glints.
  // A weighted 3x3 PCF kernel avoids seventeen independent depth fetches.
- const shadowChunk=T.ShaderChunk.shadowmap_pars_fragment;
+ const shadowChunk=T.ShaderChunk.shadowmap_pars_fragment,taps=device.handheld?4:8;
  const start=shadowChunk.indexOf('#if defined( SHADOWMAP_TYPE_PCF )',shadowChunk.indexOf('float getShadow('));
  const end=shadowChunk.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )',start);
  if(start>=0&&end>start)T.ShaderChunk.shadowmap_pars_fragment=shadowChunk.slice(0,start)+`#if defined( SHADOWMAP_TYPE_PCF )
    vec2 d=vec2(shadowRadius*.73)/shadowMapSize;
    shadow=texture2DCompare(shadowMap,shadowCoord.xy,shadowCoord.z)*.22;
-   for(int k=0;k<8;k++){
-     float t=float(k)*.785398;
-     shadow+=texture2DCompare(shadowMap,shadowCoord.xy+vec2(cos(t),sin(t))*d,shadowCoord.z)*.0975;
+   for(int k=0;k<${taps};k++){
+     float t=float(k)*${(2*Math.PI/taps).toFixed(6)};
+     shadow+=texture2DCompare(shadowMap,shadowCoord.xy+vec2(cos(t),sin(t))*d,shadowCoord.z)*${(.78/taps).toFixed(4)};
    }
  `+shadowChunk.slice(end);
  const lights=T.ShaderChunk.lights_fragment_begin;
@@ -572,7 +574,7 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
   bl.forEach((r,i)=>r.setSize(Math.ceil(w/(2<<i)),Math.ceil(h/(2<<i))));
  },
  draw(t,hurt,dash,show,exposure,opts={},state=''){
-  const mode=disabled?'off':opts.aa;
+  const mode=disabled||scene.userData.thrift&&opts.aa==='smaa'?'off':opts.aa;
   const temporal=mode==='taa'||mode==='hybrid';
   const count=(mode==='hybrid'||mode==='msaa')?maximum:0;
   if(samples!==count){

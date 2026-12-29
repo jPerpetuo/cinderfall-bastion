@@ -42,6 +42,18 @@ A run takes you through five encounters with 15 total enemies. You start in the 
 | Mute | M |
 | Aim without pointer capture | Arrow keys or drag with the mouse |
 
+On a phone or tablet the game starts with thumb controls and the Mobile preset. Hold the device sideways.
+
+| Action | Touch |
+| --- | --- |
+| Move | Left thumb, anywhere on the left side |
+| Look | Right thumb, anywhere on the right side |
+| Fire | Hold the large button. Drag from it to keep aiming. |
+| Jump, dash, hook, swap weapon | Smaller buttons around it. Dragging from them also aims. |
+| Pause | Top right corner |
+
+Aim assist slows the view over a visible enemy and leans towards it while you fire or steer. Turn it off in Settings, Aim. On iPhone, use Share and Add to Home Screen to play without the browser bars. Add `?mobile` or `?desktop` to the address to force either mode.
+
 Red pressure vessels appear in all three arenas. Fire at one from a safe distance to catch nearby attackers in the explosion. Within 4.3 meters the blast can hurt you. A direct dash breaks the vessel while your dash protection is active. Enemy projectiles also detonate tanks.
 
 ## Reading the fight
@@ -71,12 +83,14 @@ Settings apply immediately. Press **P** to change them during a run. The footer 
 
 | Preset | Render scale | Anti-aliasing | World shadows | Reflection | Fog | Rain | Particles |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| Mobile | About 1.8 pixels per point, adaptive | SMAA | 512 | Environment | Low | 30% | 30% |
 | Low | 65% | SMAA | 512 | Environment | Low | 30% | 30% |
 | Medium | 85% | Camera TAA | 1024 | Environment | Medium | 60% | 55% |
 | High | 100% | TAA + adaptive sharpening | 1024 | Screen space and environment | Medium | 80% | 75% |
 | Ultra | 100% | Hybrid | 2048 | Screen space and environment | High | 100% | 100% |
 
 - **Graphics** defaults to High and a 60 FPS cap on a 1080p display. Choose Display sync to remove the game cap. The browser still schedules presentation, so actual refresh depends on the monitor and system. The render scale adjusts each dimension from 50% to 100%. Very large displays start at a lower scale to limit GPU load. Internal targets are capped at 8.3 million pixels and 8192 on the longest side. The HUD is separate.
+- **Adaptive resolution** lowers the render scale when the frame rate drops and raises it again when there is room. It is on by default in the Mobile preset. **Model detail** at Reduced starts enemies and fittings one level lower and draws only the copies in view. Mobile and Low use it.
 - **Hybrid** combines 4× MSAA and temporal reconstruction on supported hardware. The other choices are Off, SMAA, TAA, and MSAA 4×. The active readout shows sampling supported by the driver. Detail sharpening is independent. For more headroom, turn off WebGPU motion vectors to use camera reprojection, then try Medium. The game keeps the chosen scale during combat.
 - **Atmosphere** controls shadow size, contact shadows, wet reflections, fog, rain, embers, lightning, bloom and camera motion blur. Rain falls in the main foundry. The covered vaults have ash, runoff and sheltered sound. Presets leave the lightning preference and motion blur switch alone.
 - **Audio** offers three independent levels. Adjusting a slider in the menu plays a brief sample. M toggles mute in combat.
@@ -173,6 +187,7 @@ Run `node aa-test.cjs default noaa cpu` for deterministic camera positions, meta
 | `node motion-test.cjs` | 1080p Ultra checks of weapon timing, foot spray, camera clearance, attacks, gates and crane movement |
 | `node bastion-test.cjs` | Gallery and lock traversal, viewpoints, attack selection, hazard timing, line of sight, routing and stagger |
 | `node enemy-audio-test.cjs` | 33-second offline stereo render, clip variety, panning, occlusion and gain. Add `--fallback` to disable the background worker. |
+| `node touch-test.cjs` | No browser required. Thumb stick, multi-touch, aim assist, adaptive resolution and packed batches |
 | `node pointer-test.cjs --browser` | Synthetic input rates, browser pointer capture, warp rejection and fallback behavior |
 | `node options-test.cjs` | All graphics and audio controls, presets, filter switching, mouse counts, 30 FPS cap, local storage and reset |
 | `node bestiary-test.cjs` | All five enemy rigs, near and distant meshes, attack poses, finite bone transforms and lightning |
