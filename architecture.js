@@ -36,7 +36,7 @@ function decode([count,text],palette){
 
 function steel(m){
  const mat=m.steel.clone();
- mat.name='Foundry iron / linked castings';mat.color.set(0xffffff);mat.normalScale.set(.405,.405);
+ mat.name='Foundry iron / linked castings';mat.color.set(0xffffff);mat.normalScale.set(1,1);
  mat.vertexColors=true;mat.metalness=1;mat.roughness=.95;
  mat.onBeforeCompile=shader=>{
    const vars=`

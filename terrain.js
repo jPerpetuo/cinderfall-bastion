@@ -15,7 +15,7 @@ export function spot(){
 }
 // Spatially continuous oxidation and coating loss. Fasteners, duct housings
 // and deck segments keep separate tangent detail but share weather exposure.
-export function agedMetal(source,field){
+export function agedMetal(source,field,walk=false){
  const out=source.clone();
  out.onBeforeCompile=shader=>{
    shader.uniforms.patinaField={value:field};shader.uniforms.drizzle=field.rainUniform;
@@ -35,6 +35,9 @@ export function agedMetal(source,field){
        vec3 orientation=abs(normal);
        if(max(orientation.x,max(orientation.y,orientation.z))>.999){
          vSize=orientation.x>.9?shopSize.zy:(orientation.y>.9?shopSize.xz:shopSize.xy);
+         // Same texel density on every box, whatever its size. Floor modules span 4 m.
+         vec2 plateUv=uv*vSize*${walk?'.25':'.52+fract(instanceMatrix[3].xz*vec2(.37,.53))'};
+         vMapUv=vNormalMapUv=vRoughnessMapUv=vMetalnessMapUv=plateUv;
        }
      #else
        mat4 shopInstance=modelMatrix;
@@ -69,6 +72,7 @@ export function agedMetal(source,field){
      diffuseColor.rgb*=paint*(1.-soot*.62)*(1.-foot*.64*facing);
      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.107,.031,.011)*(.45+pits.b),oxidized*.88);
      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.352,.324,.258),edge*.77);
+     ${walk?'float basin=sampledDiffuseColor.a;':''}
    `)
    .replace('#include <roughnessmap_fragment>',`
      #include <roughnessmap_fragment>
@@ -83,19 +87,28 @@ export function agedMetal(source,field){
      diffuseColor.rgb*=1.-.23*dust+.19*scuff;
      diffuseColor.rgb*=1.-.38*rainFilm;
      roughnessFactor=clamp(roughnessFactor+.38*oxidized+.09*soot-edge*.205-.17*puddle+.087*scuff,.23,.975);
-     roughnessFactor=mix(roughnessFactor,clamp(.681+.22*dust-.22*puddle+.081*scuff,.48,.962),tread*.91);
+     roughnessFactor=mix(roughnessFactor,clamp(.681+.22*dust-.22*puddle+.081*scuff,.48,.962),tread*${walk?'.35':'.91'});
+     ${walk?`// Standing water starts in the joints and low parts. The map alpha marks where it stays.
+     float pool=clamp(rainFilm*1.35,0.,1.)*smoothstep(.585,.655,moisture+(.5-basin)*.75)*tread;
+     diffuseColor.rgb*=1.-.5*pool;
+     roughnessFactor=mix(roughnessFactor,.13,pool);`:''}
    `)
    .replace('#include <metalnessmap_fragment>',`
      #include <metalnessmap_fragment>
      metalnessFactor=mix(metalnessFactor*(1.-oxidized*.78)*(1.-dust*.78),.74,edge);
+     ${walk?'metalnessFactor*=1.-.9*pool;':''}
+   `)
+   .replace('#include <normal_fragment_maps>',`
+     #include <normal_fragment_maps>
+     ${walk?'normal=normalize(mix(normal,nonPerturbedNormal,pool*.93));':''}
    `);
  };
- out.customProgramCacheKey=()=>'oxidized-plate-v3';
+ out.customProgramCacheKey=()=>'oxidized-plate-v4'+(walk?'-walk':'');
  return out
 }
 
 export function terrain(scene,m){
- const aged={};for(const name of ['black','dark','steel','trim','paint','rust','concrete','deck'])aged[name]=agedMetal(m[name],m.field);
+ const aged={};for(const name of ['black','dark','steel','trim','paint','rust','concrete','deck'])aged[name]=agedMetal(m[name],m.field,name==='deck');
  
  const batches=new Map(),cube=new T.BoxGeometry(1,1,1),plane=new T.PlaneGeometry(1,1),cyl=new T.CylinderGeometry(1,1,1,12);
  function add(id,x,y,z,w,h,d,ax=0,ay=0,az=0,geo=cube,tint=1){
@@ -156,7 +169,7 @@ export function terrain(scene,m){
    c.putImageData(im,0,0)
  });
  m.soot=new T.MeshStandardMaterial({...dry,map:charTex,metalness:.09,roughness:.91});
- const oil=new T.MeshStandardMaterial({...dry,map:charTex,color:0x777e82,opacity:.64,metalness:.34,roughness:.53,normalMap:m.deck.normalMap,normalScale:new T.Vector2(.16,.16)});
+ const oil=new T.MeshStandardMaterial({...dry,map:charTex,color:0x777e82,opacity:.64,metalness:.34,roughness:.53,normalMap:m.steel.normalMap,normalScale:new T.Vector2(.16,.16)});
  m.shadow=new T.MeshBasicMaterial({map:spot(),color:0,transparent:true,opacity:.94,depthWrite:false});
  const chevron=new T.MeshStandardMaterial({map:image(512,64,c=>{
    c.fillStyle='#171c22';c.fillRect(0,0,512,64);c.fillStyle='#ed9b36';
@@ -176,7 +189,7 @@ export function terrain(scene,m){
    for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){
      let a=x+(i-(nx-1)*.5)*4,b=z+(j-(nz-1)*.5)*4;
      if(x===0&&abs(a)===12&&abs(b)<29){
-       add('dark',a-Math.sign(a)*.54,-.18,b,2.92,.35,3.99);
+       add('deck',a-Math.sign(a)*.54,-.18,b,2.92,.35,3.99,0,0,0,cube,.88);
        let k=a+Math.sign(a)*1.45;
        face(lava,k,-.141,b,1.08,4);
        face(grid,k,-.006,b,1.03,3.96);

@@ -1,4 +1,5 @@
 import {surfacePack} from 'compression';
+import {plate,deck} from 'surfaces';
 import {morphological} from 'smaa';
 import {temporalGL} from 'temporal-gl';
 import * as T from 'three';
@@ -114,44 +115,18 @@ async function densityVolume(){
 export async function finishes(renderer){
  // The volume chooses its backend from the material bake result. Start its
  // asynchronous work before filling the two surface maps, never before bake().
- const n=1024,r=rand(993),f=await bake(n),volume=densityVolume();
+ const n=1024,f=await bake(n),volume=densityVolume();
  function tex(data,color=false){
  const t=new T.DataTexture(data,n,n,T.RGBAFormat);t.wrapS=t.wrapT=T.RepeatWrapping;t.generateMipmaps=true;
  t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;t.anisotropy=4;t.needsUpdate=true;
  if(color)t.colorSpace=T.SRGBColorSpace;return t}
- function finish(panel){
- const C=new Uint8Array(n*n*4),N=new Uint8Array(C.length),R=new Uint8Array(C.length),H=new Float32Array(f.length);
- let score=new Float32Array(f.length);
- for(let i=0;i<4150;i++){
-   let x=r()*n,y=r()*n,angle=r()*Math.PI,L=r()**4*156+2,k=r();
-   for(let j=0;j<L;j++,x+=Math.cos(angle),y+=Math.sin(angle))score[(x&1023)+(y&1023)*n]=k*(1-j/L);
- }
- for(let i=0;i<f.length;i++){
-  const x=(i%n)*.5,y=(i/n|0)*.5,k=i*4,X=Math.abs(x-256),Y=Math.abs(y-256),e=Math.min(256-X,256-Y,(461-X-Y)*.7071);
-  const p=f[i],q=f[(((i%n)*3)&1023)+(((i/n|0)*3)&1023)*n],grain=r()-.5,crack=score[i],spot=r()<.005;
-  const bolt=Math.hypot(X-208,Y-208), slot=Math.max(Math.abs(X-134)-27,Math.abs(Y-225)-4);
-  let g=(p-.53)*198+(q-.5)*61+grain*29+crack*115-(spot?68:0),h=p*13+q*1.4+grain*.45-crack*2-(spot?2:0);
-  if(panel){
-   if(e<4||slot<0||bolt<10){g-=147;h-=7}
-   if(e>=4&&e<9||bolt<7&&Math.abs(X-Y)>2){g+=48;h+=3}
-   if(e>14&&e<16){g-=44;h-=2}
-   if(Y>204&&Y<240&&X<69&&((x+y*.51)%23<12)&&p+grain*.24>.43)g+=64;
-   if(X<188&&Y<165&&(Math.abs(X-186)<2||Math.abs(Y-163)<2)&&X+Y<322){g-=67;h-=1.8}
-  }
-  H[i]=h;
-  let rust=Math.max(0,.418-p+grain*.07)*240;
-  C[k]=clamp(188+g);C[k+1]=clamp(189+g-rust);C[k+2]=clamp(192+g-1.6*rust);C[k+3]=clamp(122+h*5.25);
-  R[k]=R[k+1]=clamp((panel?139:184)+(q-.5)*185+(p-.5)*145+grain*25-crack*92);R[k+2]=clamp(241-rust*1.4);R[k+3]=255;
- }
- for(let i=0;i<f.length;i++){
-  let x=H[i]-H[(i&~1023)+((i+1)&1023)],y=H[i]-H[(i+n)%f.length],d=127/Math.hypot(x,y,.79);
-  const k=i*4;N[k]=128+x*d;N[k+1]=128+y*d;N[k+2]=128+d;N[k+3]=255
- }
- const response=surfacePack(tex(R),renderer);
- return {map:tex(C,true),normalMap:tex(N),roughnessMap:response,metalnessMap:response}
- }
- const all={},base=finish(false),tile=finish(true);
- for(let [id,color,metalness,roughness,gain] of [['steel',0x8c99a5,.74,.97,.31],['dark',0x445365,.7,.94,.33],['black',0x202735,.58,1,.24],['paint',0xeb6426,.38,1,.27],['rust',0x96533d,.51,1,.5],['trim',0xc8c9c3,.84,.77,.24],['concrete',0x847e7b,.1,1,.77],['deck',0x69747e,.52,.98,.47]]){
+ // Colour, true-scale normal and response come from surfaces.js.
+ const set=({C,N,R})=>{
+  const response=surfacePack(tex(R),renderer);
+  return {map:tex(C,true),normalMap:tex(N),roughnessMap:response,metalnessMap:response}
+ };
+ const all={},base=set(plate(f,n)),tile=set(deck(f,n));
+ for(let [id,color,metalness,roughness,gain] of [['steel',0x8c99a5,.74,.97,1],['dark',0x445365,.7,.94,1],['black',0x202735,.58,1,.8],['paint',0xeb6426,.38,1,.9],['rust',0x96533d,.51,1,1.3],['trim',0xc8c9c3,.84,.77,.8],['concrete',0x847e7b,.1,1,1.6],['deck',0x5b646e,.52,.98,1]]){
    all[id]=new T.MeshStandardMaterial({...(id==='deck'?tile:base),color,roughness,metalness,normalScale:new T.Vector2(gain,gain)})
  }
  const cloud=new Uint8Array(n*n*4);for(let i=0;i<f.length;i++){
@@ -180,7 +155,7 @@ export function worldLights(renderer,scene,view,mat){
  Object.assign(key.shadow.camera,{left:-26,right:26,bottom:-26,top:26,near:.3,far:104});key.shadow.camera.updateProjectionMatrix();
  key.shadow.normalBias=.029;key.shadow.bias=-.00013;key.shadow.radius=1.52;
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;renderer.shadowMap.autoUpdate=true;renderer.shadowMap.needsUpdate=true;
- direct(scene,0xff481b,1.82,2,8,-22);scene.add(new T.HemisphereLight(0xcce6ff,0x632126,.28));
+ direct(scene,0xff481b,1.2,2,8,-22);scene.add(new T.HemisphereLight(0xcce6ff,0x632126,.28));
  const steelLight=direct(view,0xbdeaff,3.45,-4,7,1),hotLight=direct(view,0xff621e,3.48,6,3,-5);
  steelLight.castShadow=true;steelLight.shadow.mapSize.set(1024,1024);
  Object.assign(steelLight.shadow.camera,{left:-.78,right:.78,top:.78,bottom:-.78,near:4,far:11});steelLight.shadow.camera.updateProjectionMatrix();
@@ -188,8 +163,8 @@ export function worldLights(renderer,scene,view,mat){
  steelLight.target.position.z=-.48;view.add(steelLight.target);
  view.add(new T.HemisphereLight(0x9ccfff,0xb85528,.68));
  const point=(sc,c,p,r,x,y,z)=>{const l=new T.PointLight(c,p,r,1.8);l.castShadow=false;l.position.set(x,y,z);sc.add(l);return l};
- const gate=point(scene,0xff5314,1610,48,0,7,-27);
- const side=point(scene,0x5abbff,716,32,62,6,0);
+ const gate=point(scene,0xff5314,660,48,0,7,-27);
+ const side=point(scene,0x5abbff,130,32,62,6,0);
  const flash=point(scene,0xff8732,0,13,0,0,0),muzzle=point(view,0xffaf54,0,2,.02,.01,-.82);
  scene.userData.flash=flash;
  const sky=new T.Mesh(new T.SphereGeometry(138,40,22),new T.ShaderMaterial({
@@ -231,9 +206,9 @@ export function worldLights(renderer,scene,view,mat){
    steelLight.shadow.needsUpdate=steelLight.castShadow;last=shadows;
    side.position.x=pos.x<0?-62:62;side.color.set(pos.x<0?0xff4c1b:0x5abbff);
    const open=Math.max(0,Math.min(1,(40-Math.abs(pos.x))/10));
-   key.intensity=2.41-.46*open+bolt*10.8;steelLight.intensity+=bolt*3.2;
+   key.intensity=.7+.7*open+bolt*10.8;steelLight.intensity+=bolt*3.2;
    sky.material.uniforms.strike.value=bolt;
-   scene.environmentIntensity=opts.reflections?.355+.13*(1.-open)+bolt*.38:0;
+   scene.environmentIntensity=opts.reflections?.355+.04*(1.-open)+bolt*.38:0;
    view.environmentIntensity=opts.reflections?.91+bolt*.26:0;
    scene.userData.field.rainUniform.value=open*opts.rain*.01;
    scene.fog.color.setRGB(.010+bolt*.134,.022+bolt*.225,.043+bolt*.39)
@@ -250,7 +225,7 @@ export function worldLights(renderer,scene,view,mat){
   hotLight.intensity=2.3+1.71*Math.max(0,Math.cos(angle))+.17*Math.sin(t*13);
   view.environmentRotation.y=angle;
   steelLight.intensity=2.88+.43*Math.cos(pos.z*.78)+.47*Math.cos(pos.x*.49);
-  sky.material.uniforms.t.value=t;sky.position.copy(pos);gate.color.set(0xff4611);if(seal)gate.color.lerp(new T.Color(0x55aaff),seal);gate.intensity=(1160+Math.sin(t*18)*55+Math.sin(t*9)*87)*(1.-.59*seal);}}
+  sky.material.uniforms.t.value=t;sky.position.copy(pos);gate.color.set(0xff4611);if(seal)gate.color.lerp(new T.Color(0x55aaff),seal);gate.intensity=(660+Math.sin(t*18)*31+Math.sin(t*9)*50)*(1.-.59*seal);}}
 }
 const vs=`varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`;
 export function composite(renderer,scene,cam,view,gun,hardware=null){
