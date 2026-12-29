@@ -1,4 +1,7 @@
+import {device} from 'device';
+import {practicals,probes} from 'lamps';
 import {surfacePack} from 'compression';
+import {plate,deck} from 'surfaces';
 import {morphological} from 'smaa';
 import {temporalGL} from 'temporal-gl';
 import * as T from 'three';
@@ -114,44 +117,18 @@ async function densityVolume(){
 export async function finishes(renderer){
  // The volume chooses its backend from the material bake result. Start its
  // asynchronous work before filling the two surface maps, never before bake().
- const n=1024,r=rand(993),f=await bake(n),volume=densityVolume();
+ const n=1024,f=await bake(n),volume=densityVolume();
  function tex(data,color=false){
  const t=new T.DataTexture(data,n,n,T.RGBAFormat);t.wrapS=t.wrapT=T.RepeatWrapping;t.generateMipmaps=true;
  t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;t.anisotropy=4;t.needsUpdate=true;
  if(color)t.colorSpace=T.SRGBColorSpace;return t}
- function finish(panel){
- const C=new Uint8Array(n*n*4),N=new Uint8Array(C.length),R=new Uint8Array(C.length),H=new Float32Array(f.length);
- let score=new Float32Array(f.length);
- for(let i=0;i<4150;i++){
-   let x=r()*n,y=r()*n,angle=r()*Math.PI,L=r()**4*156+2,k=r();
-   for(let j=0;j<L;j++,x+=Math.cos(angle),y+=Math.sin(angle))score[(x&1023)+(y&1023)*n]=k*(1-j/L);
- }
- for(let i=0;i<f.length;i++){
-  const x=(i%n)*.5,y=(i/n|0)*.5,k=i*4,X=Math.abs(x-256),Y=Math.abs(y-256),e=Math.min(256-X,256-Y,(461-X-Y)*.7071);
-  const p=f[i],q=f[(((i%n)*3)&1023)+(((i/n|0)*3)&1023)*n],grain=r()-.5,crack=score[i],spot=r()<.005;
-  const bolt=Math.hypot(X-208,Y-208), slot=Math.max(Math.abs(X-134)-27,Math.abs(Y-225)-4);
-  let g=(p-.53)*198+(q-.5)*61+grain*29+crack*115-(spot?68:0),h=p*13+q*1.4+grain*.45-crack*2-(spot?2:0);
-  if(panel){
-   if(e<4||slot<0||bolt<10){g-=147;h-=7}
-   if(e>=4&&e<9||bolt<7&&Math.abs(X-Y)>2){g+=48;h+=3}
-   if(e>14&&e<16){g-=44;h-=2}
-   if(Y>204&&Y<240&&X<69&&((x+y*.51)%23<12)&&p+grain*.24>.43)g+=64;
-   if(X<188&&Y<165&&(Math.abs(X-186)<2||Math.abs(Y-163)<2)&&X+Y<322){g-=67;h-=1.8}
-  }
-  H[i]=h;
-  let rust=Math.max(0,.418-p+grain*.07)*240;
-  C[k]=clamp(188+g);C[k+1]=clamp(189+g-rust);C[k+2]=clamp(192+g-1.6*rust);C[k+3]=clamp(122+h*5.25);
-  R[k]=R[k+1]=clamp((panel?139:184)+(q-.5)*185+(p-.5)*145+grain*25-crack*92);R[k+2]=clamp(241-rust*1.4);R[k+3]=255;
- }
- for(let i=0;i<f.length;i++){
-  let x=H[i]-H[(i&~1023)+((i+1)&1023)],y=H[i]-H[(i+n)%f.length],d=127/Math.hypot(x,y,.79);
-  const k=i*4;N[k]=128+x*d;N[k+1]=128+y*d;N[k+2]=128+d;N[k+3]=255
- }
- const response=surfacePack(tex(R),renderer);
- return {map:tex(C,true),normalMap:tex(N),roughnessMap:response,metalnessMap:response}
- }
- const all={},base=finish(false),tile=finish(true);
- for(let [id,color,metalness,roughness,gain] of [['steel',0x8c99a5,.74,.97,.31],['dark',0x445365,.7,.94,.33],['black',0x202735,.58,1,.24],['paint',0xeb6426,.38,1,.27],['rust',0x96533d,.51,1,.5],['trim',0xc8c9c3,.84,.77,.24],['concrete',0x847e7b,.1,1,.77],['deck',0x69747e,.52,.98,.47]]){
+ // Colour, true-scale normal and response come from surfaces.js.
+ const set=({C,N,R})=>{
+  const response=surfacePack(tex(R),renderer);
+  return {map:tex(C,true),normalMap:tex(N),roughnessMap:response,metalnessMap:response}
+ };
+ const all={},base=set(plate(f,n)),tile=set(deck(f,n));
+ for(let [id,color,metalness,roughness,gain] of [['steel',0x8c99a5,.74,.97,1],['dark',0x445365,.7,.94,1],['black',0x202735,.58,1,.8],['paint',0xeb6426,.38,1,.9],['rust',0x96533d,.51,1,1.3],['trim',0xc8c9c3,.84,.77,.8],['concrete',0x847e7b,.1,1,1.6],['deck',0x5b646e,.52,.98,1]]){
    all[id]=new T.MeshStandardMaterial({...(id==='deck'?tile:base),color,roughness,metalness,normalScale:new T.Vector2(gain,gain)})
  }
  const cloud=new Uint8Array(n*n*4);for(let i=0;i<f.length;i++){
@@ -161,35 +138,35 @@ export async function finishes(renderer){
  all.field=tex(cloud);all.field.rainUniform={value:.8};all.volume=await volume;return all
 }
 export function worldLights(renderer,scene,view,mat){
- const W=256,H=128,data=new Uint16Array(W*H*4);
+ // Neutral overcast until the chambers are captured. Same size as the probes, so no program changes.
+ const W=512,H=256,data=new Uint16Array(W*H*4);
  for(let i=0;i<W*H;i++){
-   let az=(i%W/W-.5)*Math.PI*2,el=((i/W|0)/H-.5)*Math.PI;
-   let sun=Math.exp(-((az-.8)**2+(el-.75)**2)*18)*13,
-   strip=Math.abs(el-.46)<.045&&Math.cos(az*8)>.26?5.8:0,blue=.12+Math.max(0,el)*.55+strip+sun,
-   fire=Math.exp(-((az+1.57)**2+(el-.12)**2)*2.1)*5+(Math.cos(az*16)>.91&&Math.abs(el)<.36?1.8:0);
-   data.set([blue*.54+fire,blue*.76+fire*.25,blue+fire*.04,1].map(T.DataUtils.toHalfFloat),i*4)
+   const el=((i/W|0)/H-.5)*Math.PI,v=.035+.07*Math.max(0,el);
+   data.set([v*.92,v,v*1.1,1].map(T.DataUtils.toHalfFloat),i*4)
  }
  const env=new T.DataTexture(data,W,H,T.RGBAFormat,T.HalfFloatType);env.mapping=T.EquirectangularReflectionMapping;env.needsUpdate=true;
- scene.environment=view.environment=env;scene.environmentIntensity=.47;view.environmentIntensity=.91;scene.userData.volume=mat.volume;
- scene.fog=new T.FogExp2(0x1a2636,.0106);
+ scene.environment=view.environment=env;scene.environmentIntensity=1;view.environmentIntensity=1;scene.userData.volume=mat.volume;
+ scene.fog=new T.FogExp2(0x0b0d10,.0106);
  function direct(parent,color,p,x,y,z){
  const s=new T.DirectionalLight(color,p);s.position.set(x,y,z);parent.add(s);return s}
- const key=direct(scene,0x9acfff,2.33,-25,34,14);
+ const key=direct(scene,0xb9c8d6,.5,-25,34,14);
  scene.add(key.target);
  key.castShadow=true;key.shadow.mapSize.set(2048,2048);
  Object.assign(key.shadow.camera,{left:-26,right:26,bottom:-26,top:26,near:.3,far:104});key.shadow.camera.updateProjectionMatrix();
  key.shadow.normalBias=.029;key.shadow.bias=-.00013;key.shadow.radius=1.52;
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;renderer.shadowMap.autoUpdate=true;renderer.shadowMap.needsUpdate=true;
- direct(scene,0xff481b,1.82,2,8,-22);scene.add(new T.HemisphereLight(0xcce6ff,0x632126,.28));
- const steelLight=direct(view,0xbdeaff,3.45,-4,7,1),hotLight=direct(view,0xff621e,3.48,6,3,-5);
+ const sky0=new T.HemisphereLight(0xb8c4cf,0x2a2422,.1);scene.add(sky0);
+ const lamps=practicals(scene);scene.userData.lamps=lamps;let chambers=null,baking=false;
+ const steelLight=direct(view,0xd3dde2,3.45,-4,7,1),hotLight=direct(view,0xff621e,3.48,6,3,-5);
  steelLight.castShadow=true;steelLight.shadow.mapSize.set(1024,1024);
  Object.assign(steelLight.shadow.camera,{left:-.78,right:.78,top:.78,bottom:-.78,near:4,far:11});steelLight.shadow.camera.updateProjectionMatrix();
  steelLight.shadow.normalBias=.0014;steelLight.shadow.radius=1.23;steelLight.shadow.bias=-.00013;
  steelLight.target.position.z=-.48;view.add(steelLight.target);
- view.add(new T.HemisphereLight(0x9ccfff,0xb85528,.68));
+ view.add(new T.HemisphereLight(0xaebcc6,0x4a3a32,.22));
  const point=(sc,c,p,r,x,y,z)=>{const l=new T.PointLight(c,p,r,1.8);l.castShadow=false;l.position.set(x,y,z);sc.add(l);return l};
- const gate=point(scene,0xff5314,1610,48,0,7,-27);
- const side=point(scene,0x5abbff,716,32,62,6,0);
+ const gate=point(scene,0xff7a34,900,48,0,7,-27);
+ // The visor leaks a little light, enough to read what is within arm's reach.
+ const carry=point(scene,0xcfd8dc,32,16,0,0,0);
  const flash=point(scene,0xff8732,0,13,0,0,0),muzzle=point(view,0xffaf54,0,2,.02,.01,-.82);
  scene.userData.flash=flash;
  const sky=new T.Mesh(new T.SphereGeometry(138,40,22),new T.ShaderMaterial({
@@ -201,15 +178,14 @@ export function worldLights(renderer,scene,view,mat){
  float a=texture2D(field,st).r*.68+texture2D(field,st*1.81+.23).g*.32;
  float b=smoothstep(.28,.67,a); float r=pow(max(dot(v,normalize(vec3(-.51,.32,-1.))),0.),12.);
  float cloud=texture2D(field,st*5.6+vec2(-t*.002,0.)).b;
- vec3 fog=mix(vec3(.007,.013,.037),vec3(.075,.128,.218),b*b);
+ vec3 fog=mix(vec3(.004,.006,.010),vec3(.036,.046,.060),b*b);
  fog+=strike*vec3(.86,1.35,2.)*(.18+b*.71)*(.4+cloud)*(.39+r*1.32);
- fog+=vec3(1.22,.34,.145)*(r*.46+.31*pow(1.-max(v.y,0.),4.))*(.12+b);
+ fog+=vec3(.42,.105,.042)*(r*.46+.16*pow(1.-max(v.y,0.),4.))*(.12+b);
  gl_FragColor=vec4(fog,1.);}`}));
  scene.add(sky);
  const lightOffset=new T.Vector3(-25,34,14),shadowCenter=new T.Vector3();
  const lightQ=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(lightOffset,shadowCenter,new T.Vector3(0,1,0)));
  const lightInv=lightQ.clone().invert();
- // Keep the light count fixed. One local light serves both remote vaults.
  const setResolution=(light,size)=>{
    const sh=light.shadow;
    if(sh.mapSize.x===size)return;
@@ -227,17 +203,30 @@ export function worldLights(renderer,scene,view,mat){
    }
    key.shadow.autoUpdate=false;steelLight.shadow.autoUpdate=false;
    const tick=++frame;
-   key.shadow.needsUpdate=key.shadow.needsUpdate||shadows===2||tick%(shadows===0?3:2)===0||last!==shadows;
+   key.shadow.needsUpdate=key.shadow.needsUpdate||shadows===2||tick%(device.lean&&!shadows?6:shadows===0?3:2)===0||last!==shadows;
    steelLight.shadow.needsUpdate=steelLight.castShadow;last=shadows;
-   side.position.x=pos.x<0?-62:62;side.color.set(pos.x<0?0xff4c1b:0x5abbff);
-   const open=Math.max(0,Math.min(1,(40-Math.abs(pos.x))/10));
-   key.intensity=2.41-.46*open+bolt*10.8;steelLight.intensity+=bolt*3.2;
+   lamps.shadows(shadows);
+   // Open sky over the forge only. Past the pressure doors the storm is gone.
+   const open=Math.max(0,Math.min(1,(33-Math.abs(pos.x))/4)),lock=Math.abs(Math.abs(pos.x)-38);
+   key.intensity=3.9*open+bolt*10.8*open;if(!key.intensity)key.shadow.needsUpdate=false;
+   sky0.intensity=.52+.26*open+bolt*.5*open;
+   // Captures lean on neutral bounce, so the furnace does not stain every metal in the forge.
+   if(baking){sky0.intensity*=3.2;key.intensity*=1.5;gate.intensity*=.35}
    sky.material.uniforms.strike.value=bolt;
-   scene.environmentIntensity=opts.reflections?.355+.13*(1.-open)+bolt*.38:0;
-   view.environmentIntensity=opts.reflections?.91+bolt*.26:0;
+   // The swap between two chamber captures happens in the unlit middle of a sidelock.
+   if(chambers)scene.environment=view.environment=chambers[Math.abs(pos.x)<38?0:pos.x<0?1:2];
+   const reach=.55+.45*Math.min(1,lock/5);
+   scene.environmentIntensity=(opts.reflections?(3.1+2.6*(1.-open))*reach:1.6)+bolt*.5*open;
+   // Gun light follows the light around the player.
+   const near=Math.min(1,.42+lamps.ambient*.03+open*.12+gate.intensity*open/(260+(pos.z+27)**2*2.6+pos.x**2*2));
+   steelLight.intensity=steelLight.intensity*near+bolt*3.2*open;hotLight.intensity*=open*near;
+   view.environmentIntensity=(opts.reflections?1.5:.8)*(.6+.6*near)+bolt*.26*open;
    scene.userData.field.rainUniform.value=open*opts.rain*.01;
-   scene.fog.color.setRGB(.010+bolt*.134,.022+bolt*.225,.043+bolt*.39)
- },update(t,pos,seal=0){
+   scene.fog.color.setRGB(.0065+bolt*.134*open,.0085+bolt*.225*open,.0115+bolt*.39*open)
+ },capture(stops){baking=true;chambers=probes(renderer,scene,stops);baking=false},settle(pos){lamps.settle(pos)},update(t,pos,seal=0){
+  lamps.update(t,pos);
+  // The faint light around the player hangs behind the shoulders, so a wall at arm's length stays dark.
+  const yaw=scene.userData.heading||0;carry.position.set(pos.x+1.5*Math.sin(yaw),pos.y+.9,pos.z+1.5*Math.cos(yaw));
   // Keep the local shadow frustum on fixed world-space texel boundaries.
   const scale=key.shadow.mapSize.x/52;
   shadowCenter.set(pos.x,0,pos.z).applyQuaternion(lightInv);
@@ -250,11 +239,12 @@ export function worldLights(renderer,scene,view,mat){
   hotLight.intensity=2.3+1.71*Math.max(0,Math.cos(angle))+.17*Math.sin(t*13);
   view.environmentRotation.y=angle;
   steelLight.intensity=2.88+.43*Math.cos(pos.z*.78)+.47*Math.cos(pos.x*.49);
-  sky.material.uniforms.t.value=t;sky.position.copy(pos);gate.color.set(0xff4611);if(seal)gate.color.lerp(new T.Color(0x55aaff),seal);gate.intensity=(1160+Math.sin(t*18)*55+Math.sin(t*9)*87)*(1.-.59*seal);}}
+  sky.material.uniforms.t.value=t;sky.position.copy(pos);gate.color.set(0xff7430);if(seal)gate.color.lerp(new T.Color(0x55aaff),seal);gate.intensity=(900+Math.sin(t*18)*38+Math.sin(t*9)*64)*(1.-.45*seal);}}
 }
 const vs=`varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`;
 export function composite(renderer,scene,cam,view,gun,hardware=null){
- const hdr=renderer.extensions.has('EXT_color_buffer_float');
+ // Some phones offer only the half-float extension, which is all these buffers need.
+ const hdr=renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float');
  const rt=(depth=false)=>new T.WebGLRenderTarget(10,10,{type:hdr?T.HalfFloatType:T.UnsignedByteType,depthBuffer:depth});
  const world=rt(true),mix=rt(true);world.depthTexture=new T.DepthTexture(10,10,T.UnsignedIntType);
  const bl=[rt(),rt(),rt(),rt()];
@@ -263,7 +253,7 @@ export function composite(renderer,scene,cam,view,gun,hardware=null){
 const fogBuffer=rt();
  const air=stage(`
  uniform sampler2D depth;uniform highp sampler3D volume;
- uniform mat4 inv,cw;uniform vec4 flash,blast;uniform vec3 flashTint;uniform float time,strike;uniform int layers;
+ uniform mat4 inv,cw;uniform vec4 flash,blast;uniform vec3 flashTint;uniform float time,strike;uniform int layers;uniform vec4 beamAt[8],beamTint[8];
  float noise(vec3 uv){return texture(volume,uv).r;}
  void main(){
   vec3 eye=cw[3].xyz;
@@ -309,11 +299,18 @@ const fogBuffer=rt();
    mist+=coolant*1.73*bank;
    float gas=ground*(.027+.121*curl)+.058*mist+.0024+.014*heightFog*f+.0056*f+.049*plume*f+.003*sky+.024*mantle;
    gas*=mix(.44,1.,smoothstep(1.,8.,begin));
-   vec3 lamp=vec3(.019,.037,.067)+vec3(.095,.135,.203)*ground+vec3(.044,.077,.115)*mantle+vec3(.29,.49,.88)*strike+vec3(.43,.72,1.12)*shafts;
-   lamp+=vec3(.76,.127,.017)*(furnace+plume);
-   lamp+=mix(vec3(.75,.082,.016),vec3(.025,.29,.68),step(0.,q.x))*(.19*(1.-mask)*f+.65*mist);
+   // Unlit air is nearly black. What you see in it is the light of real sources.
+   vec3 lamp=vec3(.010,.0125,.0155)*(1.+2.2*ground*mask+1.1*mantle)+vec3(.29,.49,.88)*strike*mask+vec3(.030,.037,.045)*shafts;
+   lamp+=vec3(.52,.082,.011)*(furnace*.8+plume);
    float vent=exp(-1.36*abs(abs(q.x)-13.33)-.86*abs(q.y));
-   lamp+=vec3(2.,.28,.014)*vent*mask+vec3(17.,2.2,.36)*slag;
+   lamp+=vec3(.62,.085,.006)*vent*mask+vec3(9.,1.2,.17)*slag*step(q.x,0.);
+   for(int j=0;j<8;j++){
+     float power=beamAt[j].w;if(power<.01)continue;
+     vec3 away=q-beamAt[j].xyz;float d2=dot(away,away);
+     float inside=smoothstep(beamTint[j].w,beamTint[j].w+.42,-away.y/sqrt(d2+.0001));
+     if(beamTint[j].w<-1.)inside=1.;
+     lamp+=beamTint[j].rgb*power*inside*.013/(.55+d2);
+   }
    vec3 m=q-flash.xyz,b=q-blast.xyz;
    lamp+=flashTint*flash.w/(.43+dot(m,m))+vec3(1.,.28,.031)*blast.w/(1.+dot(b,b));
    float absorb=1.-exp(-stepL*gas);
@@ -321,7 +318,7 @@ const fogBuffer=rt();
    transmission*=1.-absorb;
   }
   gl_FragColor=vec4(sum,transmission);
- }`,{depth:world.depthTexture,volume:scene.userData.volume,inv:cam.projectionMatrixInverse,cw:cam.matrixWorld,time:0,strike:0,layers:14,flash:new T.Vector4(),blast:new T.Vector4(),flashTint:new T.Color()});
+ }`,{depth:world.depthTexture,volume:scene.userData.volume,inv:cam.projectionMatrixInverse,cw:cam.matrixWorld,time:0,strike:0,layers:14,beamAt:scene.userData.lamps.beams.at,beamTint:scene.userData.lamps.beams.tint,flash:new T.Vector4(),blast:new T.Vector4(),flashTint:new T.Color()});
 
  const atmosphere=stage(`
  uniform vec4 tracks[5];
@@ -342,7 +339,7 @@ const fogBuffer=rt();
     float d=length(surface-axis*along)/(.19+max(along,0.)*focus.w);
     float strength=(1.-smoothstep(.46,1.,d))*smoothstep(0.,1.,along)*(1.-smoothstep(15.,26.,along));
     vec3 spot=(.063+min(vec3(.43),albedo)*1.45)*strength;
-    return vec3(.53,.795,1.)*origin.w*(spot+fogLight*.059);
+    return vec3(.62,.70,.74)*origin.w*(spot+fogLight*.059);
  }
  uniform sampler2D src,depth,noiseF,fogMap; uniform mat4 inv,cw,proj; uniform vec2 px;uniform float t,strike,wet;uniform bool ssr,occlusion,haze;
  float zAt(vec2 p){return 8./(160.-texture2D(depth,p).r*159.95);}
@@ -402,7 +399,7 @@ const fogBuffer=rt();
    float dist=.12+(n.r+.51)*.07,prev=0.;
    float slick=texture2D(noiseF,worldP.xz*.084).g;float matte=smoothstep(.391,.62,.72*slick+.28*(n.g+.51));
    float weight=(.023+.027*sheet+(.077+.107*sheet)*matte)*pow(max(0.,1.+normalize(ray).y),1.63);
-   c+=vec3(.22,.38,.61)*weight*strike+(vec3(.92,.088,.012)*smoothstep(.33,.95,-ray.z)*weight*.13);
+   c+=vec3(.22,.38,.61)*weight*strike+(vec3(.5,.05,.008)*smoothstep(.33,.95,-ray.z)*weight*.09);
    for(int i=0;i<11;i++){
     if(weight<.011)break;
     vec3 q=a+dist*refl;
@@ -438,15 +435,15 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
  // Apply distance-dependent trilinear filtering independently of texture aspect.
  // Small positive slopes on the normals and gloss maps prevent distant glints.
  // A weighted 3x3 PCF kernel avoids seventeen independent depth fetches.
- const shadowChunk=T.ShaderChunk.shadowmap_pars_fragment;
+ const shadowChunk=T.ShaderChunk.shadowmap_pars_fragment,taps=device.handheld?4:8;
  const start=shadowChunk.indexOf('#if defined( SHADOWMAP_TYPE_PCF )',shadowChunk.indexOf('float getShadow('));
  const end=shadowChunk.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )',start);
  if(start>=0&&end>start)T.ShaderChunk.shadowmap_pars_fragment=shadowChunk.slice(0,start)+`#if defined( SHADOWMAP_TYPE_PCF )
    vec2 d=vec2(shadowRadius*.73)/shadowMapSize;
    shadow=texture2DCompare(shadowMap,shadowCoord.xy,shadowCoord.z)*.22;
-   for(int k=0;k<8;k++){
-     float t=float(k)*.785398;
-     shadow+=texture2DCompare(shadowMap,shadowCoord.xy+vec2(cos(t),sin(t))*d,shadowCoord.z)*.0975;
+   for(int k=0;k<${taps};k++){
+     float t=float(k)*${(2*Math.PI/taps).toFixed(6)};
+     shadow+=texture2DCompare(shadowMap,shadowCoord.xy+vec2(cos(t),sin(t))*d,shadowCoord.z)*${(.78/taps).toFixed(4)};
    }
  `+shadowChunk.slice(end);
  const lights=T.ShaderChunk.lights_fragment_begin;
@@ -519,7 +516,7 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
  void main(){
  vec3 c=(texture2D(src,v+d).rgb+texture2D(src,v-d).rgb+texture2D(src,v+vec2(-d.x,d.y)).rgb+texture2D(src,v+vec2(d.x,-d.y)).rgb)*.25;
  gl_FragColor=vec4(min(vec3(8.),max(vec3(0.),c-cut)),1.);}`,{src:null,d:new T.Vector2(),cut:0});
- const grade=stage(`uniform sampler2D src,a,b,c,e;uniform float hurt,dash,t,exposure;uniform vec2 px;uniform bool halo,blurOn,hasGun;uniform sampler2D weaponZ;uniform mat4 previousRotation;
+ const grade=stage(`uniform sampler2D src,a,b,c,e;uniform float hurt,venom,dash,t,exposure;uniform vec2 px;uniform bool halo,blurOn,hasGun;uniform sampler2D weaponZ;uniform mat4 previousRotation;
  void main(){
  vec2 q=v-.5;vec3 col=texture2D(src,v).rgb;
  if(blurOn && (!hasGun || texture2D(weaponZ,v).r>.999999)){
@@ -541,8 +538,8 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
  col+=streaks*vec3(.015,.016,.021);
  }
  float luma=dot(col,vec3(.2126,.7152,.0722));
- col=mix(vec3(luma),col,.945);
- col*=mix(vec3(.80,.99,1.14),vec3(1.13,1.,.935),smoothstep(.038,.42,luma));
+ col=mix(vec3(luma),col,.86);
+ col*=mix(vec3(.93,1.,1.06),vec3(1.05,1.,.955),smoothstep(.03,.42,luma));
  if(dash>.01){
   vec3 streak=vec3(0.);
   for(int i=1;i<=5;i++)streak+=texture2D(src,v-q*.021*float(i)).rgb;
@@ -552,12 +549,18 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
  col=col*(1.-.95*r)*exposure*vec3(.91,.879,.87);
  col=col*(2.51*col+.03)/(col*(2.43*col+.59)+.14);
  col=pow(max(col,vec3(0.)),vec3(.49));
- col=clamp((col-.059)*1.079,0.,1.);
- col+=vec3(.007,.013,.019)*(1.-col);
+ col=clamp((col-.036)*1.05,0.,1.);
+ col+=vec3(.006,.008,.010)*(1.-col);
  col+=col*(1.-col)*(col-.43)*.27;
  col+=vec3(.82,-.18,-.19)*hurt*smoothstep(.022,.48,r);
+ if(venom>.002){
+   // Poisoned sight: the edges turn to bile and swim a little.
+   float swim=.5+.25*sin(q.x*9.+t*1.7+3.*sin(q.y*7.-t))+.25*sin(q.y*13.-t*2.1+2.*sin(q.x*11.+t*.7));
+   float veil=venom*smoothstep(.13,.47,r+.07*(swim-.5));
+   col=mix(col,col*vec3(.62,.60,.30)+vec3(.092,.078,.006)*(.35+.65*swim),veil*.9);
+ }
  col+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.545)-.5)*.006;
- gl_FragColor=vec4(col,1.);}`,{src:mix.texture,a:bl[0].texture,b:bl[1].texture,c:bl[2].texture,e:bl[3].texture,hurt:0,dash:0,t:0,exposure:.94,halo:true,blurOn:false,hasGun:false,previousRotation:new T.Matrix4(),weaponZ:mix.depthTexture,px:atmosphere.uniforms.px.value});
+ gl_FragColor=vec4(col,1.);}`,{src:mix.texture,a:bl[0].texture,b:bl[1].texture,c:bl[2].texture,e:bl[3].texture,hurt:0,venom:0,dash:0,t:0,exposure:.94,halo:true,blurOn:false,hasGun:false,previousRotation:new T.Matrix4(),weaponZ:mix.depthTexture,px:atmosphere.uniforms.px.value});
  renderer.autoClear=false;renderer.info.autoReset=false;
  let smaa,lastFog=-1;
  const q=new T.Quaternion(),rot=new T.Matrix4();
@@ -577,7 +580,7 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
   bl.forEach((r,i)=>r.setSize(Math.ceil(w/(2<<i)),Math.ceil(h/(2<<i))));
  },
  draw(t,hurt,dash,show,exposure,opts={},state=''){
-  const mode=disabled?'off':opts.aa;
+  const mode=disabled||scene.userData.thrift&&opts.aa==='smaa'?'off':opts.aa;
   const temporal=mode==='taa'||mode==='hybrid';
   const count=(mode==='hybrid'||mode==='msaa')?maximum:0;
   if(samples!==count){
@@ -627,7 +630,7 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
   if(show){renderer.setRenderTarget(mix);renderer.clearDepth();renderColor(view,gun,useGPU)}
   else pass(atmosphere,mix);
   if(opts.bloom)for(let i=0;i<bl.length;i++){let r=i?bl[i-1]:mix;down.uniforms.src.value=r.texture;down.uniforms.cut.value=i?0:hdr?.8:.69;down.uniforms.d.value.set(.87/r.width,.87/r.height);pass(down,bl[i])}
-  let u=grade.uniforms;u.hurt.value=hurt;u.dash.value=dash;u.exposure.value=exposure;u.t.value=t;
+  let u=grade.uniforms;u.hurt.value=hurt;u.venom.value=scene.userData.venom||0;u.dash.value=dash;u.exposure.value=exposure;u.t.value=t;
   u.halo.value=opts.bloom;u.blurOn.value=opts.blur&&lastScene===state&&lastPos.distanceToSquared(cam.position)<5;
   u.hasGun.value=show;
   if(u.blurOn.value){

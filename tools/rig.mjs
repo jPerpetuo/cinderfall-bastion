@@ -70,19 +70,38 @@ function validateMesh(data, joints, label, limit) {
 assert(/^[a-zA-Z0-9_][a-zA-Z0-9_./-]*$/.test(options.base), 'Use a branch or commit ID');
 const ref = execFileSync('git', ['rev-parse', '--verify', options.base + '^{commit}'],
   { encoding: 'utf8' }).trim();
-const before = unpack(execFileSync('git', ['show', ref + ':bestiary.js'],
+// Scope the expanded 3D-01 brief to the asset at 4b2b05f, including engine-only
+// descendants. A new baseline must not inherit permission to edit Seer and Warden.
+const baseBlob = execFileSync('git', ['rev-parse', '--verify', ref + ':bestiary.js'],
+  { encoding: 'utf8' }).trim();
+// The feedback round of 2026-12-28 asks for a graphics pass on every enemy that
+// keeps today's designs, so it reopens both on the asset merged at c2dfd9e.
+const reopened = new Set(['07e739715536a27c082746d53bc757b474fa8230',
+  'e8ffc0782de02b1cec9a180e19c746a836e00d7e']);
+const allowedChanges = new Set(reopened.has(baseBlob)
+  ? ['reaper', 'seer', 'titan']
+  : ['reaper']);
+const before = unpack(execFileSync('git', ['cat-file', 'blob', baseBlob],
   { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }));
 const current = readFileSync('bestiary.js', 'utf8');
 const candidate = options.export ? generate() : 'bestiary.js';
 const text = readFileSync(candidate, 'utf8');
 const after = unpack(text);
 assert.deepEqual(Object.keys(after).sort(), ['reaper', 'seer', 'titan']);
+// The Warden was rebuilt on 2026-12-29 at the player's request: goat legs, one hand and a
+// gun. Its hierarchy is new, so against an older asset it must match this list instead.
+const rebuilt = ['hips', 'spine1', 'spine2', 'chest', 'heart', 'viscera', 'neck', 'skull', 'jaw'];
+for (const s of ['-1', '1']) rebuilt.push('clav' + s, 'arm' + s, 'elbow' + s,
+  ...(s === '1' ? ['hand1', 'claws1', 'tips1', 'thumb1', 'link1', 'link2'] : ['hand-1', 'barrel-1']),
+  'thigh' + s, 'shin' + s, 'hock' + s, 'paw' + s);
 const names = ['near', 'mid', 'far', 'emissive'];
 const caps = [94600, 24300, 7500];
-for (const [kind, count, hot] of [['reaper', 20, 2160], ['seer', 18, 3104], ['titan', 22, 2740]]) {
+for (const [kind, count, hot] of [['reaper', 20, 2160], ['seer', 18, 3104], ['titan', 31, 2740]]) {
   const { bones, skins } = after[kind];
   assert.equal(bones.length, count, kind + ' bone count');
-  assert(isDeepStrictEqual(bones, before[kind].bones), kind + ' bind pose or hierarchy changed');
+  const fresh = kind === 'titan' && before.titan.bones.length === 22;
+  if (fresh) assert.deepEqual(bones.map(b => b[0]).sort(), [...rebuilt].sort(), 'Warden bones');
+  else assert(isDeepStrictEqual(bones, before[kind].bones), kind + ' bind pose or hierarchy changed');
   const known = new Set();
   for (const [name, parent, ...xyz] of bones) {
     assert(name && !known.has(name) && (known.size ? known.has(parent) : parent === null),
@@ -94,8 +113,8 @@ for (const [kind, count, hot] of [['reaper', 20, 2160], ['seer', 18, 3104], ['ti
   const tris = skins.map((mesh, i) =>
     validateMesh(mesh, count, kind + '/' + names[i], caps[i] ?? hot));
   assert(tris[0] > tris[1] && tris[1] > tris[2], kind + ' LOD order');
-  if (kind !== 'reaper') {
-    assert(isDeepStrictEqual(after[kind], before[kind]), kind + ' changed outside the Reaper pilot');
+  if (!allowedChanges.has(kind)) {
+    assert(isDeepStrictEqual(after[kind], before[kind]), kind + ' changed outside the approved scope');
   }
 }
 console.log('Rig contract passed against', options.base, ref.slice(0, 8));

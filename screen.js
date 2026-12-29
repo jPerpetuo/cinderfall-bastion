@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {stations} from 'terrain';
+import {device} from 'device';
 const pad=x=>String(x).padStart(2,'0'),{min,max,abs,PI,sin,cos}=Math;
 const unit=x=>max(0,min(1,x));
 export const timer=t=>pad(Math.floor(t/60))+':'+pad(Math.floor(t%60));
@@ -71,7 +72,8 @@ function woundedVisor(){
 }
 
 function visorPlate(row,z){
- const width=row?220:76,height=row?40:80;
+ // On touch the dash button carries its own gauge.
+ const width=row?(device.touch?158:220):76,height=row?40:80;
  const film=document.createElement('canvas');
  film.width=Math.ceil(width*z);film.height=Math.ceil(height*z);
  const ink=film.getContext('2d');
@@ -88,12 +90,18 @@ export function interfaceLayer(canvas,cam){
  let c=canvas.getContext('2d');const point=new T.Vector3();
  const [bruise,veins]=woundedVisor();
  const red='#ff603f',white='#fcfaf1',ice='#85e1ff',amber='#ffc373',dark='#07111eda';
- let w,h,z,visor;
+ let w,h,z,visor,notch=0;
  function resize(){
   visor=null;
   const ratio=Math.min(2,devicePixelRatio);
   canvas.width=innerWidth*ratio;canvas.height=innerHeight*ratio;
-  z=Math.min(canvas.width/1060,canvas.height/780);w=canvas.width/z;h=canvas.height/z;
+  z=Math.min(canvas.width/1060,canvas.height/780);
+  if(device.touch){
+   // Small glass, read at arm's length. Thumbs own the lower corners, so the plate moves up.
+   z=Math.min(canvas.width/830,canvas.height/430);
+   notch=parseFloat(getComputedStyle(document.getElementById('touch')).getPropertyValue('--inset'))||0
+  }
+  w=canvas.width/z;h=canvas.height/z;
   c.setTransform(z,0,0,z,0,0);c.lineJoin='round';c.lineCap='round'
  }
  function number(n,x,y,size,color=white,align='left'){
@@ -167,23 +175,26 @@ export function interfaceLayer(canvas,cam){
        c.fillStyle=low?'#ff7755':pickup?'#ffefb7':'#e0faff';c.fill(d,'evenodd');c.translate(11,0)
      }
      c.restore();
-     c.save();c.translate(row?88:15,row?17:41);
-     const ready=dash>=32?'#b3f6ff':'#839fae';
-     path([-5,-3.6,-1,0,-5,3.6],ready,1.6);path([0,-3.6,4,0,0,3.6],ready,1.6);
-     for(let i=0;i<2;i++){
-       const a=12+i*21,k=unit(dash/32-i);
-       path([a,2,a+1.5,-2,a+19,-2,a+17.5,2],'#93bdd857');
-       if(k>0)path([a,2,a+1.5,-2,a+1.5+17.5*k,-2,a+17.5*k,2],k===1?'#a6eaff':'#55b6d7')
+     if(!device.touch){
+       c.save();c.translate(row?88:15,row?17:41);
+       const ready=dash>=32?'#b3f6ff':'#839fae';
+       path([-5,-3.6,-1,0,-5,3.6],ready,1.6);path([0,-3.6,4,0,0,3.6],ready,1.6);
+       for(let i=0;i<2;i++){
+         const a=12+i*21,k=unit(dash/32-i);
+         path([a,2,a+1.5,-2,a+19,-2,a+17.5,2],'#93bdd857');
+         if(k>0)path([a,2,a+1.5,-2,a+1.5+17.5*k,-2,a+17.5*k,2],k===1?'#a6eaff':'#55b6d7')
+       }
+       c.restore()
      }
-     c.restore();
-     c.save();c.translate(row?158:15,row?16:57);
+     c.save();c.translate(row?(device.touch?96:158):15,row?16:57);
      symbol(1,0,0,armor?'#abd0ff':'#899aa6',.62);
      bar(12,-1.65,41,3.3,armor/150,'#91bfff',3);c.restore();
      c=main
    }
    c.save();c.shadowBlur=c.shadowOffsetY=0;
    c.globalAlpha=ammo<(s.weapon?12:3)?.98:.84+pickup*.012;
-   c.translate(Math.round((w-max(58,w*.055)-width)*z)/z,Math.round((h-max(69,h*.09)-height)*z)/z);
+   if(device.touch)c.translate(Math.round((notch*Math.min(2,devicePixelRatio)/z+16)*z)/z,12);
+   else c.translate(Math.round((w-max(58,w*.055)-width)*z)/z,Math.round((h-max(69,h*.09)-height)*z)/z);
    c.drawImage(film,0,0,film.width/z,film.height/z);c.restore()
  }
  function clear(){c.clearRect(0,0,w,h)}
@@ -200,8 +211,8 @@ export function interfaceLayer(canvas,cam){
     c.drawImage(veins,0,0,w,h);c.globalAlpha=1
   }
   c.shadowColor='#000b';c.shadowBlur=2*z;c.shadowOffsetY=z;
-  instruments(s,layout);
-  if(fps)number(fps,24,33,13,ice);
+  instruments(s,device.touch?'row':layout);
+  if(fps)number(fps,device.touch?w-86:24,33,13,ice,device.touch?'right':'left');
   for(const e of enemies){
    if(e.dead||e.arrival>0)continue;
    if(e.boss){

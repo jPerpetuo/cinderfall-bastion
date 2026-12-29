@@ -4,6 +4,7 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium}=require('
  fs.mkdirSync('work',{recursive:true});
  const file='work/motion.html';
  const html=fs.readFileSync('outputs/Cinderfall-Bastion.html','utf8')
+  .replace('function lock(){look.lock()}','function lock(){}')
   .replace('function loop(now){','function loop(now){if(window.hold)return;')
   .replace('/* TEST_HOOK */',`window.m={s,r,sc,view,cam,game,opts,post,aperture:__bundle.terrain.aperture,
     stage(n=0,x=0,z=9,yaw=0,pitch=0){
@@ -51,7 +52,7 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium}=require('
    for(const [tag,stage,turns,dist] of [['slam',4,0,4.82],['leap',0,1,8],['volley',1,0,10]]){
      const wind=await p.evaluate(([stage,turns,dist])=>{
       const x=stage===1?-62:0;const e=m.stage(stage,x,4,0,stage===1?.29:stage===4?.225:.143);
-      e.pos.set(x,e.flying?2.3:0,4-dist);e.rig.root.rotation.y=0;e.nav=0;e.turns=turns;e.delay=.01;
+      e.pos.set(x,e.flying?2.3:0,4-dist);e.rig.root.rotation.y=0;e.nav=0;e.turns=turns;e.ranged=2;e.delay=.01;
       m.game.advance(.02);if(!e.attack)throw Error('no attack');return e.wind;
      },[stage,turns,dist]);
      const pre=await pose(tag+'-hold',Math.round(wind*60*.36));assert.equal(pre.action,tag);

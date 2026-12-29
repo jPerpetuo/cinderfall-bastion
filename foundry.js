@@ -137,7 +137,7 @@ export function makeFoundry(scene,mat){
           q.x+=n*.083+m*.026;
           vec3 c=texture2D(thermalMap,q).rgb;
           float k=smoothstep(.31,.68,.63*n+.37*m);
-          c*=heat*mix(.55,1.3,k);
+          c*=heat*mix(.16,.98,k);
           c.gb+=vec2(.34,.068)*smoothstep(.41,.63,n*m*1.6);
           c*=.42+.58*smoothstep(.01,.14,min(st.x,1.-st.x));
           gl_FragColor=vec4(c,1.);
@@ -148,7 +148,7 @@ export function makeFoundry(scene,mat){
   basic('sign',{map:stencil});
   basic('scar',{map:blast,transparent:true,depthWrite:false});
   mats.glass=new T.MeshStandardMaterial({vertexColors:true,metalness:.69,roughness:.085,side:T.DoubleSide});
-  const amber=[5,1.1,.067],orange=[2.8,.24,.008],ice=[2.3,3.9,5.2],red=[4,.025,.006],steel=[.58,.69,.78];
+  const red=[2.6,.03,.008],steel=[.58,.69,.78];
   let xf=new T.Matrix4(), groups=new Map();
   function group(id){
     if(!groups.has(id))groups.set(id,new Batch());
@@ -166,7 +166,7 @@ export function makeFoundry(scene,mat){
   }
   function at(transform,draw){const p=xf;xf=p.clone().multiply(transform);draw();xf=p}
   const vv=vec(0,0,0),nn=vec(0,0,0),aa=vec(0,0,0),bb=vec(0,0,0);
-  function face(id,p,q,r,s,tint=1,uv){
+  function face(id,p,q,r,s,tint=1,uv,normals){
     aa.set(q[0]-p[0],q[1]-p[1],q[2]-p[2]);
     bb.set(r[0]-p[0],r[1]-p[1],r[2]-p[2]);
     nn.crossVectors(aa,bb).normalize();
@@ -177,6 +177,7 @@ export function makeFoundry(scene,mat){
     const a=group(id),col=typeof tint==='number'?[tint,tint,tint]:tint;
     function emit(k,i){
       vv.set(k[0],k[1],k[2]).applyMatrix4(xf);
+      if(normals)nn.set(...normals[i]).transformDirection(xf);
       a.push(vv.x,vv.y,vv.z,nn.x,nn.y,nn.z,uv?uv[2*i]:k[u]*.34,uv?uv[2*i+1]:k[v]*.34,col[0],col[1],col[2]);
     }
     emit(p,0);emit(q,1);emit(r,2);
@@ -200,16 +201,25 @@ export function makeFoundry(scene,mat){
     solid(m,points.map(([x,y])=>[x,y,z+d/2]),points.map(([x,y])=>[x,y,z-d/2]),col,edge);
   }
   function box(m,x,y,z,w,h,d,col=1,cut=0){
-    const l=x-w/2,r=x+w/2,b=y-h/2,t=y+h/2;
-    if(!cut)plate(m,[[l,b],[r,b],[r,t],[l,t]],z,d,col);
-    else{
-      cut=Math.min(cut,w*.49,h*.49);
-      plate(m,[[l+cut,b],[r-cut,b],[r,b+cut],[r,t-cut],[r-cut,t],[l+cut,t],[l,t-cut],[l,b+cut]],z,d,col);
-    }
+    cut=Math.min(cut,w*.49,h*.49);
+    const outline=(e,Z)=>{
+      const l=x-w/2+e,r=x+w/2-e,b=y-h/2+e,t=y+h/2-e,k=cut-e*.59;
+      return (k>.002?[[l+k,b],[r-k,b],[r,b+k],[r,t-k],[r-k,t],[l+k,t],[l,t-k],[l,b+k]]:[[l,b],[r,b],[r,t],[l,t]]).map(p=>[...p,Z]);
+    };
+    // Chamfer towards the viewer, wide enough to catch the furnace at a distance.
+    const e=Math.min(.035,.13*Math.min(w,h),.4*d);
+    if(e<.006){solid(m,outline(0,z+d/2),outline(0,z-d/2),col);return}
+    const lip=outline(0,z+d/2-e),top=outline(e,z+d/2),n=lip.length;
+    if(top.length!==n){solid(m,outline(0,z+d/2),outline(0,z-d/2),col);return}
+    solid(m,lip,outline(0,z-d/2),col);
+    for(let i=1;i<n-1;i++)face(m,top[0],top[i],top[i+1],null,col);
+    for(let i=0;i<n;i++){const j=(i+1)%n;face(m,top[i],lip[i],lip[j],top[j],col)}
   }
   function tube(m,p,q,r,s=r,n=10,col=1,caps=true){
     const dir=vec(q[0]-p[0],q[1]-p[1],q[2]-p[2]).normalize();
     const u=vec(0,0,0).crossVectors(dir,Math.abs(dir.z)<.85?vec(0,0,1):vec(0,1,0)).normalize(),v=vec(0,0,0).crossVectors(dir,u);
+    if(n>6)n=Math.min(30,Math.round(n*1.7));
+    const spoke=i=>{const x=cos(i*TAU/n),y=sin(i*TAU/n);return [x*u.x+y*v.x,x*u.y+y*v.y,x*u.z+y*v.z]};
     const ring=(P,R,i)=>{
       const x=R*cos(i*TAU/n),y=R*sin(i*TAU/n);
       return [P[0]+x*u.x+y*v.x,P[1]+x*u.y+y*v.y,P[2]+x*u.z+y*v.z];
@@ -217,7 +227,7 @@ export function makeFoundry(scene,mat){
     let a=ring(p,r,0),b=ring(q,s,0);
     for(let i=1;i<=n;i++){
       let c=ring(p,r,i),d=ring(q,s,i);
-      face(m,a,c,d,b,col);
+      face(m,a,c,d,b,col,undefined,n>4?[spoke(i-1),spoke(i),spoke(i),spoke(i-1)]:undefined);
       if(caps){face(m,p,c,a,null,col);face(m,q,b,d,null,col)}
       a=c;b=d;
     }
@@ -283,6 +293,8 @@ export function makeFoundry(scene,mat){
         flame+=vec3(1.4,.33,.038)*veins*heat;
         flame+=vec3(1.68,.732,.112)*(heat*.61+.19*edge);
         flame=mix(flame,vec3(.026,.24,.72)*(.19+heat)+c.bgr*vec3(.19,.85,1.3),seal);
+        // Slag skins over at the rim and lets the core burn through.
+        flame*=mix(.92,.34,smoothstep(.30,.95,radius));
         gl_FragColor=vec4(flame,1.);
       }
     `
@@ -297,7 +309,7 @@ export function makeFoundry(scene,mat){
     at(matrix(0,0,0,0,0,a),()=>{
       const n=j%6===0;
       box('black',7.42,0,.66,n?1.08:.42,n?.51:.28,.25,.85,.08);
-      box('lamp',n?6.92:7.33,0,.77,n?.45:.12,.075,.12,n?amber:orange);
+      box('trim',n?6.92:7.33,0,.77,n?.45:.12,.075,.12,.5);
     });
   }
   flush(rotor);
@@ -338,13 +350,13 @@ function chain(a,b,t){
     // Hexagonal furnace housing, nested ceramic insulation, bearing teeth.
     box('concrete',0,1,-3.3,26.3,24.9,5,.56,5.4);
     arc('black',7.53,4,-.05,2.3);
-    arc('lamp',7.66,.74,.90,.54,0,TAU,112,amber);
+    arc('lamp',7.66,.74,.90,.54,0,TAU,112,[.62,.085,.008]);
     arc('trim',7.79,.21,1.16,.44);
     arc('steel',8,.39,1.35,.95);
-    arc('lamp',8.36,.12,1.4,.27,0,TAU,112,orange);
+    arc('rust',8.36,.12,1.4,.27,0,TAU,112,.5);
     arc('dark',8.49,1.47,1.06,1.35);
     arc('rust',9.95,.73,1.12,1.5);
-    arc('lamp',10.63,.24,1.18,.9,0,TAU,112,orange);
+    arc('dark',10.63,.24,1.18,.9,0,TAU,112,.5);
     arc('dark',10.84,.5,1.32,1.54);
     for(let i=0;i<36;i++){
       const a=TAU*i/36;
@@ -361,7 +373,7 @@ function chain(a,b,t){
           box('dark',10.95,0,1.21,2.16,2.12,2,1,.32);
           box(i%6?'steel':'paint',10.65,0,2.06,2.44,1.41,.85,.76,.28);
           box('black',10.82,0,2.47,1.62,.91,.12,1,.15);
-          for(let j=-1;j<=1;j++)box('lamp',10.8,j*.195,2.54,1.16,.07,.08,amber);
+          for(let j=-1;j<=1;j++)box('steel',10.8,j*.195,2.54,1.16,.07,.08,.5);
         }else{
           for(let j=-1;j<=1;j++)box('steel',11.04,j*.46,1.33,.97,.24,.69,.72);
         }
@@ -404,7 +416,6 @@ function chain(a,b,t){
       beam('black',[0,3.18],[2.42*s,.54],1.41,.53,.67,.45);
       beam('black',[0,1.58],[1.12*s,.13],1.54,.32,.61,.4);
       beam('black',[0,-1.41],[1.12*s,.13],1.54,.32,.61,.4);
-      beam('lamp',[0,1.58],[1.12*s,.13],1.87,.035,.045,amber);
       chain([s*3.81,3.66,1.51],[s*7.44,7.06,1.48],.113);
       chain([s*1.55,-2.66,1.54],[s*7.27,-4.76,1.67],.108);
       chain([s*8.82,6.31,2.04],[s*17.11,19.1,1.64],.22);
@@ -421,7 +432,7 @@ function chain(a,b,t){
         cable([s*5.4,10.4,-.84],[s*20.12,end,-.73],3.7+rng()*1.3,.11+rng()*.06);
       }
     }
-    card('spill',0,0,2.17,26,26,[.115,.026,.002]);
+    card('spill',0,0,2.17,26,26,[.075,.014,.001]);
     // Ribbed coping and pressure relief stacks break the upper silhouette.
     for(let s of [-1,1]){
       for(let j=0;j<4;j++){
@@ -451,7 +462,7 @@ function chain(a,b,t){
         [2.8,1.52,.61],[j/8,0,(j+1)/8,0,(j+1)/8,1.57,j/8,1.57]);
       lastZ=Z;
     }
-    card('spill',x,y,z+.25,w*4.8,h*1.64,[1.1,.15,.009]);
+    card('spill',x,y,z+.25,w*4.2,h*1.5,[.5,.062,.004]);
     box('dark',x,y+h/2,z-.26,w+1.73,1.81,1.95,.77,.28);
     box('paint',x,y+h/2+.18,z+.74,w+.69,.46,.32,.71);
     for(let j=-3;j<=3;j++)box('steel',x+j*(w/7),y+h/2-.47,z+.47,.17,1.35,.69,.61);
@@ -465,7 +476,7 @@ function chain(a,b,t){
         let x=s*(15.94+i*1.17),h=22+rng()*10;
         pipe(i===3?'rust':'steel',x,h/2,-1,h,.46,.81);
         for(let j=0;j<6;j++)pipe('dark',x,1.54+j*4.27,-1,.4,.63);
-        light(x,h-.12,-.39,.17,.16,red,1.9);
+        if(i===3)light(x,h-.12,-.39,.17,.16,red,1.2);
       }
     }
   });
@@ -584,13 +595,13 @@ function chain(a,b,t){
       for(let j=0;j<4;j++){
         const y=h-2.61-4.75*j;
         box('steel',x,y,z,w+1.23,.68,7.14,.37);
-        if(rng()>.56)for(let i=-3;i<=3;i++)card('lamp',x+w*i/9,y-.67,z+3.03,.54,.31,[.48,.091,.02]);
+        if(rng()>.56&&j===2)for(let i=-3;i<=-2;i++)card('lamp',x+w*i/9,y-.67,z+3.03,.54,.31,[.30,.075,.022]);
       }
       pipe('black',x,h+1.54,z,5,w*.38);
       for(let i=-1;i<=1;i++){
         let k=3+rng()*7;
         pipe('dark',x+i*w*.24,h+k/2+2,z,k,.54,.48,7);
-        if(i===1)light(x+i*w*.24,h+k+2,z+.69,.52,.36,red,3.94);
+        if(i===1&&(j&3)===0)light(x+i*w*.24,h+k+2,z+.69,.42,.3,red,2.6);
       }
     }
   });
@@ -610,7 +621,7 @@ function chain(a,b,t){
           if(!(j%3)){
             tube('steel',[x-.165,-1.13,s*.61],[x+.165,-1.13,s*.61],.74,.74,10);
             box('paint',x,.07,s*1.82,1.56,.73,.17,.72);
-            box('lamp',x,-2.72,s*1.44,1.74,.085,.19,ice);
+            box('black',x,-2.72,s*1.44,1.74,.085,.19);
           }
         }
       }
@@ -700,7 +711,7 @@ function chain(a,b,t){
         const a=j*PI/4;
         box('steel',x+r*.69*cos(a),r*.69*sin(a),s*1.36*r,.098,.098,.15);
       }
-      box('lamp',x,0,s*1.52*r,.63*r,.122*r,.13,amber);
+      box('trim',x,0,s*1.52*r,.63*r,.122*r,.13,.6);
     }
   }
   for(let s of [-1,1]){
@@ -724,7 +735,7 @@ function chain(a,b,t){
       box('paint',2.52,.17,k*.69,3.88,1.52,.23,.82,.34);
       for(let i=0;i<4;i++)beam('dark',[1.26+i*.42,-.38],[1.72+i*.42,.76],k*.82,.24,.08);
       tube('steel',[.92,-.73,k*.37],[5.18,-.73,k*.37],.185,.185,9);
-      box('lamp',3.66,.32,k*.83,.82,.18,.09,ice);
+      box('black',3.66,.32,k*.83,.82,.18,.09);
       cable([0,.87,k*.46],[5.47,.45,k*.46],-1.11,.1,'dark');
     }
     flush(lower);
@@ -735,10 +746,10 @@ function chain(a,b,t){
     for(let j=0;j<5;j++)tube('steel',[1.29+j*.155,0,0],[1.35+j*.155,0,0],.565-j*.031,.55-j*.031,14);
     tube('paint',[2.04,0,0],[2.42,0,0],.39,.45,16);
     tube('dark',[2.4,0,0],[2.52,0,0],.455,.432,20);
-    tube('lamp',[2.51,0,0],[2.56,0,0],.363,.323,20,[4,7,10]);
+    tube('lamp',[2.51,0,0],[2.56,0,0],.363,.323,20,[5,5.6,5.8]);
     for(const k of [-1,1]){
       tube('steel',[1.06,.57*k,-.6],[1.06,.57*k,.6],.32,.32,12);
-      box('lamp',1.06,.57*k,.62,.18,.18,.043,amber);
+      box('steel',1.06,.57*k,.62,.18,.18,.043,.7);
     }
     flush(claw);
     const jaws=[];

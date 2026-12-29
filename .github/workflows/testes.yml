@@ -1,0 +1,132 @@
+name: Testes no Pages
+on:
+  push:
+    branches: [testes, codex/rapier-testes]
+permissions:
+  contents: read
+concurrency:
+  group: pages-testes-${{ github.ref_name }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pages: read
+      actions: read
+    outputs:
+      stable: ${{ steps.site.outputs.stable }}
+      home: ${{ steps.site.outputs.home }}
+      preview: ${{ steps.site.outputs.preview }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Check the current Pages source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pages" --jq '{build_type,source,html_url,status,cname}'
+          gh api "repos/$GITHUB_REPOSITORY/environments/github-pages" --jq '{id,html_url,deployment_branch_policy}'
+          gh api "repos/$GITHUB_REPOSITORY/environments/github-pages/deployment-branch-policies" --jq '.branch_policies[].name'
+      - run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+      - run: npm run rig:check
+      - run: npm test
+      - run: npm run test:pages
+      - run: npm run test:rapier
+      - run: npm run bench:fragments
+      - name: Verify the merged art and release files
+        run: |
+          git diff --exit-code 79470ea HEAD -- bestiary.py bestiary.js bastion.py bastion.js motion.js animation
+          git diff --exit-code origin/main HEAD -- docs
+          git -c core.whitespace=cr-at-eol diff --check 3daded8 HEAD -- build.cjs package.json simulation-test.cjs .github/workflows/testes.yml tools/check-fragment-pages.cjs TESTES.md TASKS.md
+      - name: Keep the public build at the root and place the preview under /testes/
+        id: site
+        run: |
+          set -euo pipefail
+          mkdir -p work/pages
+          git archive origin/main:docs | tar -x -C work/pages
+          test -s work/pages/index.html
+          test ! -e work/pages/testes
+          cp -R work/rapier work/pages/testes
+          git show origin/main:docs/index.html | cmp - work/pages/index.html
+          node tools/check-pages.cjs work/pages/testes
+          node tools/check-fragment-pages.cjs work/pages/testes
+          diff -qr work/rapier work/pages/testes
+          printf '%s\n' "$GITHUB_SHA" > work/pages/testes/versao.txt
+          echo "stable=$(git rev-parse origin/main)" >> "$GITHUB_OUTPUT"
+          echo "home=$(sha256sum work/pages/index.html | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "preview=$(sha256sum work/pages/testes/index.html | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          curl -fsSL --retry 2 'https://jperpetuo.github.io/cinderfall-bastion/' | cmp - work/pages/index.html
+      # A shader that fails to compile only shows up in a browser. Any page or
+      # console error stops the job before the site is uploaded.
+      - name: Open the Rapier build in headless Chrome
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          node tools/ground-view.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Chrome
+          path: |
+            work/fire.jpg
+            work/ammo.jpg
+          if-no-files-found: error
+      - name: Measure both web builds on the same runner
+        if: github.ref == 'refs/heads/codex/rapier-testes'
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          for dir in work/site work/pages/testes; do
+            echo "STARTUP $dir"
+            node tools/startup.cjs "$dir"
+          done
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/testes'
+        with:
+          path: work/pages
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/testes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: https://jperpetuo.github.io/cinderfall-bastion/testes/
+    steps:
+      - name: Refuse stale builds or a changed production branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STABLE: ${{ needs.build.outputs.stable }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$STABLE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/testes" --jq .sha)" = "$GITHUB_SHA"
+      - uses: actions/deploy-pages@v4
+      - name: Verify both live pages and the preview revision
+        env:
+          SITE: https://jperpetuo.github.io/cinderfall-bastion
+          HOME_DIGEST: ${{ needs.build.outputs.home }}
+          PREVIEW_DIGEST: ${{ needs.build.outputs.preview }}
+        run: |
+          set -euo pipefail
+          for attempt in {1..12}; do
+            if curl -fsSL "$SITE/testes/versao.txt?v=$GITHUB_SHA" | grep -Fxq "$GITHUB_SHA"; then
+              curl -fsSL --retry 2 "$SITE/?v=$GITHUB_SHA" -o home.html
+              curl -fsSL --retry 2 "$SITE/testes/?v=$GITHUB_SHA" -o preview.html
+              echo "$HOME_DIGEST  home.html" | sha256sum -c -
+              echo "$PREVIEW_DIGEST  preview.html" | sha256sum -c -
+              echo "$SITE/testes/ verified at $GITHUB_SHA"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::The new preview is not visible yet."
+          exit 1

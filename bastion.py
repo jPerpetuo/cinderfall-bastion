@@ -8,6 +8,7 @@ from pathlib import Path
 from math import sin,cos,sqrt,pi,hypot,atan2
 from mathutils import Vector as V, Matrix
 from mathutils.bvhtree import BVHTree
+from mathutils.geometry import tessellate_polygon
 import bpy, sys, struct, base64, json, random
 
 out=Path(__file__).resolve().parent
@@ -27,7 +28,10 @@ palette=[
  ('Fired bronze','a76548',.81,.87,0),('Phosphor','ce3015',0,.79,3.7),
  ('Medical enamel','c1bbaa',.28,.82,0),('Seal yellow','dd9b33',.31,.97,0),
  ('Slate blue','345971',.56,.91,0),('Surge','ffa153',0,.72,2.65),
+ # Burnt out tubes, banked coals behind the furnace doors and working lamp glass.
+ ('Dead glass','262b2b',.12,.40,0),('Ember','ff4a12',0,.95,1.15),('Lamp glass','ffffff',0,.6,6.5),
 ]
+DEAD,EMBER,LIT=18,19,20
 materials=[]
 for label,h,m,r,g in palette:
     mat=bpy.data.materials.new(label)
@@ -57,9 +61,11 @@ chain=[Matrix.Identity(4)]
 kit={}
 assembly={}
 count=0
+rounded=False
 def start(label):
-    global name,parts,lod
+    global name,parts,lod,turnings
     name=label; parts=[([],[],[]) for i in range(3)];lod=0
+    turnings=[[] for i in range(3)]
 def level(i):
     global lod
     lod=i
@@ -72,6 +78,15 @@ def vertexlist(pts):
 def face(c,idx):
     parts[lod][1].append(tuple(idx))
     parts[lod][2].append(c)
+    turnings[lod].append(rounded)
+# Turned and swept tools mark their faces as rounded. Plates stay flat.
+def turned(tool):
+    def run(*a,**kw):
+        global rounded
+        previous,rounded=rounded,True
+        tool(*a,**kw)
+        rounded=previous
+    return run
 
 def skin(c,rings,ends=True,outsides=None):
     loops=[]
@@ -84,8 +99,13 @@ def skin(c,rings,ends=True,outsides=None):
         for j in range(len(a)):
             k=(j+1)%len(a)
             face(outsides[i] if outsides else c,(a[j],a[k],b[k],b[j]))
+# Close range castings: every plate gets a small chamfer and every turned part more sides.
+# Pieces that only exist on the skyline switch this off.
+fine=True
 def panel(c,x,y,z,w,h,d,cut=0,bevel=0,rim=None):
     # Machined plate with a planar bevel following the cut corners.
+    if fine and not bevel:bevel=min(.016,.16*min(w,h),.42*d)
+    if bevel<.0025:bevel=0
     a,b=w*.5,h*.5
     k=min(cut,.92*min(a,b))
     def contour(depth,inset):
@@ -103,8 +123,10 @@ def panel(c,x,y,z,w,h,d,cut=0,bevel=0,rim=None):
     skin(c,r,outsides=[c,c if rim==None else rim])
 def profile(c,pts,z,d):
     skin(c,[[(x,y,z+u) for x,y in pts] for u in (-d*.5,d*.5)])
+@turned
 def tube(c,p,q,r,n=10,r2=None,open=False):
     # Plane-normalized sweep with deterministic radial phase.
+    if fine and n>6 and r>.05:n=min(48,round(n*1.7))
     p=V(p);q=V(q)
     e=(q-p).normalized()
     a=e.cross(V((1,0,0) if abs(e.x)<.87 else (0,1,0))).normalized()
@@ -118,6 +140,7 @@ def guide(c,x,y,z,w,h,glow):
     panel(0,x,y,z,w+.14,h+.14,.12,.055)
     panel(c,x,y,z+.058,w+.066,h+.064,.082,.033)
     panel(glow,x,y,z+.106,w,h,.032)
+@turned
 def wire(c,points,r,n=7):
     # Mitered continuous tube with transported cross section.
     path=list(map(V,points));rings=[]
@@ -172,15 +195,97 @@ def bake(mesh,tree):
                 index=attrs[key]=len(attrs)
                 data+=struct.pack('<hhhbbbBB',*vn[i],*normal,c,ao)
             idx+=struct.pack('<H',index)
+    grain(mesh,pos,[f[0] for f in faces])
+    print(name,len(attrs),len(idx)//6,'triangles')
+    return [len(attrs),base64.b64encode(data+idx).decode('ascii')]
+def grain(mesh,pos,normals):
     uv=mesh.uv_layers.new(name='Steel grains')
-    for p,(n,c,ao) in zip(mesh.polygons,faces):
+    for p,n in zip(mesh.polygons,normals):
         a=max(range(3),key=lambda i:abs(n[i]))
         for li in p.loop_indices:
             x,y,z=pos[mesh.loops[li].vertex_index]
             uv.data[li].uv=((z if a==0 else x)*.52,(z if a==1 else y)*.52)
+
+# Detailed castings use the same 11 byte vertices with corner normals and
+# corner occlusion. Slim chamfers borrow the normal of the plate beside them,
+# so an edge catches light without another loop of geometry.
+def newell(ring):
+    n=V((0,0,0))
+    for a,b in zip(ring,ring[1:]+ring[:1]):n+=a.cross(b)
+    return n
+def facets(ring):
+    # Fan for convex outlines. Haunch plates are concave and need ear clipping.
+    m=len(ring);n=newell(ring)
+    turns=[(ring[(i+1)%m]-ring[i]).cross(ring[(i+2)%m]-ring[(i+1)%m]).dot(n) for i in range(m)]
+    if m<5 or min(turns)>=-1e-3*n.length:return [(0,i,i+1) for i in range(1,m-1)]
+    return [t if (ring[t[1]]-ring[t[0]]).cross(ring[t[2]]-ring[t[0]]).dot(n)>0 else t[::-1]
+            for t in tessellate_polygon([ring])]
+def bake_rounded(mesh,part,marks,tree):
+    verts,faces,cols=part
+    back=basis.transposed()
+    pos=[back@p for p in verts]
+    snap=[V([round(e*1000) for e in p]) for p in pos]
+    rays=[]
+    for i in range(20):
+        a=2.4*i;s=sqrt((i+.3)/20)
+        rays.append((s*cos(a),s*sin(a),sqrt(1-s*s)))
+    normals=[];areas=[];widths=[];centres=[];around={}
+    for i,f in enumerate(faces):
+        ring=[verts[k] for k in f]
+        n=newell(ring)
+        assert n.length>1e-9,(name,'degenerate face',i)
+        normals.append(n/n.length)
+        areas.append(n.length/2)
+        widths.append(n.length/2/max((a-b).length for a,b in zip(ring,ring[1:]+ring[:1])))
+        centres.append(sum(ring,V((0,0,0)))/len(ring))
+        for k in f:around.setdefault(k,[]).append(i)
+    def corner(i,k):
+        n=V((0,0,0))
+        for j in around[k]:
+            if normals[j].dot(normals[i])>.62 and (j==i or marks[i] and marks[j] or min(widths[i],widths[j])<.09):
+                n+=normals[j]*areas[j]
+        return n.normalized()
+    def occlusion(i,k,n):
+        # Start slightly inside the face to keep clear of the adjoining wall.
+        inward=centres[i]-verts[k]
+        origin=verts[k]+inward*min(.2,.12/max(1e-6,inward.length))+n*.004
+        a=n.orthogonal().normalized();b=n.cross(a)
+        occ=0
+        for u,v,w in rays:
+            dist=tree.ray_cast(origin,u*a+v*b+w*n,1.6)[3]
+            if dist is not None:occ+=1/(1+dist*2.6)
+        return round(max(0,min(1,1-.98*occ/len(rays)))*255)//5*5
+    attrs={};data=bytearray();idx=bytearray();shade={};seen=set();loops=[]
+    for i,f in enumerate(faces):
+        ring=[]
+        for k in f:
+            n=corner(i,k)
+            loops.append(n)
+            # Broad plates keep their own occlusion gradient at a shared corner.
+            key=(k,tuple(round(e*40) for e in n),i if areas[i]>.05 else -1)
+            if key not in shade:shade[key]=occlusion(i,k,n)
+            desc=(*map(int,snap[k]),*(round(e*127) for e in back@n),cols[i],shade[key])
+            index=attrs.get(desc)
+            if index==None:
+                index=attrs[desc]=len(attrs)
+                data+=struct.pack('<hhhbbbBB',*desc)
+            ring.append(index)
+        for a,b,c in facets([snap[k] for k in f]):
+            # Rounding to a millimetre can collapse a sliver or repeat a facet.
+            p,q,r=(snap[f[j]] for j in (a,b,c))
+            key=tuple(sorted((ring[a],ring[b],ring[c])))
+            if (q-p).cross(r-p).length<1 or key in seen:continue
+            seen.add(key)
+            idx+=struct.pack('<HHH',ring[a],ring[b],ring[c])
+    assert len(attrs)<65536,name
+    mesh.calc_loop_triangles()
+    mesh.polygons.foreach_set('use_smooth',[True]*len(faces))
+    mesh.normals_split_custom_set(loops)
+    grain(mesh,pos,[back@n for n in normals])
     print(name,len(attrs),len(idx)//6,'triangles')
     return [len(attrs),base64.b64encode(data+idx).decode('ascii')]
-def finish():
+def finish(detailed=None):
+    if detailed is None:detailed=fine
     meshes=[]
     vv=[];ff=[]
     for j,(verts,faces,cols) in enumerate(parts):
@@ -194,8 +299,13 @@ def finish():
         ff.extend([tuple(len(vv)+k for k in f) for f in faces])
         vv.extend(verts)
         meshes.append(me)
+    if detailed:
+        # Twisted fan blades stay quads. A fixed diagonal would shade itself.
+        ff=[t for f in ff for t in ([f] if len(f)<5 else
+            [tuple(f[j] for j in t) for t in facets([vv[k]*1000 for k in f])])]
     tree=BVHTree.FromPolygons(vv,ff,epsilon=.000025)
-    kit[name]=[bake(me,tree) for me in meshes]
+    kit[name]=[bake_rounded(me,part,marks,tree) if detailed else bake(me,tree)
+               for me,part,marks in zip(meshes,parts,turnings)]
     assembly[name]=meshes
 placements=[]
 def put(sector,key,x,y,z,ry=0,sx=1,sy=1,sz=1,variant=0,rx=0):
@@ -216,148 +326,340 @@ def put(sector,key,x,y,z,ry=0,sx=1,sy=1,sz=1,variant=0,rx=0):
     placements.append([sector,key,x,y,z,round(ry,7),sx,sy,sz,variant,round(rx,7)])
 
 
-# Load-bearing furnace envelope. Clearances at y <= 5.5 stop at the
-# collision line. Service balconies and refractory hoods overhang it.
-def tower_bay(hot=False):
-    start('Superheater' if hot else 'Scrubber')
-    # Bay pitch 8.0, spring height 16, weather skin, fireproofing.
+# Turned, folded and forged stock for the furnace envelope.
+def axes(d):
+    e=V(d).normalized()
+    a=e.cross(V((1,0,0) if abs(e.x)<.87 else (0,1,0))).normalized()
+    return e,a,e.cross(a)
+@turned
+def lathe(c,p,d,rows,n=16,ends=True):
+    # Rows hold (distance along the axis, radius).
+    p=V(p);e,a,b=axes(d)
+    skin(c,[[p+e*t+(a*cos(2*pi*i/n)+b*sin(2*pi*i/n))*r for i in range(n)] for t,r in rows],ends)
+@turned
+def torus(c,p,d,radius,r,n=20,m=6,squash=1.):
+    p=V(p);e,a,b=axes(d);loops=[]
+    for i in range(n):
+        t=2*pi*i/n
+        u=a*cos(t)*squash+b*sin(t);o=u.normalized()
+        loops.append(vertexlist([p+u*radius+(o*cos(2*pi*j/m)+e*sin(2*pi*j/m))*r for j in range(m)]))
+    for i in range(n):
+        q,s=loops[i],loops[(i+1)%n]
+        for j in range(m):
+            k=(j+1)%m
+            face(c,(q[j],s[j],s[k],q[k]))
+def outline(x,y,z,w,h,k):
+    a,b=w/2,h/2
+    k=max(.004,min(k,.9*min(a,b)))
+    return [(x+u,y+v,z) for u,v in ((-a+k,-b),(a-k,-b),(a,-b+k),(a,b-k),(a-k,b),(-a+k,b),(-a,b-k),(-a,-b+k))]
+def surround(c,x,y,z,front,w,h,t,cut,b=.03):
+    # Hollow casting around an opening, chamfered on both edges.
+    ring=lambda i,d:outline(x,y,d,w-2*i,h-2*i,cut-i*.59)
+    skin(c,[ring(0,z),ring(0,front-b),ring(b,front),ring(t-b,front),ring(t,front-b),ring(t,z)],False)
+def box(c,x,y,z,w,h,d,b=.018):panel(c,x,y,z,w,h,d,0,b)
+def bolt(x,y,z,r=.036,c=3):
+    skin(c,[[(x+q*cos(i*pi/3),y+q*sin(i*pi/3),z+t) for i in range(6)] for t,q in ((-.01,r),(r*.8,r),(r*1.05,r*.8))],False)
+    n=len(parts[lod][0])
+    face(c,range(n-6,n))
+def flange(c,p,d,r,w=.1,n=16):
+    lathe(c,p,d,[(-w/2,r*.82),(-w*.34,r),(w*.34,r),(w/2,r*.82)],n,False)
+def pipe(c,points,r,bend=.2,n=10):
+    # Straight runs joined by quadratic elbows.
+    path=[V(p) for p in points];run=[path[0]]
+    for a,p,b in zip(path,path[1:],path[2:]):
+        u,v=a-p,b-p
+        k=min(bend,u.length*.49,v.length*.49)
+        u=p+u.normalized()*k;v=p+v.normalized()*k
+        run+=[u*(1-t)**2+p*2*t*(1-t)+v*t*t for t in [i/4 for i in range(5)]]
+    wire(c,run+[path[-1]],r,n)
+def handwheel(c,x,y,z,radius,r=.03,n=20):
+    torus(c,(x,y,z),(0,0,1),radius,r,n)
+    lathe(3,(x,y,z-.12),(0,0,1),[(0,radius*.2),(.1,radius*.2),(.13,radius*.3),(.17,radius*.3),(.19,radius*.18)],10)
+    for i in range(5):
+        a=2*pi*i/5+.3
+        tube(c,(x+cos(a)*radius*.2,y+sin(a)*radius*.2,z),(x+cos(a)*radius,y+sin(a)*radius,z),r*.62,6)
+def hoist(x,y,low,z,hook=True):
+    k=0
+    while y>low:
+        torus(1,(x,y,z),(0,0,1) if k%2 else (1,0,0),.068,.0145,8,4,.56 if k%2 else 1.)
+        y-=.105;k+=1
+    if hook:
+        lathe(2,(x,y+.06,z),(0,-1,0),[(0,.03),(.03,.05),(.13,.05),(.17,.026)],8)
+        wire(2,[(x+.10*sin(a),y-.21-.10*cos(a)*1.15,z) for a in [pi*(1.0-.17*i) for i in range(10)]],.026,6)
+def gauge(x,y,z,r):
+    lathe(1,(x,y,z-.07),(0,0,1),[(0,r*.7),(.03,r),(.075,r),(.085,r*.9),(.07,r*.86)],14,False)
+    lathe(14,(x,y,z-.004),(0,0,1),[(0,r*.87),(.002,r*.86)],14)
+    bar(13,(x,y),(x+r*.45,y+r*.45),.012,.01,z+.004)
+def swept(c,curve,w,t):
+    # Flat strip following a side profile, the flange of a haunch.
+    path=[V((0,y,z)) for z,y in curve];rings=[]
+    for i,p in enumerate(path):
+        e=(path[min(i+1,len(path)-1)]-path[max(i-1,0)]).normalized()
+        n=V((0,-e.z,e.y));side=V((w/2,0,0))
+        rings.append([p-side-n*t/2,p+side-n*t/2,p+side+n*t/2,p-side+n*t/2])
+    skin(c,rings)
+
+# Load-bearing furnace envelope. Up to the service deck nothing passes local
+# z=1.05, which stays behind the collision line. The guard rail, the upper
+# piers and the hoods overhang it by up to 1.6. Bay pitch 8.0, spring height 16.
+EYE=3.30
+HINGES=(EYE-1.32,EYE+.10,EYE+1.36)
+def haunch(t):return .40+1.02*(1-cos(t)),4.95+2.0*sin(t)
+def bay_frame(hot,glow):
+    # Weather skin, fireproofing, ribbed plinth and the wall behind the machine.
     panel(6,0,7.77,-2.64,8.085,16.15,1.34)
     panel(7,0,7.9,-1.855,7.61,15.94,.28)
-    panel(1,0,.49,-.78,8,1.14,1.54)
-    panel(2,0,1.67,-1.084,7.57,1.68,1.164,.29,.096)
-    panel(1,0,3.44,-.992,6.87,3.84,.75,.31,.087)
-    panel(2,0,5.485,-.52,6.79,.34,1.009,.109)
-    panel(1,0,5.95,-.66,7.7,.69,1.48,.074)
-    panel(7,0,3.38,-.615,5.92,3.48,.273,.294,.06)
-    panel(11,0,3.37,-.466,5.64,3.16,.23,.255,.054,2)
-    panel(0,0,3.41,-.344,5.498,3.054,.061,.219)
-    panel(1,0,3.33,-.285,4.62,2.79,.168,.155)
-    # Side resistance spines with flared shoes and cantilevered knees.
+    box(6,0,.17,-.42,8.06,.34,2.0,.05)
+    box(1,0,.66,-.55,7.2,.66,1.7,.05)
+    box(2,0,1.03,-.42,7.0,.09,1.62,.025)
+    panel(1,0,3.3,-1.35,6.6,4.7,.5)
+    panel(7,0,3.3,-1.08,6.2,4.6,.06)
+    box(1,0,5.92,-.62,6.7,.62,1.72,.06)
+    box(0,0,6.27,-.62,6.9,.1,1.9,.03)
+    panel(7,0,6.73,-.85,7.11,1.03,1.2)
+    arc=[haunch(pi/2*i/7) for i in range(8)]
     for s in (-1,1):
+        # H section pier in a flared anchor shoe.
         x=3.57*s
-        panel(1,x,7.75,-1.03,.95,16.09,1.916)
-        panel(2,x,7.64,-.118,.664,15.86,.329,.158,.055)
-        panel(0,x,7.4,.018,.312,14.71,.092,.073)
-        panel(12 if hot else 3,x,3.5,.063,.111,5.59,.036)
-        panel(11,x,.75,-.12,1.11,1.82,.33,.173,.039)
-        panel(4,x,1.27,.036,1,.39,.064,.031)
-        guide(1,x,2.63,-.013,.087,1.38,17 if hot else 8)
+        box(1,x,7.75,-1.0,.95,16.09,1.72,.04)
+        for u in (-.355,.355):box(2 if u*s>0 else 11,x+u,6.2-.1,.10,.20,9.9-2.1,.66,.035)
+        shoe=((0,.60,.98,.05),(.13,.60,.98,.05),(.17,.57,.95,.05),(1.02,.52,.62,.05),(1.16,.52,.56,.05))
+        skin(11,[[(x+w,y,-.9),(x+w,y,z-b),(x+w-b,y,z),(x-w+b,y,z),(x-w,y,z-b),(x-w,y,-.9)] for y,w,z,b in shoe])
+        guide(1,x,2.63,-.05,.087,1.38,glow)
         with Place(x,0,0,-pi/2):
-            # Recessed taper cut in side profile. Its load travels down the pier.
-            profile(11,[(-1,4.3),(.01,4.3),(.17,5.81),(1.48,7.15),(1.48,7.58),(-1,7.58)],0,.68)
+            # Twin haunch plates carry the deck.
+            for u in (-.27,.27):profile(11,[(-.2,4.95)]+arc+[(1.42,7.1),(-.2,7.1)],u,.07)
             profile(1,[(-.93,7.29),(1.26,7.29),(1.26,8.91),(.76,10.1),(.76,14.9),(-.93,14.9)],0,.79)
             profile(1,[(-1.46,14.6),(.52,14.6),(1.47,15.8),(1.47,16.52),(-1.46,16.52)],0,.84)
-        panel(2,x,11.68,.738,.48,6.53,.23)
-        panel(4 if hot else 11,x,8.08,1.24,.694,1.28,.22,.11)
-        panel(1,x,16.18,1.45,.995,.62,.29)
-    # Window under the cantilever separating the low and high service decks.
-    panel(7,0,6.73,-.85,7.11,1.03,1.2)
-    panel(0,0,7.23,-.13,8.01,.48,2.808)
-    panel(2,0,7.43,1.118,7.995,.449,.509)
-    panel(4 if hot else 1,0,7.38,1.405,7.94,.215,.106)
-    # Edge-lit recessed maintenance grille.
-    panel(1,0,13.78,-.83,6.59,3.13,1.52,.359,.12)
-    panel(11,0,15.36,-.49,8,.82,1.478,.29)
+        with Place(x,0,0):swept(2,arc,.72,.06)
+        panel(2,x,11.68,.738,.48,6.53,.23,.05,.04)
+        panel(4 if hot else 11,x,8.08,1.24,.694,1.28,.22,.11,.03)
+        box(1,x,16.18,1.45,.995,.62,.29,.05)
+    # Service deck, a plate girder instead of a solid slab.
+    box(0,0,7.47,.42,8.01,.10,2.14,.01)
+    box(2,0,7.53,1.38,8.0,.05,.26,.012)
+    box(4 if hot else 1,0,7.28,1.33,8.0,.42,.07,.012)
+    box(2,0,7.06,1.31,8.0,.06,.30,.015)
+    box(11,0,15.36,-.49,8,.82,1.478,.06)
     panel(0,0,15.91,-.826,8,.39,2.926)
-    panel(2,0,16.26,-.75,8,.378,2.4)
-    if hot:
-        # Hot stack / canted pressure manifold
-        for i in (-1,0,1):
-            x=i*1.79
-            panel(1,x,10.047,-.965,1.71,5.1,1.26,.41)
-            tube(4 if i else 11,(x,7.53,-.237),(x,12.485,-.237),.661,14)
-            for y in (8.087,11.94):
-                tube(2,(x,y-.236,-.237),(x,y+.237,-.237),.786,14)
-            guide(7,x,9.924,.455,.067,2.314,9)
-        panel(7,0,13.705,-.026,5.573,2.632,.31,.355)
-        for i in (-1,0,1):
-            panel(1,i*1.755,13.71,.094,1.502,2.318,.47,.22)
-            guide(2,i*1.755,14.153,.34,.879,.062,17)
-    else:
-        panel(1,0,10.31,-1.018,6.168,5.614,1.357,.413,.18)
-        panel(0,0,10.19,-.392,5.76,5.131,.561,.359)
+    box(2,0,16.26,-.75,8,.378,2.4,.05)
+    # Hooded lamp above the machine and the casting that frames it.
+    guide(0,0,5.56,.30,2.612,.091,glow)
+    box(1,0,5.70,.36,2.95,.07,.36,.02)
+    surround(2 if hot else 11,0,EYE,-1.0,.16,5.10,4.30,.27,.52,.05)
+def furnace_front():
+    # Double furnace door. The seam and both ports show the fire behind it.
+    for s in (-1,1):
+        panel(2,s*1.13,EYE,-.52,2.16,3.72,.42,.30,.07)
+        panel(11,s*1.13,EYE-1.08,-.27,1.72,.86,.12,.12,.04)
+        panel(11,s*1.13,EYE+.98,-.27,1.72,1.06,.12,.16,.04)
+        panel(EMBER,s*1.13,EYE+1.03,-.200,.62,.30,.03)
+    panel(EMBER,0,EYE,-.60,.07,3.5,.05)
+    lathe(1,(0,EYE,-.38),(0,0,1),[(0,.70),(.22,.70),(.27,.65),(.27,.48),(.36,.42),(.40,.30)],24)
+    # Three stacks rise into a common header.
+    panel(1,0,10.047,-1.15,5.6,5.2,.9,.3)
+    for i in (-1,0,1):
+        x=i*1.79
+        lathe(4 if i else 11,(x,7.52,-.237),(0,1,0),[(0,.74),(.16,.74),(.22,.665),(4.62,.665),(4.74,.60),(5.0,.42),(5.6,.40)],20)
+        guide(7,x,9.924,.455,.067,2.314,DEAD)
+    lathe(11,(-3.02,13.62,-.10),(1,0,0),[(0,.22),(.05,.42),(.18,.56),(.30,.60),(5.74,.60),(5.86,.56),(5.99,.42),(6.04,.22)],20)
+    for i in (-1,0,1):
+        box(1,i*1.755,14.10,.42,1.2,.30,.26,.05)
+        guide(2,i*1.755,14.12,.50,.879,.062,DEAD)
+def scrubber_front():
+    # Extraction fan with pitched blades in a deep turned duct.
+    panel(2,0,EYE,-.66,4.62,3.82,.40,.34,.05)
+    lathe(7,(0,EYE,-.47),(0,0,1),[(0,1.52),(.012,1.51)],40)
+    lathe(2,(0,EYE,-.47),(0,0,1),[(0,1.84),(.10,1.84),(.13,1.80),(.13,1.68),(.50,1.68),(.56,1.62),(.56,1.52),(.48,1.47),(0,1.47)],40,False)
+    lathe(3,(0,EYE,-.46),(0,0,1),[(0,.36),(.26,.36),(.33,.30),(.38,.12)],16)
+    for k in range(7):
+        a=2*pi*k/7;blade=[]
+        for r,chord,twist in ((.30,.34,1.05),(.85,.56,.72),(1.44,.72,.46)):
+            o=V((cos(a)*r,EYE+sin(a)*r,-.26))
+            t=V((-sin(a),cos(a),0))*cos(twist)+V((0,0,1))*sin(twist)
+            n=V((cos(a),sin(a),0)).cross(t)
+            blade.append([o-t*chord/2,o-n*.02,o+t*chord/2,o+n*.02])
+        skin(1,blade)
+    # Upper louver banks and their distribution box.
+    panel(1,0,10.31,-1.10,6.168,5.614,1.2,.413,.10)
+    for s in (-1,1):
+        surround(11,s*1.377,10.26,-.52,.16,2.62,4.90,.17,.30,.04)
+        guide(1,s*1.377,12.83,.12,1.893,.179,DEAD)
+    panel(2,0,13.87,-.05,5.39,1.9,.62,.18,.06)
+    panel(4,0,13.87,.30,4.9,1.5,.12,.16,.04)
+def bay_services(hot):
+    for s in (-1,1):
+        x=3.57*s
+        for y in (4.18,9.05,14.35):box(11 if y<5 else 2,x,y,.47 if y<5 else .84,.98,.50,.10,.025)
+        for y in (1.55,3.55,5.0):box(1,x,y,.03,.52,.09,.40,.02)
+        for u in (-.30,0,.30):
+            with Place(x+u,0,0,-pi/2):profile(2,[(.55,.17),(1.04,.17),(1.04,.26),(.70,1.0),(.55,1.02)],0,.05)
+        box(5,x,1.09,.575,1.03,.13,.06,.012)
+        box(4,x,.09,1.0,1.18,.10,.03,.008)
+        conduit=12 if hot else 1
+        pipe(conduit,[(x-.02*s,1.1,.02),(x-.02*s,1.75,.02)],.07,.1,8)
+        pipe(conduit,[(x,3.5,.0),(x,4.9,.0),(x,5.6,-.3)],.07,.2,8)
+        # Riser with flanged joints, a valve and a pressure gauge.
+        q=2.80*s;c=4 if hot else 16
+        pipe(c,[(q,1.08,.02),(q,5.05,.02),(q,5.05,-.9)],.125,.34,12)
+        for y in (1.22,2.02,3.42,4.52):flange(3 if y!=3.42 else 1,(q,y,.02),(0,1,0),.205)
+        lathe(1,(q,2.72,-.16),(0,0,1),[(0,.21),(.30,.21),(.36,.15),(.42,.12)],14)
+        handwheel(5 if hot else 4,q,2.72,.36,.21,.021,18)
+        pipe(3,[(q,3.86,.02),(q-.02*s,3.86,.22)],.026,.05,6)
+        gauge(q-.02*s,3.98,.27,.115)
+        box(11,s*2.80,.72,.36,.62,.44,.16,.03)
+        for y in (8.95,10.2,11.4,12.6,13.7):box(1,x,y,.80,.62,.10,.22,.02)
+    for i in range(-5,6):box(2 if i%5 else 11,i*.50,.66,.32,.075,.50,.10,.015)
+    for i in range(-5,6):box(0,i*.62,5.92,.27,.10,.52,.07,.015)
+    # Girder stiffeners and joists, then the services hung below the deck.
+    for i in range(-5,5):
+        x=i*.8+.4
+        box(2,x,7.28,1.33,.05,.36,.20,.01)
+        box(1,x,7.36,.42,.09,.14,1.8,.02)
+    for y,z,r,c in ((6.78,.62,.135,12 if hot else 16),(6.70,.98,.075,3),(6.86,.28,.06,1)):
+        tube(c,(-4,y,z),(4,y,z),r,12)
+        for x in (-2.67,0,2.67):flange(2,(x,y,z),(1,0,0),r*1.45,.09,14)
+    for x in (-1.9,1.9):
+        for z in (.42,1.14):box(1,x,6.98,z,.05,.62,.04,.008)
+        box(1,x,6.62,.78,.06,.05,.80,.01)
+    # Guard rail.
+    for i in range(9):box(4 if i%4==0 else 2,min(3.97,max(-3.97,i*1.0-4)),8.06,1.42,.055,1.04,.07,.012)
+    for y,r in ((8.58,.032),(8.20,.022),(7.92,.022)):tube(12,(-4,y,1.42),(4,y,1.42),r,8)
+    box(5,0,7.63,1.46,8,.15,.02,.005)
+    for i in range(-9,10):box(2,i*.42,15.36,.27,.07,.6,.06,.012)
+def furnace_services():
+    for s in (-1,1):
+        surround(2,s*1.13,EYE+1.03,-.24,-.07,.94,.58,.13,.10,.025)
+        for u in (-.2,0,.2):box(0,s*1.13+u,EYE+1.03,-.14,.035,.36,.05,.01)
+        for y in (EYE-1.08,EYE+.1):box(2,s*1.40,y,-.24,1.56,.13,.14,.03)
+        surround(4,s*1.13,EYE-1.08,-.24,-.16,1.50,.66,.055,.08,.012)
+        for y in HINGES:
+            lathe(3,(s*2.17,y-.20,-.12),(0,1,0),[(0,.08),(.02,.105),(.38,.105),(.40,.08)],12)
+            skin(1,[[(s*x,y-h,-.26),(s*x,y-h,-.15),(s*x,y+h,-.15),(s*x,y+h,-.26)][::s] for x,h in ((2.14,.15),(1.55,.09),(1.45,.05))][::-s])
+    # Locking wheel and the four bars it drives.
+    handwheel(5,0,EYE,.17,.40,.034,28)
+    for a in (0,pi/2,pi,3*pi/2):
+        u=V((cos(a),sin(a),0));reach=1.72 if abs(u.y)>.5 else .98
+        o=V((0,EYE,-.17));end=o+u*(reach-.10)
+        tube(3,o+u*.60,o+u*reach,.058,10)
+        lathe(1,end-u*.14,u,[(0,.075),(.02,.10),(.26,.10),(.28,.075)],8)
+    for i in (-1,0,1):
+        x=i*1.79
+        for y in (8.40,9.0,11.35,12.02):flange(1 if y<9.5 else 2,(x,y,-.237),(0,1,0),.755,.13,20)
+        for y in (9.35,9.92,10.49):torus(3,(x,y,.50),(0,1,0),.12,.012,8,5)
+        for s in (-1,1):pipe(12,[(x+s*.47,7.62,.36),(x+s*.47,12.1,.36),(x+s*.30,12.75,.25)],.045,.25,8)
+        flange(2,(x,12.98,-.237),(0,1,0),.52,.11,18)
+    for x in (-2.68,-.895,.895,2.68):flange(2,(x,13.62,-.10),(1,0,0),.70,.13,20)
+    for i in range(12):box(1,2.68,8.0+i*.32,.62,.40,.035,.035,.006)
+    for s in (-1,1):box(1,2.68+s*.21,9.8,.62,.045,4.3,.05,.01)
+def scrubber_services():
+    # Fan guard, hub cap, mounting pads and the two drain hoses.
+    for r in (.52,.84,1.16,1.44):torus(3,(0,EYE,.09),(0,0,1),r,.017,32,5)
+    for k in range(8):
+        a=2*pi*k/8+.2
+        tube(3,(cos(a)*.18,EYE+sin(a)*.18,.075),(cos(a)*1.56,EYE+sin(a)*1.56,.075),.020,6)
+    lathe(4,(0,EYE,.05),(0,0,1),[(0,.20),(.05,.20),(.075,.15)],16)
+    for s in (-1,1):
+        for t in (-1,1):panel(2,s*1.93,EYE+t*1.54,-.38,.52,.52,.20,.12,.03)
+    pipe(7,[(-2.25,1.12,-.30),(-2.25,1.12,.27),(-1.0,1.12,.33),(-.2,1.12,.27),(-.2,1.60,.12)],.045,.2,8)
+    pipe(4,[(-2.40,1.105,-.30),(-2.40,1.105,.22),(-.7,1.105,.24),(.35,1.105,.29),(.35,1.62,.12)],.030,.2,8)
+    for s in (-1,1):
+        for j in range(12):
+            with Place(s*1.377,8.18+j*.372,-.10,-pi/2):
+                profile(11 if j%5 else 2,[(-.24,.13),(-.21,.155),(.02,.075),(.19,-.075),(.20,-.115),(.17,-.115),(0,.035)],0,2.30)
+        x=1.021*s
+        pipe(0,[(x,16.1,.30),(x,15.1,.62),(x,13.1,.62),(x,12.75,.20)],.15,.40,12)
+        for y in (14.72,13.42):flange(2,(x,y,.62),(0,1,0),.23)
+        box(3,s*1.377+s*.9,10.2,.10,.03,4.1,.03,.006)
+    for x in (-2.2,-.73,.73,2.2):box(2,x,13.87,.36,.08,1.62,.10,.02)
+def bay_fixings(hot):
+    for s in (-1,1):
+        x=3.57*s
+        for u in (-.47,.47):
+            for z in (.72,.30):lathe(3,(x+u,.13,z),(0,1,0),[(0,.075),(.05,.075),(.06,.05),(.14,.05),(.15,.035)],6)
+        for y,z in ((4.18,.53),(9.05,.90),(14.35,.90)):
+            for u in (-.36,-.12,.12,.36):
+                for v in (-.15,.15):bolt(x+u,y+v,z,.034)
+        # Wire cage over the pier lamp.
+        for y in (2.05,2.34,2.63,2.92,3.21):torus(2,(x,y,.045),(0,1,0),.115,.011,8,4)
+        for u in (-.10,.10):tube(2,(x+u,1.9,.10),(x+u,3.36,.10),.010,5)
+        for u in (-.355,.355):
+            for i in range(9):bolt(x+u,1.42+i*.36,.43,.020,1)
+        q=2.80*s
+        for u in (-.24,.24):
+            for v in (-.15,.15):bolt(q+u,.72+v,.445,.022)
+        for j in range(4):box(0,q,.60+j*.075,.445,.34,.022,.02,.004)
+        wire(7,[(q-.13*s,.94,.36),(q-.20*s,1.3,.30),(q-.16*s,1.9,.19),(q-.21*s,2.6,.16),(q-.15*s,3.4,.17),(q-.05*s,3.84,.20)],.020,6)
+        box(14,q,4.24,.175,.17,.09,.012,.003)
+        for i in range(6):
+            z,y=haunch(pi/2*(i+.5)/6)
+            tube(3,(x-.31,y+.13,z-.13),(x+.31,y+.13,z-.13),.026,6)
+    for i in range(-5,6):
+        for y in (.50,.82):bolt(i*.50,y,.385,.020)
+    # Warning paint lies flush on the plinth nosing.
+    for j in range(15):
+        x=-3.15+j*.45
+        skin(5,[[(x-.10,.992,z),(x+.03,.992,z),(x+.10,1.068,z),(x-.03,1.068,z)] for z in (.38,.394)])
+    for i in range(-5,6):
+        for y in (6.08,5.76):bolt(i*.62,y,.32,.02)
+    for i in range(-6,7):
+        if i:
+            bolt(i*.40,5.30,.165,.026)
+            bolt(i*.40 if abs(i)<6 else i*.36,1.29,.165,.026)
+    for s in (-1,1):
+        for y in (1.95,2.4,2.85,3.3,3.75,4.2,4.65):bolt(s*2.42,y,.165,.026)
+    for i in range(-5,5):
+        for u in (.1,.7):bolt(i*.8+.4+u-.4,7.28,1.37,.018)
+    for i in range(33):box(1,-4+i*.25,7.535,.95,.03,.03,.66,.004)
+    hoist(-1.62,7.0,5.95 if hot else 5.55,.80)
+    hoist(2.05,7.0,6.15,.72,not hot)
+    # Slack cables between the deck hangers.
+    for k,(z,sag,c) in enumerate(((1.16,.24,7),(1.10,.17,4),(.44,.30,7))):
+        wire(c,[(-3.1+6.2*t,6.70-sag*4*t*(1-t)*(1+.25*sin(9*t+k)),z+.03*sin(7*t+2*k)) for t in [i/14 for i in range(15)]],.021,6)
+def furnace_fixings():
+    for s in (-1,1):
+        for y in HINGES:
+            for u in (1.98,1.82,1.66):bolt(s*u,y,-.145,.024)
+        for u in (-.40,.40):
+            for v in (-.22,.22):bolt(s*1.13+u,EYE+1.03+v,-.068,.017)
+        for i in range(5):bolt(s*(.75+i*.31),EYE-1.08,-.165,.020)
+        box(14,s*1.62,EYE+.42,-.295,.34,.16,.014,.004)
+    for i in range(12):
+        a=2*pi*(i+.5)/12
+        bolt(cos(a)*.575,EYE+sin(a)*.575,-.105,.030)
+    for i in (-1,0,1):
+        x=i*1.79
         for s in (-1,1):
-            x=s*1.377
-            panel(11,x,10.26,-.046,2.6,4.843,.252,.319,.14)
-            panel(7,x,10.25,.09,2.269,4.502,.131,.237)
-            guide(1,x,12.83,.173,1.893,.179,8)
-        panel(2,0,13.87,-.046,5.39,1.99,.604,.273,.117)
-        panel(4,0,13.872,.271,4.996,1.734,.153,.186)
-        panel(0,0,13.96,.428,4.475,1.38,.236,.149)
-    guide(0,0,5.564,-.035,2.612,.091,17 if hot else 8)
-    # Guard rail, raceways, transient louvres.
+            for y in (8.7,9.7,10.7,11.7):box(3,x+s*.47,y,.35,.15,.05,.12,.008)
+        for y in (8.05,12.3):
+            for a in (-.9,-.45,.45,.9):bolt(x+sin(a)*.66,y,-.237+cos(a)*.66,.022)
+def scrubber_fixings():
+    for i in range(16):
+        a=2*pi*(i+.5)/16
+        bolt(cos(a)*1.745,EYE+sin(a)*1.745,-.335,.030)
+    for s in (-1,1):
+        for t in (-1,1):
+            for u,v in ((-.13,-.13),(.13,-.13),(-.13,.13),(.13,.13)):bolt(s*1.93+u,EYE+t*1.54+v,-.275,.034)
+    for i in range(6):
+        a=2*pi*i/6
+        bolt(cos(a)*.27,EYE+sin(a)*.27,-.115,.026)
+    for s in (-1,1):
+        for y in (8.3,9.6,10.9,12.2):
+            for u in (-1.225,1.225):bolt(s*1.377+u,y,.165,.024)
+    for x in (-2.2,-.73,.73,2.2):
+        for y in (13.2,13.87,14.54):bolt(x,y,.41,.022)
+    box(14,1.45,EYE+1.66,-.45,.40,.18,.014,.004)
+def tower_bay(hot=False):
+    start('Superheater' if hot else 'Scrubber')
+    bay_frame(hot,DEAD)
+    furnace_front() if hot else scrubber_front()
     level(1)
-    for y in (8.122,8.596):
-        tube(12,(-4,y,1.16),(4,y,1.16),.048,6)
-    for i in range(7):
-        panel(4 if i%3==0 else 2,-3.1+i*1.049,8.077,1.153,.077,1.096,.095)
-        panel(7,-3+i,6.687,-.218,.108,1.185,.204)
-    for y,r in ((6.46,.15),(6.87,.18)):
-        tube(12 if y>6.6 else 1,(-3.35,y,-.041),(3.35,y,-.041),r,10)
-        for x in (-2,0,2):
-            tube(2,(x-.079,y,-.041),(x+.079,y,-.041),r*1.14,10)
-    if hot:
-        for i in (-1,0,1):
-            x=i*1.79
-            for y in (8.38,8.71,11.51,11.7):
-                tube(1,(x,y-.051,-.237),(x,y+.051,-.237),.71,12)
-            for s in (-1,1):
-                cx=x+s*.475
-                tube(3,(cx,7.98,.349),(cx,11.98,.349),.059,7)
-                for j in (12.781,13.31,13.843):
-                    panel(2,cx,j,.319,.29,.18,.141)
-        for y in (.46,.62,1.351):
-            panel(0,0,y,-.025,6.38,.067,.114)
-        # Service doors with worn safety bands
-        for s in (-1,1):
-            x=1.242*s
-            panel(11,x,3.372,-.197,2.388,2.691,.137,.146,.045)
-            panel(1,x,3.598,-.117,2.038,1.968,.138,.221,.052)
-            panel(4,x,2.253,-.051,1.864,.262,.069)
-            guide(0,x-.432*s,3.751,-.073,.058,.516,9)
-    else:
-        for s in (-1,1):
-            for j in range(11):
-                with Place(1.377*s,8.381+j*.376,.17,rx=-.57):
-                    panel(11 if j%4 else 2,0,0,0,2.087,.221,.52)
-            x=1.021*s
-            wire(0,[(x,16.13,.19),(x,15.441,.262),(x,15.141,.441),(x,14.819,.673),(x,13.163,.673),(x,12.908,.577),(x,12.803,.301)],.154,9)
-        for j in range(9):
-            with Place(0,2.138+j*.308,-.158,rx=-.48):
-                panel(2 if j in (2,6) else 11,0,0,0,4.252,.139,.224)
-        panel(1,0,3.421,-.024,.14,2.893,.103)
-        for i in range(3):
-            panel(0,0,.173+i*.241,-.029,6.12,.105,.057)
-    for s in (-1,1):
-        x=s*3.575
-        for j in (3.8,5.16,9.61,14.663):
-            panel(3,x,j,.163 if j<6 else .871,.556,.141,.132)
-        bar(2,(x,5.312),(x,6.981),.18,.196,.11)
-        panel(7,s*2.613,3.391,-.276,.412,2.651,.267,.119)
-        tube(12 if hot else 2,(s*2.612,2.32,-.109),(s*2.612,4.542,-.109),.111,10)
-        for y in (2.373,2.684,4.249,4.511):tie(3,s*2.612,y,-.109,.111)
-        panel(4,s*2.564,5.504,-.035,.91,.208,.176)
-        for j in range(3):
-            panel(0,x,1.613+j*.135,.026,.467,.041,.118)
-        with Place(x,0,0,-pi/2):
-            bar(2,(.146,5.642),(1.481,7.143),.174,.473,0)
+    bay_services(hot)
+    furnace_services() if hot else scrubber_services()
     level(2)
-    # Cast screw heads, weather baffles, valve reliefs and ceramic fuses.
-    for s in (-1,1):
-        for y in (.371,.611,1.608,1.966):
-            for i in (-1,1):stud(s*3.596+i*.262,y,.055,.048)
-        for y in (2.307,4.289,4.604):
-            for x in (2.257,2.848):stud(s*x,y,-.202,.049)
-        for j in range(6):
-            x=(j+.53)*.478
-            bar(5,(s*x,1.364),(s*x+s*.161,1.536),.107,.036,-.497)
-        for y in (2.123,4.57,6.114):
-            panel(11,s*3.125,y,-.214,.289,.173,.44,.023,.023)
-        x=s*3.061
-        wire(7,[(x,1.756,-.137),(x,1.999,-.077),(x,3.714,-.077),(x+s*.138,4.528,-.038),(x+s*.23,5.68,-.061)],.042,8)
-    for j in (-1,0,1):
-        panel(2,j*.885,5.55,.091,.043,.171,.073)
-    finish()
+    bay_fixings(hot)
+    furnace_fixings() if hot else scrubber_fixings()
+    finish(True)
 
 tower_bay()
 tower_bay(True)
@@ -367,134 +669,150 @@ def screw_ring(x,y,z,r,n,m,rad=.036):
     for i in range(n):
         a=i*pi*2/n+.171
         tube(m,(x+cos(a)*r,y+sin(a)*r,z),(x+cos(a)*r,y+sin(a)*r,z+.031),rad,6)
-def cover(accumulator):
-    start('Belt drive' if accumulator else 'Arc converter')
-    # Isolated press skid. The two outward-facing assemblies differ by an
-    # eighth-turn in tooling, but share lift lugs and a sheared reinforced tray.
-    # 4.0 × 3.40 m service envelope incl spring isolators, 2.5 m clear height.
+def cover(fans):
+    start('Belt drive' if fans else 'Arc converter')
+    # Containerised plant on a forged skid: square posts with lifting castings,
+    # four recessed faces and a walkable lid. 4.0 x 3.4 m footprint, 2.5 m high.
+    # Every piece stays inside that envelope, which is the collision box.
     def slab(c,y,w,d,h,k,b=0):
-        with Place(0,y,0,rx=-pi/2):
-            panel(c,0,0,0,w,d,h,k,b)
-    slab(1,.105,3.993,3.391,.204,.311,.052)
-    slab(7,.246,3.658,3.07,.18,.317,.026)
-    slab(0,1.146,3.564,2.784,1.892,.275)
-    slab(11,2.247,3.91,3.336,.187,.27,.049)
-    slab(1,2.376,3.822,3.209,.139,.307,.052)
-    slab(2,2.439,3.475,2.801,.063,.22,.022)
-    for sx in (-1,1):
-        for sz in (-1,1):
-            x=sx*1.74;z=sz*1.435
-            tube(1,(x,.191,z),(x,2.256,z),.183,8)
-            for y in (.361,2.051):
-                tube(2,(x,y-.136,z),(x,y+.139,z),.247,8)
-            # Diagonal skid edges and shock struts.
-            with Place(x,1.261,z,atan2(sx,sz)):
-                panel(2,0,0,.154,.329,1.885,.203,.12,.057,3)
-                panel(1,0,.107,.25,.174,.876,.053,.071)
-                panel(4,0,.571,.274,.136,.392,.052,.052)
+        with Place(0,y,0,rx=-pi/2):panel(c,0,0,0,w,d,h,k,b)
+    slab(1,.075,3.94,3.34,.15,.10,.03)
+    slab(7,.19,3.6,3.0,.12,.08)
+    slab(0,1.2,3.36,2.76,1.98,.06)
+    slab(2,2.285,3.90,3.30,.15,.13,.035)
+    slab(1,2.395,3.70,3.10,.09,.12,.025)
+    for s in (-1,1):
+        with Place(s*.86,2.445,0,rx=-pi/2):panel(11,0,0,0,1.55,2.62,.05,.09,.02)
+        for t in (-1,1):
+            x,z=s*1.80,t*1.50
+            box(11,x,1.21,z,.25,1.98,.25,.035)
+            for y in (.17,2.26):
+                box(2,x,y,z,.37,.31,.37,.045)
+                for d in ((s,0,0),(0,0,t)):
+                    c=V((x,y,z))+V(d)*.178
+                    lathe(7,c,d,[(.006,.082),(.0085,.078)],16)
+                    lathe(1,c,d,[(.004,.086),(.018,.092),(.018,.108),(.004,.114)],18,False)
     for k in range(4):
         with Place(0,0,0,k*pi/2):
             front=k%2==0
-            w=3.084 if front else 2.505
-            z=1.417 if front else 1.735
-            panel(7,0,1.232,z,w+.09,1.971,.159,.135)
-            panel(2,0,1.239,z+.058,w,1.83,.171,.137,.042,11)
-            panel(1,0,1.245,z+.138,w-.124,1.699,.089,.17,.041)
-            panel(7,0,1.244,z+.18,w-.316,1.398,.057,.113)
-            panel(11,0,.325,z+.127,w-.177,.109,.183,.031,.023)
-            panel(4 if front else 11,0,2.217,z+.217,w-.188,.15,.116,.043,.031)
-            if front and accumulator:
-                for i in (-1,1):
-                    x=i*.664
-                    tube(1,(x,1.23,z+.188),(x,1.23,z+.264),.656,24)
-                    tube(12,(x,1.23,z+.255),(x,1.23,z+.286),.566,24)
-                    tube(7,(x,1.23,z+.28),(x,1.23,z+.307),.489,24)
-                    tube(11,(x,1.23,z+.305),(x,1.23,z+.393),.188,12,.133)
-                    tube(3,(x,1.23,z+.394),(x,1.23,z+.413),.117,8)
+            w,z=(3.32,1.38) if front else (2.72,1.68)
+            box(1,0,.35,z+.10,w,.17,.2,.03)
+            box(1,0,2.09,z+.10,w,.13,.2,.03)
+            for s in (-1,1):box(0,s*.62,.33,z+.196,.46,.11,.012,.004)
+            if front and fans:
+                for s in (-1,1):
+                    x=s*.82
+                    panel(11,x,1.23,z+.05,1.56,1.55,.1,.16,.03)
+                    lathe(2,(x,1.23,z+.09),(0,0,1),[(0,.715),(.05,.735),(.11,.70),(.15,.655),(.14,.61),(-.02,.585)],40,False)
+                    lathe(7,(x,1.23,z+.09),(0,0,1),[(.012,.60),(.016,.595)],32)
+                    lathe(1,(x,1.23,z+.10),(0,0,1),[(0,.18),(.07,.175),(.11,.13),(.125,.05)],24)
+                    for i in range(9):
+                        with Place(x,1.23,z+.145,rz=i*2*pi/9):
+                            with Place(.375,0,0,rx=.62):panel(2,0,0,0,.42,.21,.012,.075,.005)
             elif front:
-                x=-.397
-                panel(11,x,1.225,z+.198,1.86,1.209,.13,.111,.033)
-                panel(4,x,1.246,z+.255,1.644,.867,.046,.071)
-                panel(1,x,1.256,z+.278,1.477,.753,.044,.083)
-                panel(7,x,1.253,z+.308,1.333,.591,.029,.037)
-                for i in (0,1):
-                    cx=.783+.312*i
-                    tube(4 if i else 11,(cx,.638,z+.24),(cx,1.837,z+.24),.116,11)
-                guide(1,-.36,1.251,z+.27,.809,.044,17)
+                # Two latched doors and a bay of ribbed bushings.
+                surround(2,-.50,1.22,z,z+.17,2.14,1.55,.075,.05)
+                panel(7,-.50,1.22,z+.03,2.04,1.46,.06)
+                for s in (-1,1):
+                    x=-.50+s*.495
+                    panel(4 if s>0 else 11,x,1.22,z+.085,.965,1.40,.06,.035,.014)
+                    for i in range(5):panel(4 if s>0 else 11,x,.70+i*.26,z+.118,.80,.165,.05,.045,.022)
+                surround(1,1.14,1.22,z,z+.17,.92,1.55,.08,.05)
+                panel(7,1.14,1.22,z+.02,.84,1.46,.04)
+                for i in (-1,1):
+                    x=1.14+i*.20
+                    rows=[(0,.10)]
+                    for j in range(9):rows+=[(.06+j*.105,.072),(.085+j*.105,.142),(.105+j*.105,.142),(.135+j*.105,.075)]
+                    lathe(6,(x,.62,z+.135),(0,1,0),rows+[(1.06,.095)],18)
+                    for y in (.60,1.70):lathe(3,(x,y,z+.135),(0,1,0),[(-.05,.09),(-.035,.112),(.035,.112),(.05,.09)],18)
             else:
-                guide(1,0,1.995,z+.126,.904,.043,8 if accumulator else 17)
-                for i in range(7):
-                    with Place(0,.673+i*.197,z+.213,rx=-.53):
-                        panel(11,0,0,0,2.024,.129,.135,.051,.014)
+                surround(2,-.22,1.23,z,z+.17,1.96,1.45,.085,.07)
+                panel(7,-.22,1.23,z+.02,1.84,1.33,.04)
+                for i in range(9):
+                    with Place(-.22,.70+i*.133,z+.095,rx=-.62):box(11,0,0,0,1.82,.155,.018,.005)
+                panel(0,1.04,1.38,z+.085,.42,.86,.17,.05,.02)
+                panel(1,1.04,1.38,z+.178,.34,.76,.03,.04,.01)
             level(1)
-            for s in (-1,1):
-                x=s*(w*.5-.174)
-                panel(3,x,1.875,z+.176,.215,.229,.132,.069,.034)
-                panel(0,x,1.875,z+.224,.137,.158,.08,.045,.022)
-                tube(3,(x,1.875,z+.262),(x,1.875,z+.294),.064,6)
-                panel(4,x,.529,z+.194,.14,.139,.127,.029)
-                if not front:
-                    panel(0,x,1.118,z+.267,.116,1.112,.112,.041)
-                    panel(2,x,1.077,z+.316,.068,.864,.051,.032)
-            if front and accumulator:
-                for i in (-1,1):
-                    x=i*.664
-                    for j in range(10):
-                        with Place(x,1.23,z+.309,rz=j*pi/5):
-                            with Place(.311,0,0,rx=.366):
-                                panel(2,0,0,0,.334,.099,.04)
-                    for j in (-2,-1,0,1,2):
-                        w2=sqrt(.255-.032*j*j)
-                        bar(1,(x-w2,1.23+j*.178),(x+w2,1.23+j*.178),.044,.034,z+.361)
+            if front and fans:
+                for s in (-1,1):
+                    x=s*.82
+                    for r in (.14,.26,.38,.50,.62):torus(1,(x,1.23,z+.238),(0,0,1),r,.0085,36,5)
+                    for i in range(3):
+                        a=i*pi/3+.26
+                        tube(1,(x-cos(a)*.66,1.23-sin(a)*.66,z+.249),(x+cos(a)*.66,1.23+sin(a)*.66,z+.249),.011,6)
+                    lathe(3,(x,1.23,z+.236),(0,0,1),[(0,.075),(.018,.075),(.03,.05)],16)
+                pipe(12,[(-.06,.44,z+.15),(-.06,1.98,z+.15)],.032,.1,10)
+                pipe(1,[(.04,.44,z+.15),(.04,1.98,z+.15)],.026,.1,10)
+                for y in (.62,1.23,1.84):box(2,-.01,y,z+.16,.20,.05,.075,.012)
             elif front:
-                for i in range(12):
-                    panel(1,-1.074+i*.121,1.736,z+.263,.076,.056,.037)
-                for i in (0,1):
-                    for y in (.696,.813,1.586,1.805):
-                        tie(2,.783+i*.312,y,z+.24,.116)
-                for j in (-1,1):
-                    panel(3,-.389+j*.687,1.256,z+.326,.071,.237,.067,.019)
-                panel(7,-.376,.697,z+.274,1.36,.083,.03)
-                for i in range(6):panel(13 if i==0 else 5,-.926+i*.118,.697,z+.293,.078,.043,.036)
+                for s in (-1,1):
+                    x=-.50+s*.495
+                    for u in (.10,.30):
+                        q=x-s*u
+                        tube(2,(q,.50,z+.178),(q,1.94,z+.178),.0165,10)
+                        for y in (.55,1.02,1.45,1.89):
+                            box(1,q,y,z+.165,.085,.055,.055,.012)
+                        with Place(q-s*.10,1.10+.06*(u>.2),z+.205,rz=.06*s):
+                            box(3,0,0,0,.27,.035,.014,.005)
+                        box(1,q-s*.21,1.10+.06*(u>.2),z+.185,.045,.09,.05,.01)
+                    for y in (.62,1.22,1.82):
+                        lathe(1,(x+s*.478,y-.075,z+.14),(0,1,0),[(0,.026),(.045,.026),(.047,.022),(.053,.022),(.055,.026),(.10,.026),(.102,.022),(.108,.022),(.11,.026),(.15,.026)],12)
+                        box(1,x+s*.40,y,z+.122,.15,.09,.016,.005)
+                panel(14,-.50+.26,1.745,z+.147,.17,.10,.008)
+                for i in range(4):box(0,-.50+.26,1.775-i*.02,z+.1525,.13-.03*(i%2),.006,.003,0)
+                for i in (-1,1):
+                    x=1.14+i*.20
+                    pipe(12,[(x,1.73,z+.135),(x,1.89,z+.135),(x,1.89,z+.02)],.03,.07,10)
+                    pipe(7,[(x,.57,z+.135),(x,.47,z+.15),(x-.3*i,.47,z+.16)],.028,.06,10)
             else:
-                for i in range(7):
-                    with Place(-.704+i*.237,.432,z+.193,rz=-.53):
-                        panel(5,0,0,0,.114,.112,.014)
-            # Ground clamps, ring lugs and bolt caps. 
+                for u in (-.83,.39):box(2,u,1.23,z+.16,.045,1.33,.04,.008)
+                pipe(1,[(.95,.44,z+.10),(.95,.95,z+.10)],.034,.1,10)
+                pipe(12,[(1.10,.44,z+.10),(1.10,.95,z+.10)],.026,.1,10)
+                pipe(1,[(1.04,1.81,z+.09),(1.04,1.98,z+.09),(-1.2,1.98,z+.13)],.03,.08,10)
+                lathe(3,(1.04,1.52,z+.19),(0,0,1),[(0,.075),(.025,.075),(.035,.06)],18)
+                with Place(1.04,1.52,z+.232,rz=.7):box(4,0,0,0,.13,.028,.02,.006)
+                gauge(1.04,1.20,z+.26,.075)
+                for i in range(6):
+                    with Place(-.95+i*.10,.355,z+.202,rz=-.6):box(5,0,0,0,.038,.12,.004,0)
             level(2)
             for s in (-1,1):
-                x=s*(w*.5-.127)
-                stud(x,.524,z+.243,.042)
-                for y in (.694,1.039,1.523):
-                    stud(x,y,z+.195,.032)
-                for i in (1,2,3):
-                    stud(s*i*(w*.115),2.21,z+.275,.027)
-            if front and accumulator:
-                for x in (-.664,.664):screw_ring(x,1.23,z+.268,.604,12,3,.036)
-            if front and not accumulator:
-                for y in (.824,1.657):
-                    for x in (-1.213,.422):stud(x,y,z+.255,.037)
+                for y in (.35,2.09):
+                    for i in range(5):bolt(s*(w*.5-.10-i*.29),y,z+.20,.021)
+            if front and fans:
+                for s in (-1,1):
+                    for i in range(12):
+                        a=i*pi/6+.13
+                        bolt(s*.82+cos(a)*.675,1.23+sin(a)*.675,z+.232,.020)
+                    for a in (-1,1):
+                        for b in (-1,1):bolt(s*.82+a*.70,1.23+b*.60,z+.10,.026)
+            elif front:
+                for x0,a in ((-.50,1.035),(1.14,.43)):
+                    for s in (-1,1):
+                        for i in range(6):bolt(x0+s*a,.55+i*.268,z+.17,.018)
+            else:
+                for s in (-1,1):
+                    for i in range(6):bolt(-.22+s*.938,.62+i*.244,z+.17,.02)
+                    for y in (1.03,1.73):bolt(1.04+s*.145,y,z+.19,.015)
             level(0)
     level(1)
-    with Place(0,2.475,0,rx=-pi/2):
+    # Pressed lid with a grated tread strip and flush lifting rings.
+    with Place(0,2.468,0,rx=-pi/2):
         for s in (-1,1):
-            panel(1,0,s*.632,0,2.475,1.059,.033,.146,.013)
-            panel(11,0,s*.632,.013,2.37,.992,.036,.143,.018)
-            panel(7,s*1.457,0,.001,.296,2.056,.047,.117)
-            for i in range(11):
-                panel(1,s*1.455,-.832+i*.166,.022,.251,.089,.039,.039)
-    # Service handle with cylindrical grip.
-    for x in (-1.71,1.71):
-        for z in (-.634,.634):
-            panel(1,x,2.379,z,.256,.136,.224,.031)
-        tube(12,(x,2.392,-.653),(x,2.392,.653),.071,12)
+            for i in range(6):panel(11,s*.86,-1.05+i*.42,0,1.32,.24,.022,.05,.01)
+        for i in range(17):box(1,0,-1.36+i*.17,-.008,.12,.10,.018,.004)
+        for x in (-1.73,1.73):
+            for y in (-1.02,1.02):
+                torus(2,(x,y,.004),(0,0,1),.075,.017,20,6)
+                box(1,x,y+.085,.0,.09,.05,.03,.008)
     level(2)
-    for sx in (-1,1):
-        for sz in (-1,1):
-            x=sx*1.74;z=sz*1.435
-            with Place(x,1.261,z,atan2(sx,sz)):
-                for y in (-.848,-.638,.746):
-                    stud(0,y,.247,.041)
+    with Place(0,2.44,0,rx=-pi/2):
+        for s in (-1,1):
+            for t in (-1,1):
+                for i in range(6):bolt(s*(.20+i*.265),t*1.36,.0,.022)
+    for r in (0,pi):
+        with Place(ry=r):
+            for s in (-1,1):
+                for y in (.45,1.0,1.55,1.98):bolt(s*1.80,y,1.625,.02)
     finish()
 cover(False)
 cover(True)
@@ -520,7 +838,7 @@ for s in (-1,1):
     x=s*2.265
     panel(2,x,3.764,-.176,.466,7.628,.433,.184,.059)
     panel(1,x,2.32,.039,.287,3.813,.118,.124,.031)
-    guide(0,x,2.67,.047,.072,1.846,9)
+    guide(0,x,2.67,.047,.072,1.846,DEAD)
     with Place(x,7.552,.014,-pi/2):
         profile(11,[(-.199,-1.598),(.073,-1.598),(1.144,-.199),(1.144,.011),(-.199,.011)],0,.424)
         bar(3,(.063,-1.346),(1.116,-.113),.112,.443,.002)
@@ -529,7 +847,19 @@ level(1)
 for i in range(3):
     y=4.576+i*.589
     for x in (-1.821,-1.656,.133,1.875):
-        tube(1,(x-.077,y,-.171),(x+.077,y,-.171),.267,12)
+        flange(1,(x,y,-.171),(1,0,0),.275,.15,28)
+        if abs(x)>1:
+            for k in range(5):
+                a=.25+k*.62
+                with Place(x+.085,y,-.171,rx=a):bolt(0,.248,0,.02)
+# Service side: return line with elbows, isolation valve and a pressure gauge.
+pipe(3,[(-2.05,4.24,.02),(-2.05,6.62,.02),(1.35,6.62,.02),(1.35,7.35,.02)],.062,.2,14)
+pipe(12,[(-1.88,4.24,.0),(-1.88,6.44,.0),(1.52,6.44,.0),(1.52,7.35,.0)],.045,.17,12)
+for x,y in ((-1.96,4.9),(-1.96,5.9),(-1.1,6.53),(.35,6.53)):
+    box(2,x,y,.0,.30 if x<-1.5 else .07,.07 if x<-1.5 else .30,.12,.014)
+handwheel(4,-.42,6.62,.17,.15,.018,24)
+lathe(1,(-.42,6.62,-.02),(0,0,1),[(0,.10),(.05,.10),(.07,.075),(.10,.05)],18)
+gauge(.86,6.72,.15,.10)
 for s in (-1,1):
     panel(7,s*1.539,2.264,-.044,.229,2.374,.083,.107)
     tube(2,(s*1.539,1.287,.009),(s*1.539,3.331,.009),.056,8)
@@ -543,7 +873,7 @@ for s in (-1,1):
     panel(7,s*2.263,5.41,-.021,.381,1.624,.117)
     for j in range(5):
         panel(1,s*2.263,4.871+j*.268,.068,.347,.147,.115)
-guide(0,0,.342,-.041,1.91,.057,8)
+guide(0,0,.342,-.041,1.91,.057,DEAD)
 wire(7,[(-2.432,6.141,.056),(-1.296,5.759,.139),(-.766,5.654,.167),(-.171,5.593,.179),(.556,5.673,.157),(1.65,6.019,.103),(2.372,6.174,.056)],.048)
 level(2)
 for s in (-1,1):
@@ -551,6 +881,8 @@ for s in (-1,1):
         for x in (1.835,2.099):stud(s*x,y,-.073,.041)
     for i in range(5):
         stud(s*(.373+i*.307),.137,-.021,.032)
+    for i in range(9):bolt(s*2.02,.95+i*.33,-.06,.022)
+    for i in range(7):bolt(s*(.2+i*.27),4.13,-.01,.024)
     for s2 in (-1,1):
         stud(s*2.266+s2*.121,.591,.06,.037)
 finish()
@@ -563,7 +895,7 @@ panel(2,0,8.439,.36,7.628,1.858,.694,.253,.073)
 panel(0,0,8.435,.663,7.284,1.467,.251,.262)
 panel(4,0,8.41,.81,6.928,.761,.188,.147)
 panel(1,0,8.373,.935,4.161,.659,.166,.231)
-guide(1,0,8.405,1.011,3.199,.146,9)
+guide(1,0,8.405,1.011,3.199,.146,DEAD)
 panel(0,0,12.603,-.155,7.026,5.831,.61,.295)
 panel(2,0,15.699,-.091,7.718,.559,.912,.137)
 panel(11,0,16.194,-.11,7.721,.474,1.326,.109)
@@ -582,12 +914,26 @@ for s in (-1,1):
             panel(5,0,0,0,.136,.539,.033)
     for j in range(4):
         tie(1,s*.578,10.476+j*.911,.531,.45,12)
-    guide(0,s*3.419,12.81,.775,.13,1.881,9)
+    guide(0,s*3.419,12.81,.775,.13,1.881,DEAD)
     for j in range(5):
         panel(0,s*3.191,15.826-j*.195,.383,.311,.129,.298)
     for j in range(6):
         panel(1,s*2.213,12.533+j*.418,.249,1.609,.171,.257)
     wire(7,[(s*3.301,14.462,.922),(s*3.12,12.043,1.111),(s*2.57,11.511,1.201),(s*1.811,11.113,1.239),(s*1.287,11.357,1.207),(s*.333,14.711,1.039)],.074)
+    # Counterweight guides: polished rams, gland flanges and a stack of cast weights.
+    x=s*2.30
+    for y,r in ((9.62,.30),(9.80,.26),(11.95,.24),(12.10,.29)):flange(2,(x,y,.62),(0,1,0),r,.14,22)
+    tube(1,(x,9.55,.62),(x,12.0,.62),.20,14);tube(3,(x,12.0,.62),(x,15.3,.62),.095,12)
+    for k in range(5):panel(0,s*1.02,9.98+k*.27,.40,.46,.235,.30,.05,.02)
+    pipe(12,[(x-s*.24,9.75,.70),(x-s*.42,9.75,.70),(x-s*.42,13.2,.70),(x-s*.10,13.2,.70)],.036,.12,9)
+    for y in (10.4,11.3,12.4):box(1,x-s*.42,y,.66,.13,.05,.10,.008)
+    for k in range(9):
+        for u in (-.09,.09):bolt(s*3.42+u,9.9+k*.66,.84,.026)
+    for k in range(13):bolt(s*(.25+k*.285),8.93,.70,.030);bolt(s*(.25+k*.285),7.95,.70,.030)
+    for k in range(12):bolt(s*(.2+k*.31),15.70,.36,.032)
+# Ribs across the lintel and a sagging bundle under it.
+for k in range(9):panel(2,-3.2+k*.8,12.9,.16,.09,4.4,.07,0,.012)
+for q,r in ((0,.042),(1,.030),(2,.034)):wire(7,[(-3.6,7.66-q*.03,.86+q*.07),(-1.9,7.52-q*.05,.90+q*.07),(0,7.58-q*.02,.88+q*.07),(1.7,7.50-q*.06,.90+q*.07),(3.6,7.66-q*.03,.86+q*.07)],r,8)
 finish()
 
 start('Chiller roof')
@@ -599,16 +945,20 @@ for s in (-1,1):
     panel(2,2.344*s,7.408,0,.284,.421,7.197)
     panel(11,0,7.358,s*2.026,4.671,.259,.295)
     panel(0,0,7.318,s*1.343,4.124,.267,.786)
-    panel(8,0,7.168,s*1.349,2.713,.071,.147)
+    panel(DEAD,0,7.168,s*1.349,2.713,.071,.147)
     tube(12,(-2.527,7.302,s*.381),(2.527,7.302,s*.381),.279,10)
 level(1)
 for s in (-1,1):
     for j in (-1,0,1):
         x=j*1.351
-        tube(1,(x-.063,7.302,s*.381),(x+.063,7.302,s*.381),.328,10)
+        flange(1,(x,7.302,s*.381),(1,0,0),.335,.13,24)
         panel(2,x,7.127,s*1.349,.043,.061,.349)
     for j in range(9):
         panel(1,j*.481-1.918,7.359,s*2.88,.341,.431,1.082)
+    # Cable ladder and drip line under the slab.
+    for u in (.80,1.06):box(2,0,7.10,s*u,4.9,.07,.022,.006)
+    for j in range(16):box(2,-2.3+j*.306,7.085,s*.93,.035,.022,.25,.004)
+    for u in (.86,.92,.99):wire(7,[(-2.5,7.125,s*u),(-1.2,7.118,s*(u+.01)),(.3,7.125,s*(u-.01)),(2.5,7.12,s*u)],.022,7)
 finish()
 
 start('Vault rafters')
@@ -621,7 +971,7 @@ for s in (-1,1):
     panel(11,x,13.933,0,.668,.311,11.037)
     tube(4,(s*2.818,14.333,-5.516),(s*2.818,14.333,5.516),.412,10)
     panel(1,s*1.573,14.499,0,.853,.541,9.672)
-    panel(8,s*1.513,14.217,0,.182,.067,6.443)
+    panel(DEAD,s*1.513,14.217,0,.182,.067,6.443)
     z=s*5.386
     panel(11,0,14.197,z,7.489,.992,.246)
     panel(2,0,13.016,z,7.574,.217,.25)
@@ -633,8 +983,27 @@ level(1)
 for s in (-1,1):
     for i in range(4):
         z=-4.084+i*2.714
-        tube(2,(s*2.818,14.333,z-.114),(s*2.818,14.333,z+.114),.487,10)
+        flange(2,(s*2.818,14.333,z),(0,0,1),.49,.16,28)
         panel(11,s*1.53,14.116,z,.677,.167,.11)
+    # Rolled purlins with riveted cleats, a cable ladder and sprinkler main.
+    for i in range(5):
+        z=-4.4+i*2.2
+        box(1,s*.55,14.52,z,1.1,.26,.03,.006);box(2,s*.55,14.385,z,1.1,.03,.17,.006)
+    for u in (.18,.50):box(2,s*u,14.08,0,.024,.09,10.9,.006)
+    for i in range(24):box(2,s*.34,14.055,-5.3+i*.46,.30,.024,.04,.004)
+    for u in (.25,.33,.42):wire(7,[(s*u,14.09,-5.5),(s*(u+.015),14.08,-1.8),(s*(u-.015),14.092,1.9),(s*u,14.085,5.5)],.026,7)
+    tube(4,(s*2.12,13.98,-5.5),(s*2.12,13.98,5.5),.055,12)
+    for i in range(4):
+        z=-4.1+i*2.72
+        torus(1,(s*2.12,13.98,z),(0,0,1),.075,.016,16,6)
+        tube(1,(s*2.12,14.05,z),(s*2.12,14.45,z),.014,6)
+        lathe(3,(s*2.12,13.94,z+.9),(0,-1,0),[(0,.022),(.05,.022),(.06,.05),(.066,.05),(.07,.012),(.10,.012)],12)
+hoist(-.9,14.2,11.35,2.2)
+hoist(1.0,14.2,12.1,-3.3)
+for k in range(8):
+    a=-3.4+k*.97
+    for z in (-5.27,5.27):
+        for y in (13.86,14.55):bolt(a,y,z+(.0 if z>0 else .0),.03) if z>0 else None
 finish()
 
 
@@ -658,14 +1027,14 @@ with Place(0,8.788,0):
     circle(1,0,0,.454,4.256,1.378,48,4.053)
     collar(2,0,0,1.038,3.911,.453,48)
     circle(0,0,0,1.107,3.781,.221,48)
-    collar(9,0,0,1.282,3.484,.161,48)
+    collar(2,0,0,1.282,3.484,.161,48)
     collar(12,0,0,1.299,3.246,.216,48)
     circle(7,0,0,1.275,3.098,.297,48)
-    circle(13,0,0,1.427,2.909,.096,48)
+    circle(0,0,0,1.427,2.909,.096,48)
     circle(2,0,0,1.663,1.583,.562,32,1.267)
     collar(1,0,0,1.861,1.244,.199,32)
     circle(1,0,0,2.011,1.104,.257,32)
-    collar(17,0,0,2.118,.986,.075,32)
+    collar(12,0,0,2.118,.986,.075,32)
     circle(2,0,0,2.132,.842,.318,20,.729)
     circle(12,0,0,2.317,.483,.187,16,.313)
     circle(0,0,0,2.447,.299,.105,16)
@@ -691,7 +1060,7 @@ for s in (-1,1):
     panel(2,x,7.935,1.393,.871,5.031,.297,.232,.095)
     bar(4,(s*1.026,4.536),(x,6.557),.217,.354,1.759)
     bar(1,(s*1.216,4.189),(x,6.227),.551,.411,1.687)
-    guide(0,x,10.127,1.545,.188,4.627,9)
+    guide(0,x,10.127,1.545,.188,4.627,DEAD)
     for y in (5.089,13.194):
         panel(1,x,y,1.506,1.289,.74,.619,.113,.084)
         for h in (-1,1):
@@ -708,9 +1077,10 @@ panel(11,0,4.037,.486,10.446,.812,1.347,.217,.071)
 panel(1,0,3.28,.169,11.986,.636,.772,.176,.069)
 for i in (-3,-2,-1,0,1,2,3):
     panel(0,1.33*i,4.178,1.138,1.013,.413,.216,.109)
-    panel(17,1.33*i,4.171,1.253,.91,.096,.046)
+    panel(DEAD,1.33*i,4.171,1.253,.91,.096,.046)
 finish()
 
+fine=False
 start('Venting spire')
 # Distant silhouettes above the district walls. Individual pilasters have
 # high mast lights, bridge canopies and red obstruction beacons.
@@ -726,7 +1096,7 @@ for s in (-1,1):
 tube(2,(2.611,18,1.027),(2.611,29.186,1.027),1.074,10,.729)
 tube(12,(2.611,25.781,1.027),(2.611,26.934,1.027),.927,10)
 tube(0,(2.611,29.026,1.027),(2.611,29.459,1.027),.907,10)
-panel(13,2.611,29.579,1.591,.19,.354,.182)
+panel(4,2.611,29.579,1.591,.19,.354,.182)
 panel(2,-.618,27.222,-.912,5.346,1.039,5.017)
 panel(1,-.987,28.657,-.634,2.86,2.079,2.537,.501)
 for x,h in ((-1.959,32.067),(-.956,31.577),(-1.688,29.681)):
@@ -740,9 +1110,42 @@ for s in (-1,1):
     for y in (18.991,21.379,25.653):
         tie(12,x,y,1.946,.549)
     wire(7,[(x,23.147,2.016),(x+s*1.576,21.116,2.382),(x+s*1.743,19.013,2.692),(x+s*1.826,18.221,3.764),(x+s*1.948,14.349,3.811)],.114)
-    panel(8,2.857*s,17.58,3.677,.182,.907,.122)
+    panel(DEAD,2.857*s,17.58,3.677,.182,.907,.122)
+# Everything below changes the outline: ribs, galleries, ladders and rigging against the sky.
+for y,w,d,e in ((14.62,7.5,6.9,0),(21.35,5.9,5.7,-.9)):
+    x=0 if y<18 else -.618
+    panel(1,x,y,e,w,.14,d)
+    for h in (.52,1.02):
+        for s in (-1,1):
+            panel(2,x,y+h,e+s*d*.5,w,.055,.055);panel(2,x+s*w*.5,y+h,e,.055,.055,d)
+    for i in range(6):
+        for s in (-1,1):panel(2,x-w*.5+w*i/5,y+.5,e+s*d*.5,.06,1.02,.06)
+for i in range(5):
+    panel(2,-2.9+i*1.45,7.4,3.28,.30,13.6,.34)
+    if i<4:
+        for j in range(5):panel(0,-2.17+i*1.45,2.1+j*2.55,3.24,.84,1.7,.12)
+for s in (-1,1):
+    for j in range(4):panel(2,s*3.44,7.4,-2.1+j*1.45,.26,13.6,.28)
+    bar(1,(s*3.2,9.9),(s*4.35,14.5),.24,.5,1.9);bar(1,(s*3.2,9.9),(s*4.35,14.5),.24,.5,-1.7)
+    # Down pipes with offsets.
+    wire(12 if s>0 else 2,[(s*2.55,15.9,3.72),(s*2.55,12.2,3.72),(s*2.15,11.6,3.72),(s*2.15,5.3,3.72),(s*2.55,4.7,3.72),(s*2.55,0,3.72)],.17,7)
+# Lattice mast, with stays down to the parapet.
+for u,v in ((-1,-1),(1,-1),(1,1),(-1,1)):
+    tube(1,(-.62+u*.62,27.7,-1.5+v*.62),(-.62+u*.10,32.6,-1.5+v*.10),.055,5)
+    tube(1,(-.62+u*.1,31.6,-1.5+v*.1),(-.62+u*2.5,27.6,-.91+v*2.3),.026,4)
+for j in range(5):
+    y=27.8+j*.93;k=.62-.52*(y-27.7)/4.9
+    for u,v,a,b in ((-1,-1,1,-1),(1,-1,1,1),(1,1,-1,1),(-1,1,-1,-1)):
+        tube(1,(-.62+u*k,y,-1.5+v*k),(-.62+a*(k-.09),y+.9,-1.5+b*(k-.09)),.028,4)
+for y,l in ((29.7,1.5),(31.0,1.1),(32.1,.7)):panel(1,-.62,y,-1.5,l*2,.07,.07)
+lathe(2,(1.1,28.9,-2.6),(.45,.55,.7),[(-.1,.12),(0,.55),(.12,.86),(.17,.90),(.13,.84),(.02,.5)],12)
+# Ladder cage up the chimney.
+for s in (-1,1):panel(2,2.611+s*.24,23.4,2.16,.05,11.4,.05)
+for i in range(19):panel(2,2.611,18.0+i*.6,2.16,.48,.04,.04)
+for y in (19.6,22.4,25.0,27.9):tube(1,(2.611,y,1.027),(2.611,y+.16,1.027),1.13-.03*(y-18),12)
 finish()
 
+fine=True
 start('Aerial ore bridge')
 # Modular suspended gantry, 10 m between hangers.
 panel(1,0,.046,0,10.011,.293,2.338)
@@ -755,10 +1158,33 @@ for s in (-1,1):
         bar(1,(-5+j*1.666,.34 if j%2 else 1.966),(-3.333+j*1.666,1.966 if j%2 else .34),.164,.176,z)
     tube(12,(-5,.834,.515*s),(5,.834,.515*s),.35,8)
     panel(2,-4.913,1.171,z,.211,2.131,.471)
-    panel(17,-4.918,.643,z*1.287,.116,.415,.107)
+    panel(5,-4.918,.643,z*1.287,.116,.415,.107)
 wire(7,[(i-4.985,-2.1*sin(pi*i/10),-.672) for i in range(11)],.068,6)
+level(1)
+for s in (-1,1):
+    z=s*1.056
+    # Riveted gussets at every node and a walkway rail on the outside.
+    for j in range(7):
+        x=min(4.8,max(-4.8,-5+j*1.666));y=1.94 if j%2==0 else .36
+        panel(2,x,y,z+s*.115,.52,.34,.03,.09,.008)
+        for u in (-.17,-.06,.06,.17):
+            with Place(x+u,y,z+s*.13,0 if s>0 else pi):bolt(0,0,0,.022)
+    for y in (2.75,3.15):tube(2,(-5,y,z*1.05),(5,y,z*1.05),.024,6)
+    for j in range(6):tube(2,(-4.5+j*1.8,2.3,z*1.05),(-4.5+j*1.8,3.16,z*1.05),.026,6)
+# Idlers carry the belt, heaped with ore, between the two trusses.
+for j in range(10):
+    x=-4.5+j
+    tube(1,(x,.60,-.40),(x,.60,.40),.085,9);panel(0,x,.42,0,.10,.24,.95)
+panel(7,0,.70,0,10.0,.03,.92)
+ore=random.Random(77)
+for j in range(34):
+    x=-4.85+j*.294;r=ore.uniform(.09,.20)
+    lathe(6 if j%3 else 0,(x,.70,ore.uniform(-.24,.24)),(ore.uniform(-.3,.3),1,ore.uniform(-.3,.3)),[(-.02,r*.9),(r*.55,r),(r*1.1,r*.45)],5)
+for x in (-3.33,3.33):
+    for z in (-.78,.78):hoist(x,-.1,-1.1,z,z<0)
 finish()
 
+fine=False
 start('Reflux silos')
 for i in (-1,1):
     x=i*1.874
@@ -767,11 +1193,11 @@ for i in (-1,1):
         tube(1,(x,y-.183,-.512),(x,y+.196,-.512),1.857,16)
     tube(1,(x,23.731,-.512),(x,24.677,-.512),1.713,16,1.042)
     tube(0,(x,24.619,-.512),(x,25.213,-.512),1.184,16)
-    panel(9,x,25.291,.634,.229,.128,.116)
+    panel(4,x,25.291,.634,.229,.128,.116)
     panel(4,x,19.119,1.261,.693,7.483,.247)
     tube(1,(x+1.163,15.711,.987),(x+1.163,24.037,.987),.273,8)
     panel(0,x,18.529,1.681,.693,1.177,.656,.143)
-    panel(17,x,18.681,2.033,.403,.131,.065)
+    panel(DEAD,x,18.681,2.033,.403,.131,.065)
 panel(1,0,12.449,-.529,7.898,4.946,5.362)
 panel(11,0,17.29,.071,7.926,.352,4.946)
 panel(1,0,17.663,2.501,7.883,.536,.257)
@@ -781,9 +1207,27 @@ for x in (-3,-1,1,3):
 for y in (18.3,18.786):tube(12,(-4,y,2.431),(4,y,2.431),.036,6)
 for i in range(21):panel(2,-.081,19.047+i*.284,1.367,.59,.041,.049)
 for s in (-1,1):panel(1,s*.292-.081,21.911,1.339,.067,6.344,.062)
+for i in (-1,1):
+    x=i*1.874
+    # Domed cap with a relief stack, plate seams, staves and a railed ring.
+    lathe(1,(x,25.18,-.512),(0,1,0),[(0,1.20),(.10,1.18),(.30,.98),(.44,.62),(.48,.30),(1.25,.27),(1.28,.40),(1.42,.40),(1.44,.20)],20)
+    for k in range(20):
+        a=k*pi/10
+        tube(11 if k%2 else 1,(x+1.765*cos(a),14.3,-.512+1.765*sin(a)),(x+1.70*cos(a),23.6,-.512+1.70*sin(a)),.055,5)
+    for y in (16.3,20.6):
+        lathe(2,(x,y,-.512),(0,1,0),[(-.05,1.76),(-.05,2.28),(.03,2.28),(.03,1.76)],24,False)
+        for h in (.5,.95):torus(2,(x,y+h,-.512),(0,1,0),2.25,.026,24,4)
+        for k in range(12):
+            a=k*pi/6+.2
+            tube(2,(x+2.25*cos(a),y,-.512+2.25*sin(a)),(x+2.25*cos(a),y+.96,-.512+2.25*sin(a)),.028,5)
+        for k in range(8):
+            a=k*pi/4
+            tube(1,(x+1.72*cos(a),y-.62,-.512+1.72*sin(a)),(x+2.22*cos(a),y-.04,-.512+2.22*sin(a)),.045,5)
+    pipe(12,[(x-i*.9,25.0,.20),(x-i*.9,26.3,.20),(x-i*1.874,26.3,.20),(x-i*1.874,24.2,.20)],.14,.3,10)
 finish()
 
 
+fine=True
 start('Supply catenary')
 for j in range(3):
     wire(7 if j else 12,[(i-10,-(3.453-.892*j)*sin(i*pi/20),.411*j+.293*sin(i*pi/20)) for i in range(21)],.111 if j<1 else .071,6)
@@ -860,14 +1304,14 @@ for quadrant in range(4):
 # hall has refrigerant drums, a cold manifold and cracked rime on the coils.
 start('Tapping furnace')
 for y,r,l,c in ((11,1.46,5.22,1),(8.89,1.66,.74,12),(8.36,1.32,.63,7),(7.92,1.08,.45,4),
-                (7.61,.708,.23,17),(7.26,.64,.59,0),(6.93,.69,.136,3),(6.84,.543,.133,9)):
+                (7.61,.708,.23,1),(7.26,.64,.59,0),(6.93,.69,.136,3),(6.84,.543,.133,9)):
     tube(c,(0,y+l/2,0),(0,y-l/2,0),r,32)
 for i in range(18):
     a=i*2*pi/18
     with Place(ry=a):
         panel(2,0,10.989,1.474,.399,3.328,.28,.091,.045,3)
         panel(0,0,10.844,1.626,.229,2.646,.123,.091,.031,1)
-        panel(9,0,10.92,1.698,.074,2.21,.027,.012)
+        panel(0,0,10.92,1.698,.074,2.21,.027,.012)
         bar(4,(-.154,8.961),(.154,8.193),.142,.18,1.335,.022)
 for t in (-1,1):
     wire(2,[(1.81*t,13.96,0),(1.81*t,10.66,0),(1.96*t,9.41,0),(1.81*t,8.46,0),(.71*t,7.28,0)],.14,10)
@@ -888,7 +1332,7 @@ for j in (-1,0,1):
             y=7.68+k*.682
             tube(16,(0,y,0),(0,y+.25,0),.746,16)
             tube(1,(0,y+.067,0),(0,y+.173,0),.785,16)
-            tube(10,(0,y+.25,0),(0,y+.285,0),.681,16)
+            tube(3,(0,y+.25,0),(0,y+.285,0),.681,16)
         wire(3,[(0,8.14,0),(0,7.62,.19),(0,7.24,.67),(0,7.24,4.61),(0,7.54,5.14),(0,14.91,7.58)],.254,10)
         wire(16,[(0,8.71,.56),(0,8.14,1.24),(0,8.14,4.19),(0,9.51,5.13),(0,14.91,5.91)],.132)
         for z in (1.42,3.16,4.35):
@@ -896,7 +1340,7 @@ for j in (-1,0,1):
             circle(3,0,7.24,z,.36,.055,16)
 panel(1,0,7.031,1.486,5.45,.359,3.22,.081,.049,3)
 panel(0,0,7.081,3.049,5.47,.397,.366,.116,.041)
-panel(10,0,7.072,3.254,3.451,.068,.049)
+panel(DEAD,0,7.072,3.254,3.451,.068,.049)
 for j in (-1,1):bar(2,(2.5*j,7.11),(3.29*j,14.7),.265,.85,.37,.041)
 level(1)
 cold=random.Random(505)
@@ -926,7 +1370,7 @@ level(1)
 for j in (-1,1):
     panel(2,0,3.996+j*.154,.061,3.974,.052,.072,.011,.009)
     panel(0,j*1.44,3.84,.058,.812,.137,.066,.036,.012)
-    panel(8,j*1.44,3.851,.097,.456,.045,.023)
+    panel(DEAD,j*1.44,3.851,.097,.456,.045,.023)
     panel(4,j*1.81,3.97,.122,.228,.49,.203,.041,.022,12)
     bar(1,(j*1.83,3.77),(j*1.24,4.115),.078,.077,.093,.024)
     for k in range(3):
@@ -934,7 +1378,7 @@ for j in (-1,1):
         if j<0:continue
         panel(1,0,3.706,z,3.973,.125,.291,.031,.014)
         panel(7,0,3.63,z,1.88,.057,.244,.011)
-        panel(10,0,3.593,z,1.48,.036,.142)
+        panel(DEAD,0,3.593,z,1.48,.036,.142)
 level(2)
 for j in (-1,1):
     for y in (3.84,4.087):
@@ -943,6 +1387,31 @@ for j in (-1,1):
     tube(1,(j*1.811,4.41,-.15),(j*1.811,4.84,-.15),.089,8)
     for i in range(8):
         panel(2,j*1.417,3.763,-.618-i,.222,.206,.063,.023)
+    for i in range(5):
+        bolt(j*(.25+i*.34),4.15,.095,.019);bolt(j*(.25+i*.34),3.84,.095,.019)
+    for y in (4.20,4.33):
+        for k in (-1,1):bolt(j*1.811+k*.095,y,-.0,.018)
+level(1)
+# Pressed pans between the beams close the soffit of the passage below.
+for k in range(4):
+    for x in (-1.24,0,1.24):
+        with Place(x,3.708,-1.95-k*2.0,rx=pi/2):
+            panel(11,0,0,.012,1.16,1.70,.034,.09,.012)
+            panel(0,0,0,.030,.94,1.48,.008,.07,.003)
+            for u in (-.24,.24):box(1,u,0,.042,.05,1.36,.022,.006)
+            for u in (-.51,.51):
+                for v in (-.76,0,.76):bolt(u,v,.028,.017)
+# Floor beams with web stiffeners, slung conduits and a drain under the lid.
+for k in range(4):
+    z=-.95-k*2.0
+    box(1,0,3.60,z,3.6,.22,.022,.005);box(2,0,3.485,z,3.6,.022,.15,.005)
+    for x in (-1.35,-.45,.45,1.35):box(1,x,3.60,z,.018,.20,.13,.004)
+for x,r,c in ((-.98,.045,3),(-.84,.032,12),(-.73,.024,7),(.92,.06,1)):
+    tube(c,(x,3.43,-.35),(x,3.43,-8.98),r,14)
+for k in range(4):
+    z=-1.9-k*2.0
+    box(2,-.85,3.47,z,.42,.03,.05,.006);box(2,.92,3.455,z,.18,.04,.05,.006)
+    flange(1,(.92,3.43,z-.6),(0,0,1),.088,.06,20)
 finish()
 start('Track riser')
 panel(0,0,0,0,8.991,.16,10.84)
@@ -959,8 +1428,67 @@ for j in (-1,1):
         tube(0,(4.025*j,.145,z),(4.025*j,.168,z),.054,8)
         tube(3,(4.025*j,.168,z),(4.025*j,.181,z),.035,6)
 finish()
+# Nine metres of framed bays: pressed plate, louvres and a valve bay, up to 17 cm deep.
+def framed_bays(place,shift):
+    with place:
+        panel(2,0,.15,.05,8.98,.30,.14,0,.03)
+        panel(1,0,3.57,.05,8.98,.19,.13,0,.02)
+        for i in range(5):
+            x=-4.4+2.2*i
+            panel(1,x,1.87,.055,.20,3.22,.17,0,.028)
+            panel(2,x,1.87,.145,.09,3.10,.03,0,.008)
+        for i in range(4):
+            x=-3.3+2.2*i;k=(i+shift)%3
+            surround(11,x,1.87,-.01,.075,1.96,3.16,.10,.16,.018)
+            if k==0:
+                # Louvred intake over a dark duct.
+                for q in range(15):
+                    with Place(x,.52+q*.193,.026,rx=-.62):panel(1,0,0,0,1.74,.17,.014,0,.004)
+                for u in (-.44,.44):box(2,x+u,1.87,.062,.035,2.9,.02,.006)
+            elif k==1:
+                # Pressed plate with a cross brace and a bolted cover.
+                panel(1,x,1.87,.008,1.74,2.94,.03,.11,.012)
+                for u in (-1,1):bar(2,(x-.80*u,.52),(x+.80*u,3.22),.085,.03,.034)
+                panel(4,x,1.87,.055,.62,.62,.05,.12,.014)
+                panel(1,x,1.87,.088,.40,.40,.03,.08,.01)
+            else:
+                # Valve bay.
+                panel(0,x,1.87,.006,1.74,2.94,.02,.05,.006)
+                for u,r,c in ((-.62,.052,2),(-.44,.036,12),(.60,.060,1)):
+                    tube(c,(x+u,.33,.078),(x+u,3.44,.078),r,12)
+                panel(11,x+.08,2.42,.045,.56,.74,.09,.05,.016)
+                panel(1,x+.08,2.42,.095,.42,.58,.02,.04,.006)
+    level(1)
+    with place:
+        for u,r,c in ((3.36,.030,7),(3.29,.022,12),(3.225,.026,7)):tube(c,(-4.46,u,.115),(4.46,u,.115),r,10)
+        for i in range(9):box(2,-4.0+i*1.0,3.29,.12,.05,.24,.075,.008)
+        for i in range(4):
+            x=-3.3+2.2*i;k=(i+shift)%3
+            if k==2:
+                handwheel(4,x+.60,1.35,.135,.125,.014,24)
+                for y in (.62,2.05,3.0):
+                    for u,r in ((-.62,.052),(-.44,.036),(.60,.060)):flange(3,(x+u,y,.078),(0,1,0),r+.022,.05,18)
+                gauge(x+.08,1.72,.10,.095)
+                pipe(12,[(x-.44,1.72,.078),(x-.18,1.72,.078),(x+.01,1.72,.078)],.016,.05,8)
+                for q in range(6):box(0,x+.08,2.24+q*.07,.108,.32,.03,.012,.004)
+            if k==1:
+                for a in range(8):bolt(x+.25*cos(a*pi/4+.39),1.87+.25*sin(a*pi/4+.39),.077,.021)
+                box(5,x,1.87,.106,.20,.05,.008,.002)
+    level(2)
+    with place:
+        for i in range(5):
+            for y in (.42,1.15,1.87,2.59,3.12):
+                for u in (-.072,.072):bolt(-4.4+2.2*i+u,y,.138,.014)
+        for i in range(4):
+            x=-3.3+2.2*i
+            for u in (-.93,.93):
+                for y in (.45,1.40,2.34,3.29):bolt(x+u,y,.071,.018)
+        for i in range(22):bolt(-4.3+i*.41,.22,.112,.020)
 start('Air recuperator')
-panel(0,0,1.833,-4.5,7.9,3.666,9)
+panel(0,0,1.833,-4.5,7.7,3.666,9)
+# Both flanks line a passage. Nothing stands further out than 4.03, inside the collision wall.
+for side in (-1,1):framed_bays(Place(side*3.85,0,-4.5,side*pi/2),side>0)
+level(0)
 for j in (-1,1):
     panel(1,j*3.71,1.831,.033,.359,3.61,.207,.114,.023,2)
     panel(4,j*3.71,2.94,.103,.486,.799,.285,.086,.033,12)
@@ -972,7 +1500,14 @@ for j in (-1,1):
     for h in (1.12,1.96):
         stud(3.71*j,h,.151)
     panel(7,3.71*j,2.39,.141,.177,.43,.068,.052)
-    panel(8,3.71*j,2.39,.189,.07,.29,.043,.03)
+    panel(DEAD,3.71*j,2.39,.189,.07,.29,.043,.03)
+finish()
+# Closes the high end of an outer ramp towards the cross aisle.
+start('Ramp heel')
+panel(0,0,1.86,-.10,8.98,3.72,.2)
+framed_bays(Place(),False)
+level(0)
+panel(2,0,3.80,.02,8.98,.24,.24,0,.03)
 finish()
 for s in (-1,1):
     for i in range(-5,5):
@@ -981,8 +1516,89 @@ for s in (-1,1):
         put(0,'Air recuperator',21*s,0,t*8,-s*pi/2)
         slope=atan2(4.2,10)
         put(0,'Track riser',25.5*s,1.952,t*24.938,rx=t*slope)
+        put(0,'Ramp heel',25.5*s,0,t*20.17,pi if t>0 else 0)
         put(s,'Track riser',s*58.954,1.577,16.5*t,-s*pi/2,7/9,1,10.58/10.84,rx=atan2(3.45,10))
         put(s,'Air recuperator',70*s,0,13*t,pi if t==1 else 0,12/7.9,3.19/3.666,7/9)
+# Practical lamps. A handful still burns. The rest hang dead between them, so
+# light comes in pools and the halls stay dark. Local origin sits in the bulb.
+def pendant(lit):
+    start('Pendant' if lit else 'Pendant dead')
+    down=(0,-1,0)
+    lathe(1,(0,0,0),down,[(-.52,.05),(-.50,.085),(-.30,.10),(-.27,.17),(-.20,.19),(-.16,.24),(.02,.47),(.10,.52),(.13,.53)],28,False)
+    lathe(14,(0,0,0),down,[(.13,.53),(.125,.505),(.02,.445),(-.15,.215),(-.17,.05)],28,False)
+    lathe(11,(0,0,0),down,[(-.17,.052),(-.09,.052),(-.08,.04)],12)
+    lathe(LIT if lit else DEAD,(0,0,0),down,[(-.08,.036),(-.04,.06),(.02,.088),(.07,.088),(.12,.055),(.135,.012)],14)
+    wire(7,[(0,.50,0),(.01,2.2,.012),(-.012,4.4,-.01),(0,6.5,0)],.021,7)
+    level(1)
+    torus(2,(0,-.12,0),down,.53,.014,28,6)
+    for r,y in ((.36,-.20),(.17,-.245)):torus(2,(0,y,0),down,r,.009,20,5)
+    for i in range(8):
+        a=pi*i/4
+        wire(2,[(.52*cos(a),-.12,.52*sin(a)),(.36*cos(a),-.20,.36*sin(a)),(.17*cos(a),-.245,.17*sin(a)),(.02*cos(a),-.25,.02*sin(a))],.0085,5)
+    for k in range(6):torus(1,(0,.56+k*.075,0),(0,0,1) if k%2 else (1,0,0),.046,.011,8,4,.6 if k%2 else 1.)
+    panel(1,0,6.36,0,.42,.30,.36,.05,.02)
+    for u in (-.14,.14):bolt(u,6.42,.18,.026)
+    finish(True)
+def bulkhead(lit):
+    start('Bulkhead' if lit else 'Bulkhead dead')
+    panel(1,0,0,-.17,.40,.52,.10,.09,.022)
+    lathe(11,(0,0,-.13),(0,0,1),[(0,.185),(.05,.185),(.075,.165),(.075,.135)],24,False)
+    lathe(LIT if lit else DEAD,(0,0,-.10),(0,0,1),[(0,.13),(.07,.13),(.14,.112),(.19,.07),(.21,.015)],20)
+    skin(1,[[(-.24,.20,-.12),(.24,.20,-.12),(.24,.23,-.12),(-.24,.23,-.12)],[(-.21,.155,.20),(.21,.155,.20),(.21,.175,.20),(-.21,.175,.20)]])
+    pipe(2,[(0,.25,-.17),(0,2.3,-.17)],.028,.1,8)
+    level(1)
+    for z,r in ((-.03,.152),(.05,.142)):torus(2,(0,0,z),(0,0,1),r,.0095,24,5)
+    for i in range(6):
+        a=pi*i/3+.26
+        wire(2,[(.155*cos(a),.155*sin(a),-.09),(.150*cos(a),.150*sin(a),.03),(.105*cos(a),.105*sin(a),.115),(.02*cos(a),.02*sin(a),.135)],.0085,5)
+    for u in (-.155,.155):
+        for v in (-.215,.215):bolt(u,v,-.12,.020)
+    for y in (.62,1.5):box(1,0,y,-.17,.13,.05,.08,.008)
+    finish(True)
+for state in (True,False):
+    pendant(state);bulkhead(state)
+WARM,SODIUM,COLD,MOLTEN,ALARM='ffd2a4','ffb673','d3e4e2','ff7a38','ff4a2a'
+# x, y, z, aim, colour, candela, reach, fault, cone. Zero fault burns steadily,
+# one buzzes and drops out, two is molten metal, three is a slow alarm pulse.
+lamps=[]
+def lamp_at(sector,x,y,z,colour,power,reach,fault=0,cone=0.,fixture=None,ry=0):
+    if fixture:put(sector,fixture,x,y,z,ry,variant=len(lamps)+1)
+    lamps.append([x,y,z,colour,power,reach,fault,cone])
+def hang(s,x,z,colour=None,fault=0,y=7.35,power=1150):
+    if colour:lamp_at(s,x,y,z,colour,power,27,fault,1.02,'Pendant')
+    else:put(s,'Pendant dead',x,y,z)
+def wall(sector,x,y,z,ry,colour=None,fault=0,power=26,reach=11):
+    if colour:lamp_at(sector,x,y,z,colour,power,reach,fault,0,'Bulkhead',ry)
+    else:put(sector,'Bulkhead dead',x,y,z,ry)
+for s,tint in ((-1,WARM),(1,COLD)):
+    # Three working pendants a hall, off the centre line, and the dead ones between.
+    hang(s,s*53.5,-s*9.5,tint)
+    hang(s,s*64.5,s*3.2,tint,1,power=1000)
+    hang(s,s*60.5,s*15.6,tint,power=900)
+    for x,z in ((50.5,4.5),(57.5,-1.5),(66,-12.5),(71,11.5),(52,17.5)):hang(s,s*x,s*z)
+    # Bulkheads on the piers of the entrance wall and of one long wall.
+    wall(s,s*46.44,3.3,s*11.93,s*pi/2,tint,1,power=210,reach=16)
+    wall(s,s*61.57,3.3,-s*21.56,pi if s<0 else 0,tint,power=230,reach=17)
+    for z in (-4.07,4.07,-11.93*s):wall(s,s*46.44,3.3,z,s*pi/2)
+    for x,t in ((53.57,1),(69.57,1),(53.57,-1),(70.43,-1)):wall(s,s*x,3.3,s*t*21.56,pi if s*t>0 else 0)
+    # The two sidelocks. One lamp is steady, the middle one is about to fail.
+    lamp_at(2*s,s*38,6.55,0,tint,420,19,1,1.05,'Pendant')
+    lamp_at(2*s,s*38,6.55,-s*16,tint,380,19,0,1.05,'Pendant')
+    put(2*s,'Pendant dead',s*38,6.55,s*16)
+    # Under the galleries of the open forge.
+    wall(0,s*29.56,3.1,s*4.05,-s*pi/2,SODIUM,power=190,reach=16)
+    wall(0,s*29.56,3.1,s*19.99,-s*pi/2,SODIUM,power=190,reach=16)
+    wall(0,s*29.56,3.1,-s*19.99,-s*pi/2)
+    wall(0,s*29.56,3.1,-s*11.95,-s*pi/2)
+    wall(0,s*14.6,5.2,33.56,pi,SODIUM if s<0 else None,1,power=260,reach=22)
+    wall(0,s*22.1,5.2,33.56,pi,SODIUM if s>0 else None,power=260,reach=22)
+    # Pressure doors carry one alarm lamp each.
+    lamp_at(0,s*28.55,8.4,0,ALARM,80,15,3,0,'Bulkhead',-s*pi/2)
+for t in (-1,1):
+    # Iron falling from the crucibles is the main light of the slag vault.
+    lamp_at(-1,-74.2,2.3,t*6.59,MOLTEN,190,20,2)
+    lamp_at(0,t*13.4,2.6,-31.4,MOLTEN,230,21,2)
+lamp_at(1,72.6,8.8,0,COLD,230,24)
 # Paired rails and gallery lids in the editor. The game lays the wet,
 # reflective material and the portals' trim separately in terrain.js.
 linings=bpy.data.collections.new('Contact surfaces and moving furnace')
@@ -993,6 +1609,7 @@ def liner(label):
     for mat in materials:mesh.materials.append(mat)
     for p,c in zip(mesh.polygons,parts[0][2]):p.material_index=c
     linings.objects.link(bpy.data.objects.new(label,mesh))
+fine=False
 start('Deck')
 def tiles(x,z,m,n):
     for j in range(m):
@@ -1028,7 +1645,7 @@ for j in range(48):
         panel(1,11.72,0,0,1.33,1.529,.88,.14,.052,2)
         panel(12,11.62,0,.33,.79,1.24,.62,.118,.068,2)
         panel(0,11.49,0,.619,.39,1.015,.218,.084,.039)
-        if j%3:panel(17,11.49,0,.735,.121,.677,.053,.033)
+        if j%3:panel(1,11.49,0,.735,.121,.677,.053,.033)
 level(1)
 for j in range(48):
     with Place(0,8.3,-.24,rz=j*pi/24):
@@ -1093,7 +1710,7 @@ for scr in bpy.data.screens:
 if '--blend' in sys.argv:
     bpy.context.preferences.filepaths.save_version=0
     bpy.ops.wm.save_as_mainfile(filepath=str(out/'Bastion.blend'),compress=True)
-data={'palette':palette,'kit':kit,'stage':placements}
+data={'palette':palette,'kit':kit,'stage':placements,'lamps':lamps}
 (out/'bastion.js').write_text('// Generated by Blender. Geometry is shared across chambers.\nexport const bastion='+json.dumps(data,separators=(',',':'))+';\n',encoding='ascii')
 print('Fabricated',len(placements),'assemblies,',count,'triangles')
 

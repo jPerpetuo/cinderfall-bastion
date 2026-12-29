@@ -4,19 +4,89 @@ const assert = require('node:assert/strict');
 const {runInThisContext} = require('node:vm');
 let seed=6123;
 Math.random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+// Loose debris stays above the deck, is reused at its cap, expires and resets.
+function looseTest(M,scene,vessels){
+ const V=M.three.Vector3,at=new V(),meshes=['metal','stone','flesh'].map(k=>scene.getObjectByName('Debris / '+k));
+ const matrix=new M.three.Matrix4(),pos=new V(),size=new V(),turn=new M.three.Quaternion();
+ const out=mesh=>{
+   let n=0;
+   for(let i=0;i<mesh.count;i++){
+     mesh.getMatrixAt(i,matrix);matrix.decompose(pos,turn,size);
+     if(size.x<1e-5)continue;
+     n++;assert(Number.isFinite(pos.lengthSq())&&pos.y>-.12&&pos.y<16,mesh.name+' at '+pos.y)
+   }
+   return n
+ };
+ vessels.reset();assert(meshes.every(o=>!o.visible));
+ vessels.scatter(at.set(0,1.1,12),'metal',9);vessels.scatter(at,'flesh',500);vessels.tick(1/120);
+ assert(meshes[0].visible&&!meshes[1].visible);assert.equal(out(meshes[0]),9);assert.equal(out(meshes[2]),meshes[2].count);
+ for(let i=0;i<240;i++){vessels.tick(1/120);meshes.forEach(out)}
+ for(const mesh of meshes)for(let i=0;i<mesh.count;i++){
+   mesh.getMatrixAt(i,matrix);matrix.decompose(pos,turn,size);if(size.x<1e-5)continue;
+   assert(pos.y<1.2,'debris still in the air after two seconds')
+ }
+ for(let i=0;i<700;i++)vessels.tick(1/120);
+ assert(meshes.every(o=>!o.visible&&out(o)===0));
+ vessels.scatter(at,'stone',6);vessels.tick(1/120);vessels.reset();assert(meshes.every(o=>!o.visible&&out(o)===0));
+ console.log('Loose debris thrown, landed, reused, expired and reset')
+}
+// Fire is drawn where the wave can hurt and nowhere else. Only rays that graze a corner
+// may disagree, because both sides sample the line. The fight asks for both, so such a ray never hurts.
+// Every drop has to leave, fall and expire. None may survive a restart of the clock.
+function bloodTest(M,scene,fx){
+ const V=M.three.Vector3,a=scene.getObjectByName('Blood / spray').geometry.attributes,n=a.from.count;
+ const alive=t=>{let k=0;for(let i=0;i<n;i++){const b=t-a.from.getW(i);if(b>=0&&b<a.fate.getY(i))k++}return k};
+ fx.clear();fx.update(.016,400,[]);assert.equal(alive(400),0);
+ for(let i=0;i<16;i++)fx.bleed(new V(0,1.6,0),new V(0,0,-1),14,i%5===0);
+ const shot=alive(400.01);assert(shot>250&&shot<=n,'drops '+shot);
+ for(const lane of [a.from,a.go,a.fate])for(const v of lane.array)assert(Number.isFinite(v));
+ assert.equal(alive(402),0);
+ const spot=new V(0,1.4,0);fx.gush(spot,new V(0,0,-1),1);
+ for(let i=1;i<60;i++)fx.update(1/60,400+i/60,[]);
+ assert(alive(400.98)>40);assert(alive(403)===0);
+ fx.clear();assert.equal(alive(0),0);assert.equal(alive(400.9),0);
+ console.log('Blood spray passed:',shot,'drops from one shell')
+}
+function waveTest(M,scene,m,cam){
+ const V=M.three.Vector3,{sight}=M.tactics,fx=M.effects.makeEffects(new M.three.Scene(),m,cam);
+ let shown=0,hidden=0,behind=0,missing=0;
+ for(let [x,z,lock] of [[0,2,0],[6,-13,0],[-14,8,0],[58,3,62],[-61,-5,-62]]){
+   // The slam starts under a Warden, so move the sample to where one can stand.
+   const free=()=>{for(let k=0;k<16;k++)if(M.collision.solid(x+1.1*Math.cos(k*.3927),.3,z+1.1*Math.sin(k*.3927),lock))return false;return true};
+   while(!free())z+=.5;
+   const from=new V(x,.12,z);fx.wave.start(from);
+   for(let r=.5;r<29;r+=.1)fx.wave.reach(r,lock);
+   for(let k=0;k<224;k++){
+     const a=k/224*Math.PI*2,end=fx.wave.limit(a);
+     for(let r=1.5;r<28.5;r+=.9){
+       if(Math.abs(r-end)<.75)continue;
+       const p={x:x+Math.cos(a)*r,y:.12,z:z+Math.sin(a)*r},clear=sight(from,p,lock,.18,.34);
+       if(end>r){shown++;if(!clear)behind++}
+       else if(M.collision.floor(p.x,p.z,.4)<.6&&!M.collision.solid(p.x,.4,p.z,lock)){hidden++;if(clear)missing++}
+     }
+   }
+ }
+ fx.wave.stop();console.log({shown,behind,hidden,missing});
+ assert(shown>9000&&hidden>1500&&behind<shown*.004&&missing<hidden*.05);
+ console.log('Fire wave matches the damage line:',shown,'burning and',hidden,'sheltered samples')
+}
 async function main(){
- const html=fs.readFileSync('outputs/Cinderfall-Bastion.html','utf8');
+ const name=process.argv.includes('--rapier')?'Rapier':'Bastion';
+ const html=fs.readFileSync('outputs/Cinderfall-'+name+'.html','utf8');
  const start=html.indexOf('(async function launchCinderfall()');
  assert(start>0);
  const code=html.slice(start,html.indexOf('// Game entry',start))+'return __bundle;})()';
- // Core creates random UUIDs for meshes, textures and materials. Keep those
- // on a separate deterministic stream so batching cannot alter combat rolls.
- const core='__bundle["core"]=(()=>{';
- assert(code.includes(core));
- const isolated=code.replace(core,core+`
-   const Math=Object.create(globalThis.Math);let uuidSeed=1;
-   Math.random=()=>((uuidSeed=Math.imul(1664525,uuidSeed)+1013904223>>>0)/4294967296);
- `);
+ // Core creates random UUIDs for meshes, textures and materials. Effects and loose
+ // debris only change what is seen. Keep all three on separate deterministic streams
+ // so that neither batching nor a new particle can alter combat rolls.
+ const isolated=['core','effects','breakage'].reduce((text,name)=>{
+   const head='__bundle["'+name+'"]=(()=>{';
+   assert(text.includes(head),name);
+   return text.replace(head,()=>head+`
+   const Math=Object.create(globalThis.Math);let ownSeed=1;
+   Math.random=()=>((ownSeed=Math.imul(1664525,ownSeed)+1013904223>>>0)/4294967296);
+ `)
+ },code);
  const M=await runInThisContext(isolated), T=M.three,V=T.Vector3;
  const {move,vertical,trace,solid}=M.collision;
  const mock=new Proxy({getImageData(x,y,w,h){return {data:new Uint8ClampedArray(4*w*h)}},
@@ -31,6 +101,10 @@ async function main(){
  const played=new Set(),voices=new Set(),result=[];
  const snd={play:id=>played.add(id),creature:k=>voices.add(k),listener(){},condition(){}};
  const gun={fire(){},reset(){},update(){}},lights={muzzle:new T.PointLight(),flash:new T.PointLight()};
+ // Follow the wall of fire so the scripted player can jump it, as a person would.
+ const fire={p:new V(),r:0},{start:ignite,reach:spread}=fx.wave;
+ fx.wave.start=p=>{fire.p.copy(p);fire.r=.4;ignite(p)};
+ fx.wave.reach=(r,lock)=>{fire.r=r;spread(r,lock)};
  const g=M.battle.battle(scene,cam,gun,lights,fx,m,snd,x=>result.push(x)),s=g.s;
  const frames=(n,dt=1/60)=>{for(let i=0;i<n;i++)g.advance(dt)};
  // Exercise the actual HUD with a recording context. Track the glass origin
@@ -119,20 +193,22 @@ async function main(){
      assert.equal(trace(bolt,uphill.clone().negate(),.08),null);
    }
  }
- s.p.set(25,.42,-29);s.yaw=Math.PI;s.pitch=0;g.press('KeyF');
+ s.p.set(25,.42,-29);s.yaw=Math.PI;s.pitch=0;g.press('Hook');
  assert(s.hook);near(s.hook.point.z,-30+s.hook.point.y/.42);
  console.log('Gallery routes, all ramps, locks, slides, overlaps, tanks, ceiling and floor sweeps passed');
+ // The hook stays in the game without a binding.
+ g.reset();g.press('KeyF');assert(!s.hook);
  for(const hz of [30,60,144]){
    const wait=seconds=>frames(Math.round(hz*seconds),1/hz);
-   g.reset();g.press('KeyF');assert(s.hook);wait(.43);
+   g.reset();g.press('Hook');assert(s.hook);wait(.43);
    assert(s.hook?.attached&&s.p.z<13&&s.v.z< -12);
    g.press('Space');assert(!s.hook&&s.v.y>9);wait(.07);
    assert(s.v.z< -10&&s.p.y>0);
-   g.reset();g.press('KeyF');wait(.32);g.press('KeyF');assert(!s.hook);
-   g.reset();s.pitch=1.45;g.press('KeyF');assert(!s.hook);
+   g.reset();g.press('Hook');wait(.32);g.press('Hook');assert(!s.hook);
+   g.reset();s.pitch=1.45;g.press('Hook');assert(!s.hook);
    g.reset();g.press('Space');wait(.26);g.press('Space');wait(.24);
    assert(s.p.y>3.41);g.press('ShiftLeft');wait(.13);assert(s.dashes<2&&s.p.z<12);
-   g.reset();g.press('KeyF');wait(.41);g.press('ShiftLeft');assert(!s.hook&&s.dash>0);
+   g.reset();g.press('Hook');wait(.41);g.press('ShiftLeft');assert(!s.hook&&s.dash>0);
    g.reset();g.press('Digit2');g.trigger(true);wait(.5);assert(s.charge<98);
    g.reset();s.p.set(5,0,-15);s.ammo=12;s.charge=65;
    const a=g.supplies.find(o=>o.type==='ammo'&&o.home.x===9);
@@ -175,7 +251,8 @@ async function main(){
        g.keys.KeyA=s.stage===4&&s.p.x>2;
        g.keys.KeyD=s.stage===4&&s.p.x<=2;
        const incoming=g.bolts.some(b=>b.mesh.position.distanceTo(s.p)<5.5);
-       if(s.grounded&&(incoming||targets.some(o=>o.attack>.32&&o.attack<.55)))g.press('Space')
+       const gap=Math.hypot(s.p.x-fire.p.x,s.p.z-fire.p.z)-fire.r,burning=fire.r<28&&gap>.5&&gap<2.1;
+       if(s.grounded&&(incoming||burning||targets.some(o=>o.attack>.32&&o.attack<.55)))g.press('Space')
      }
      g.trigger(!!e)
    }
@@ -233,6 +310,7 @@ async function main(){
  hull.getMatrixAt(0,tx);assert(hull.visible&&!panel.batch.visible&&tx.determinant()===0);
  g.vessels.reset();hull.getMatrixAt(0,tx);assert.equal(tx.determinant(),1);
  console.log('Grouped pickups, vessel fracture, settling and reset passed');
+ looseTest(M,scene,g.vessels);waveTest(M,scene,m,cam);bloodTest(M,scene,fx);
  let fails=0;
  for(const [rad,height] of [[.396,1.82],[.87,1.78],[1.03,2.08],[1.15,4.73]]){
   const p=new V();
@@ -265,6 +343,11 @@ async function main(){
  for(const k of ['reaper','seer','hound','weaver','titan'])
    for(const cue of ['death','spawn','pain','wind','strike','stagger','idle','step','guard'])
      assert.equal(audio.filter(([id])=>id?.startsWith(k+'/'+cue+'/')).length,4,k+' '+cue);
+ assert(audio.some(([id])=>id==='knees'));
+ await require('./tools/reaper-test.cjs')(M,g,snd);
+ await require('./tools/warden-test.cjs')(M,g,fx);
+ await require('./tools/weaver-test.cjs')(M,g);
+ require('./tools/ground-test.cjs')(M,m,g);
  console.log(audio.length+' synthesized sources / '+count+' valid samples');
 
 }

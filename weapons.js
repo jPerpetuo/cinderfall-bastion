@@ -2,6 +2,9 @@
 // Each articulated assembly is batched down to one draw per surface type.
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { device } from 'device';
+// On a phone the whole weapon is a few centimetres of glass. Fewer sides, and bevels only where they show.
+const facets=n=>device.handheld?Math.max(6,Math.round(n*.55)):n;
 
 export function makeWeapons(scene, camera) {
   const V=T.Vector3, PI=Math.PI, H=PI/2, sides=[-1,1], clamp=T.MathUtils.clamp;
@@ -10,7 +13,7 @@ export function makeWeapons(scene, camera) {
   const metal=0, rubber=1, light=2, paint=3;
   const steel=0x667380,gun=0x3d4955,black=0x17202b,shadow=0x0b0d11,ring=0x85949a,
     bronze=0xae733d,gold=0xe9b36a,red=0xa6341e,green=0x505944,ash=0xb0afa2,
-    fire=new T.Color(5,0.12,0.003),hot=new T.Color(8,.7,0.02),ice=new T.Color(.003,1.2,3.6),white=new T.Color(.2,4,8);
+    fire=new T.Color(5,0.12,0.003),hot=new T.Color(8,.7,0.02),ice=new T.Color(.72,.88,1.06),white=new T.Color(3.6,4.7,5.9);
   // Correlated grain, oil stains, polishing marks and directional scratches.
   const n=512, field=new Float32Array(n*n), cuts=new Float32Array(n*n);
   function noise(step,k){
@@ -71,7 +74,8 @@ export function makeWeapons(scene, camera) {
   const mats=[
     new T.MeshStandardMaterial({...shared,metalness:.88,roughness:.69}),
     new T.MeshStandardMaterial({...surface(true),metalness:.09,roughness:1}),
-    new T.MeshBasicMaterial({vertexColors:true}),
+    // Tell-tales, toned down for a dark world.
+    new T.MeshBasicMaterial({vertexColors:true,color:new T.Color(.42,.42,.42)}),
     new T.MeshStandardMaterial({...shared,metalness:.46,roughness:.86})
   ];
   // Compact bind-space atlas. A maximal-coverage raster of the two assembled
@@ -169,7 +173,7 @@ export function makeWeapons(scene, camera) {
           vec3 fromCore=vec3(vBind.xy-vec2(0.,6.2),max(abs(vBind.z+20.)-9.,0.));
           float thermal=radiance.x/(1.+dot(fromBarrel,fromBarrel));
           float electric=radiance.y/(1.+.34*dot(fromCore,fromCore));
-          vec3 source=vec3(.47,.064,.005)*thermal+vec3(.011,.43,.98)*electric;
+          vec3 source=vec3(.47,.064,.005)*thermal+vec3(.27,.36,.5)*electric;
           totalEmissiveRadiance+=source*(.11+diffuseColor.rgb*1.9)*vOcclusion;
         `)
         .replace('#include <aomap_fragment>',`#include <aomap_fragment>
@@ -211,19 +215,20 @@ export function makeWeapons(scene, camera) {
     else for(let i=0;i<A.position.count;i++)b.i.push(off+i);
   }
   function box(g,c,x,y,z,w,h,d,bevel=.1,mat=metal,rx=0,ry=0,rz=0){
-    const geo=get([w,h,d,bevel].join(),()=>bevel>0?new RoundedBoxGeometry(w,h,d,1,bevel):new T.BoxGeometry(w,h,d));
+    const geo=get([w,h,d,bevel].join(),()=>bevel>0&&!(device.handheld&&Math.max(w,h,d)<4.5)?new RoundedBoxGeometry(w,h,d,1,bevel):new T.BoxGeometry(w,h,d));
     add(g,geo,c,x,y,z,rx,ry,rz,mat,bevel>0&&mat!==rubber&&mat!==light);
   }
   function tube(g,c,x,y,z,r,d,mat=metal,rx=0,ry=0,count=24,r2=r){
+    count=facets(count);
     const geo=get('c'+[r,r2,d,count].join(),()=>new T.CylinderGeometry(r2,r,d,count).rotateX(H));
     add(g,geo,c,x,y,z,rx,ry,0,mat);
   }
   function arc(g,c,x,y,z,r,t,mat=metal,rx=0,ry=0){
-    add(g,get('r'+[r,t].join(),()=>new T.TorusGeometry(r,t,6,28)),c,x,y,z,rx,ry,0,mat);
+    add(g,get('r'+[r,t].join(),()=>new T.TorusGeometry(r,t,facets(6),facets(28))),c,x,y,z,rx,ry,0,mat);
   }
   function hose(g,c,coords,r,mat=rubber){
     const curve=new T.CatmullRomCurve3(coords.map(a=>new V(...a)));
-    add(g,new T.TubeGeometry(curve,Math.max(12,coords.length*5),r,8,false),c,0,0,0,0,0,0,mat);
+    add(g,new T.TubeGeometry(curve,Math.max(12,coords.length*5),r,facets(8),false),c,0,0,0,0,0,0,mat);
   }
   function screw(g,x,y,z,r=.42,rx=-H,ry=0){
     const dir=new V(0,0,1).applyEuler(new T.Euler(rx,ry,0,'YXZ'));
@@ -276,7 +281,7 @@ export function makeWeapons(scene, camera) {
     pin(g,glow,x,y+.205,z,r*.78,.08,light)
   }
   function knurl(g,x,y,z,r,len,col,count=16){
-    const unit=get(['h',r,len,count].join(),()=>new T.CylinderGeometry(r,r,len,count,1,true).rotateX(H));
+    const unit=get(['h',r,len,count].join(),()=>new T.CylinderGeometry(r,r,len,facets(count),1,true).rotateX(H));
     for(let j=0;j<4;j++)add(g,unit,j%2?black:col,x,y,z+j*len*1.01,0,0,0);
   }
   // Reverse-stenciled part numbers are drawn onto distinct plaques.
@@ -970,8 +975,8 @@ export function makeWeapons(scene, camera) {
           float ember=texture2D(spark,rot*q*.5+.5).a;
           float life=1.-smoothstep(.09,.98,phase);
           float pulse=exp2(-abs(radius-.48+f*.09)*37.)*ion;
-          vec3 tint=mix(vec3(1.,.108,.007),vec3(.002,.39,1.),ion);
-          vec3 white=mix(vec3(1.,.73,.26),vec3(.41,.95,1.),ion);
+          vec3 tint=mix(vec3(1.,.108,.007),vec3(.43,.6,.92),ion);
+          vec3 white=mix(vec3(1.,.73,.26),vec3(.86,.94,1.),ion);
           vec3 c=tint*(heat*4.7+pulse+glare*.32)+white*(pow(heat,3.)*66.+ember*3.3);
           gl_FragColor=vec4(c,life);
           #include <tonemapping_fragment>
@@ -1260,5 +1265,14 @@ export function makeWeapons(scene, camera) {
     sway.set(0,0);update(0,{});
   }
   reset();
-  return {update,fire:fireShot,reset};
+  // The gun is drawn by its own camera, with its own field of view. Find the point of
+  // the world, a given distance ahead, that shares a pixel with the end of the barrel.
+  function muzzle(index,cam,out,depth=.9){
+    bursts[index].updateWorldMatrix(true,false);
+    out.setFromMatrixPosition(bursts[index].matrixWorld)
+      .applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix);
+    const lens=cam.projectionMatrix.elements;
+    return out.set(out.x/lens[0]*depth,out.y/lens[5]*depth,-depth).applyQuaternion(cam.quaternion).add(cam.position)
+  }
+  return {update,fire:fireShot,reset,muzzle};
 }

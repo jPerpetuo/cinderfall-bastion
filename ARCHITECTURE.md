@@ -1,20 +1,24 @@
 # Cinderfall Bastion · mapa do projeto
 
-FPS original de campanha para um jogador na fundição Ares, em Marte. A campanha atual tem cinco encontros e cinco tipos de inimigo. O jogador usa armas, salto duplo, dash e gancho. Os ataques têm sinais visuais de antecipação. A silhueta do oponente, a cabeça e o núcleo visível precisam continuar legíveis em movimento.
+FPS original de campanha para um jogador na fundição Ares, em Marte. A campanha atual tem cinco encontros e cinco tipos de inimigo. O jogador usa armas, salto duplo e dash. O gancho continua no código, sem tecla nem botão. Os ataques têm sinais visuais de antecipação. A silhueta do oponente, a cabeça e o núcleo visível precisam continuar legíveis em movimento.
 
 ## Da cena ao jogo
 
 | Etapa | Arquivos | Comportamento |
 | --- | --- | --- |
 | Autoria de personagens | `bestiary.py` | O Blender cria malhas, grupos, armaduras, pigmento, níveis de detalhe e superfícies emissivas. Salva `Bestiary.blend` e `bestiary.js`. |
-| Personagens do Blender | `bestiary.js` → `fiends.js` | `makeFiend` lê os buffers, monta os ossos, aplica pesos, variantes e animação procedural. A cena Blender não é carregada no navegador. |
-| Personagens procedurais | `beasts.js` | `makeBeast` constrói Hound e Weaver diretamente em JavaScript. |
+| Personagens do Blender | `bestiary.js`, `motion.js` → `reaper.js`, `fiends.js` | `makeFiend` monta o Reaper com 34 ossos e quatro influências por vértice, e o Warden com 31 ossos e duas. Os dois tocam os clipes de `motion.js`. O Seer mantém a animação procedural. A cena Blender não é carregada no navegador. |
+| Personagens procedurais | `beasts.js` e `arachnid.js` | `makeBeast` constrói Hound e Weaver diretamente em JavaScript. `arachnid.js` move o Weaver: cada garra fica presa a um ponto do mundo até a vez dela de dar o passo, e o corpo responde às patas. |
+| Pele dos personagens | `hide.js` | `flay` acrescenta dobras, fibra, grão de osso e umidade a partir da pose de repouso. `kindle` cuida dos órgãos emissivos. Inimigos e restos orgânicos de `storm.js` usam o mesmo relevo. |
 | Combate | `battle.js` e `tactics.js` | `createDemon` escolhe a fábrica do personagem e acrescenta o efeito de aparição. A batalha mantém estado, inimigos e encontros. |
+| Efeitos e destroços | `effects.js`, `breakage.js` e `fragment-physics.js` | Só mudam o que se vê. A exceção é a onda de fogo: `battle.js` pede `fx.wave.burning` antes de causar dano, para o fogo e o dano pararem no mesmo lugar. O Rapier move tanques quebrados e destroços soltos e não toca em jogador, inimigos ou tiros. |
+| Golpes no chão | `tactics.js` e `upheaval.js` | `tactics.js` avisa com névoa, conta o tempo e decide o dano. `upheaval.js` levanta as placas do piso, que copiam o acabamento de `deckTable` em `terrain.js` e voltam ao lugar, e faz crescer os espinhos do Reaper. Os espinhos machucam quem encosta e não bloqueiam o caminho. As poças de veneno do Weaver também ficam em `tactics.js`; o envenenamento é contado em `battle.js`. |
 | Movimento | `collision.js`, `tether.js` e `pointer.js` | Colisões, testes de trajetória, gancho e entrada de mouse. |
 | Ambiente | `bastion.py`, `blight.py`, `vessel.py` e seus dados gerados | Arquitetura, clima e destroços. Mantenha essas exportações separadas do bestiário. |
-| Renderização | `graphics.js`, `webgpu-visibility.js`, `temporal-gl.js`, `smaa.js` | Three.js r180 e WebGL 2 para a cena. WebGPU auxilia na geração de dados e no processamento temporal quando disponível. Há caminhos alternativos sem WebGPU. |
+| Renderização | `graphics.js`, `webgpu-visibility.js`, `temporal-gl.js`, `smaa.js` | Three.js r180 e WebGL 2 para a cena. WebGPU auxilia na geração de dados e no processamento temporal quando disponível. Há caminhos alternativos sem WebGPU. `lamps.js` distribui um conjunto fixo de luzes entre as luminárias exportadas por `bastion.py` e captura um reflexo por câmara. `surfaces.js` gera as texturas de chapa e piso. |
+| Celular | `device.js`, `touch.js` | `device.js` decide uma vez se o aparelho é de mão, ajusta a resolução ao ritmo de quadros e agrupa as cópias visíveis dos lotes. `touch.js` transforma os dedos em direção, mira e botões, e ajuda a mira só no toque. Entram no combate por `steer`, `press`, `trigger` e `mouse`, os mesmos caminhos do teclado e do mouse. |
 | Apresentação | `shell.html`, `game.js`, `screen.js`, `settings.js` | Menu, ciclo principal, opções e visor com layout vertical ou horizontal. |
-| Empacotamento | `build.cjs` | A versão offline incorpora tudo no HTML. A versão web usa `pages-loader.js`, código e quatro pacotes de dados com nomes derivados do conteúdo. Respeite a sintaxe de módulos já suportada pelo empacotador. |
+| Empacotamento | `build.cjs` | A versão offline incorpora tudo no HTML. A versão web usa `pages-loader.js`, código e cinco pacotes de dados com nomes derivados do conteúdo. Respeite a sintaxe de módulos já suportada pelo empacotador. |
 
 ## Onde uma mudança de rig pode quebrar a jogabilidade
 
@@ -27,7 +31,7 @@ FPS original de campanha para um jogador na fundição Ares, em Marte. A campanh
 
 | Comando | Escopo |
 | --- | --- |
-| `npm run rig:check -- --base=origin/integration` | Verifica o contrato do piloto e compara com a referência local da integração. Atualize a referência quando houver acesso ao remoto. |
+| `npm run rig:check -- --base=4b2b05f` | Compara a 3D-01 com o pacote anterior. A lista em `tools/rig.mjs` autoriza Reaper, Seer e Warden nessa base. O contrato de ossos, pesos, buffers e orçamentos continua obrigatório para todos. |
 | `npm run rig:export -- --base=origin/integration` | Executa o Blender numa pasta descartável, valida a saída e atualiza o pacote local se houver alterações. |
 | `npm test` | Gera `outputs/Cinderfall-Bastion.html` e roda simulações de campanha, colisões, movimento, rigs, HUD, áudio e entrada em Node. |
 | `npm run build:pages` | Além da cópia offline, grava e verifica a página, o script e os dados públicos. Reservado para a integração de versões jogáveis. |

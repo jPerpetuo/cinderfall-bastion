@@ -6,7 +6,7 @@ const root=process.argv[2]||'docs';
 const page=fs.readFileSync(root+'/index.html','utf8');
 const manifest=page.match(/<script type="application\/json" id="assets">([^<]+)<\/script>/)[1];
 const names=JSON.parse(manifest);
-assert.deepEqual(Object.keys(names).sort(),['bastion','bestiary','blight','vessel']);
+assert.deepEqual(Object.keys(names).sort(),['bastion','bestiary','blight','motion','vessel']);
 function read(url){
   assert(/^assets\/[a-z]+\.[a-f0-9]{16}\.(bin|js)$/.test(url),url);
   const bytes=fs.readFileSync(root+'/'+url);
@@ -27,7 +27,7 @@ const requests=new Set(),ctx={
 };
 (async()=>{
   await vm.runInNewContext('(async()=>{'+loader+'})()',ctx);
-  assert.equal(requests.size,4);
+  assert.equal(requests.size,5);
   for(const key of Object.keys(names)){
     const raw=fs.readFileSync(key+(key==='vessel'?'.json':'.js'),'utf8');
     const expected=JSON.parse(key==='vessel'?raw:raw.split('export const '+key+'=')[1].trim().slice(0,-1));

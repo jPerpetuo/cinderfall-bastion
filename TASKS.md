@@ -4,17 +4,30 @@ Ponto de partida jogável em [6a7a922](https://github.com/jPerpetuo/cinderfall-b
 
 | ID | Responsável | Estado | Entrega verificável |
 | --- | --- | --- | --- |
-| 3D-01 | Claude · `claude/3d-assets` | Pronta para começar | Reaper. Melhorar a modelagem e a deformação em ombros, cotovelos e mandíbula. Entregar gerador e pacote validados conforme [CLAUDE.md](CLAUDE.md). |
+| 3D-01 | Claude · `claude/3d-assets` | [PR #1](https://github.com/jPerpetuo/cinderfall-bastion/pull/1) integrado | Remodelar Reaper, Seer e Warden. Entregar gerador e pacote conforme o [contrato](ASSET_CONTRACT.md). |
 | OPT-01 | Codex · `codex/optimization` | Concluída | [HUD, carregamento, renderização e medições](PERFORMANCE.md) em 1080p. |
-| INT-01 | Codex · `integration` | Motor integrado | Verificar a entrega 3D-01 separadamente e repetir o teste com a nova geometria. |
-| 3D-02 | Arte e integração | Após a revisão de 3D-01 | Decidir quais melhorias devem passar para Seer e Warden. Tratar Hound e Weaver separadamente. |
+| INT-01 | Codex · `integration` | Integrada em `29226fe` | Validar a 3D-01 em uma cópia isolada, reproduzir a exportação e comparar os três inimigos com `4b2b05f` em 1080p High. Aguardar aprovação antes do merge e da publicação. |
+| 3D-02 | Arte e integração | PR #2 integrado em `1ef8359` | Hound e Weaver, montagem e luminosidade à distância. |
+| 3D-03 | Arte | PR #3 integrado em `c2dfd9e` | Reaper com garra, paredes e pacote de doze movimentos. |
+| INT-02 | Codex · `codex/reaper-motion` | Em teste | Reproduzir a animação de 34 ossos, sincronizar os ataques e gerar duas prévias offline. Aguardar o teste do jogador antes de promover a versão. |
+| FIS-01 | Codex · `codex/rapier-testes` | Em comparação | Integrar `b3451d2` à base de testes `3daded8`. Validar Reaper, cenário e tanques nos dois builds. Manter a produção intacta e aguardar aprovação para a integração. |
+| MOB-01 | Claude · `testes` | Em teste | Controles de toque, visor de celular e predefinição Mobile. Falta medir em aparelhos reais. Veja [PERFORMANCE.md](PERFORMANCE.md). |
+| INI-01 | Arte e integração | A fazer | Remodelagem, animação e efeitos dos inimigos, a partir do [feedback registrado](INIMIGOS.md). |
+| FX-01 | Codex · `codex/ramp-effects` | Em teste | Projetar avisos, fogo persistente e luz dos itens nos trechos conectados de piso. Conferir dano, saltos, mezaninos e atração da munição nas oito rampas nos dois builds. |
+
+## INT-02 · validação
+
+- A base com a arte nova usa `c2dfd9e`. Compare as paredes isoladamente entre `d0a8a34` e `f7bd3fa`. A comparação do motor usa a base com paredes, na mesma resolução e com o mesmo preset.
+- Rode `npm run rig:check -- --base=29226fe`, `npm test`, `npm run test:pages` e `npm run build`. O teste de animação cobre o vínculo com a malha e o teste da simulação compara o tocador ao de referência. Verifique os três cortes com jogador parado, passo, pulo e dash, os dois tiros, o freio da carga e a morte em diferentes pisos.
+- Para a revisão visual, observe a trajetória e o brilho dos arcos, a leitura do núcleo na guarda e no pouso, a transição interrompida por impactos e a cauda na queda. Ainda falta aprovação em GPU física. A experiência de fragmentos com Rapier permanece isolada.
 
 ## 3D-01 · critérios de aceite
 
 - A nova anatomia deve manter a identidade do Reaper, a leitura da guarda e da abertura para atacar o núcleo.
+- Verificar as três variantes do Reaper, as asas do Seer e a leitura dos olhos, núcleo, canhões e golpes do Warden. Observar a axila no salto, as trocas de nível de detalhe e a estabilidade de peças finas com TAA na Foundry e no Cryo Vault.
 - Comparar repouso, guarda, ataque, reação a impacto e queda. Registrar evidências disponíveis e o que ainda exige validação humana. Não afirmar que poses foram verificadas visualmente com base apenas no teste numérico.
-- O pacote deve ser reproduzível pelo gerador. Preservar o contrato, os limites por malha e os dados dos outros dois inimigos do Blender.
-- Entregar métricas por nível de detalhe, variação em bytes e resultados de `rig:check` e `npm test`. A integração avalia qualquer mudança na animação procedural.
+- Reproduzir o pacote com Blender 5.3.1 usando `npm run rig:export -- --base=4b2b05f`. Preservar ossos, pivôs, formato e limites por malha. Apenas `reaper`, `seer` e `titan` estão autorizados nessa base.
+- Entregar métricas por nível de detalhe, variação em bytes e resultados de `npm run rig:check -- --base=4b2b05f`, `npm test` e `npm run test:pages`. A integração avalia qualquer mudança na animação procedural.
 
 ## OPT-01 · comparação controlada
 

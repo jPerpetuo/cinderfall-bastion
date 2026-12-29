@@ -1,6 +1,7 @@
 import {bytes} from 'packed';
 import * as T from 'three';
 import {blight} from 'blight';
+import {flay} from 'hide';
 const tau=Math.PI*2,V=T.Vector3;
 
 // A rain seed denotes a collision, not a point on a moving camera rig.
@@ -30,7 +31,7 @@ void main(){
  age=fract(cycle);
  float wind=.292+.054*sin(hitTime*1.13+X.x*.136);
  float lava=exp(-.41*abs(q.x-13.48))*.73+smoothstep(12.,27.,-X.y);
- hue=mix(vec3(.44,.66,.95),vec3(1.46,.42,.125),min(1.,lava));
+ hue=mix(vec3(.20,.24,.28),vec3(.95,.30,.10),min(1.,lava));
  hue+=vec3(.62,.79,1.)*flash;
  vec3 base=vec3(X.x,h+.019,X.y);
  p=uv*2.-1.;
@@ -256,16 +257,23 @@ function dress(scene,m,cam,rnd,clock){
      vec3 scales=texture2D(bile,st+vec2(clots.r)*.044).rgb;
      diffuseColor.rgb*=clamp(1.+(clots.b-.5)*1.8+(scales.g-.5)*2.,.32,1.53);
      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.056,.003,.002),smoothstep(.58,.72,scales.r)*.79);
+     // Old remains: the blood has browned and only the torn face is still red.
+     float marrow=(1.-castIron)*smoothstep(.10,.30,vColor.g);
+     float clot=smoothstep(.36,.62,clots.g*.55+scales.b*.45);
+     vec3 rot=mix(vec3(.016,.004,.004),vec3(.105,.013,.008),clot)*(.55+1.6*dot(vColor.rgb,vec3(.8,.2,0.)));
+     vec3 dry=diffuseColor.rgb*vec3(.40,.31,.24);
+     diffuseColor.rgb=mix(rot,dry,max(marrow,castIron));
    `).replace('#include <roughnessmap_fragment>',`
      #include <roughnessmap_fragment>
-     roughnessFactor=clamp(.17+castIron*.25+clots.g*.17+(scales.r-.5)*.37,.16,.62);
+     roughnessFactor=clamp(.36+castIron*.12+clots.g*.20+(scales.r-.5)*.42,.24,.78);
    `).replace('#include <metalnessmap_fragment>',`
      #include <metalnessmap_fragment>
      metalnessFactor=.013+.76*castIron;
    `).replace('#include <normal_fragment_maps>',`
      #include <normal_fragment_maps>
-     normal=normalize(normal+(clots-.5)*vec3(.41,.36,.31));
-   `)
+     normal=normalize(normal+(clots-.5)*vec3(.24,.22,.19));
+   `);
+   flay(s,'dermis','float mineral=marrow,forged=castIron,living=(1.-castIron)*(1.-marrow),soak=.38;')
  };
  function unpack([raw,rgb,faces]){
 
@@ -283,7 +291,7 @@ function dress(scene,m,cam,rnd,clock){
  const instances={nest:[],hook:[],arm:[],bones:[]};
  const ironDrops=[];
  const plane=new T.PlaneGeometry(1,1),decals=new Map();
- const transfer=vertical=>new T.MeshStandardMaterial({map:bloodMap(rnd,vertical),transparent:true,
+ const transfer=vertical=>new T.MeshStandardMaterial({map:bloodMap(rnd,vertical),color:0x58433e,transparent:true,
     depthWrite:false,roughness:.197,metalness:.063,normalMap:m.steel.normalMap,normalScale:new T.Vector2(.23,.22),
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
  const spray=transfer(true),pool=transfer(false);
@@ -418,7 +426,7 @@ function makeTracks(scene,clock,flash){
      float d=distance(cameraPosition,center);
      if(d>23.)return;
      float hot=clamp(.85*exp(-.46*abs(q.x-13.48))+smoothstep(13.,25.,-mark.y),0.,1.);
-     light=mix(vec3(.53,.76,1.09),vec3(1.65,.48,.118),hot)+flash*.92;
+     light=mix(vec3(.24,.29,.34),vec3(1.1,.34,.09),hot)+flash*.92;
      st=uv*2.-1.;alpha=rain*(1.-smoothstep(11.,23.,d));
      int id=gl_InstanceID%22;
      if(id==0){

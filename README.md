@@ -8,7 +8,7 @@ For web playtests, open [Cinderfall Bastion](https://jperpetuo.github.io/cinderf
 
 ### Tether and survival
 
-Aim at solid terrain within 52 metres. Tap **F** to fire. Steer with **WASD** while the reel pulls you in. Press **F** again to detach, **Space** to jump off with your momentum, or **Shift** to cancel into a dash. The chain releases when you reach the anchor or the line is obstructed. Closed arena seals and explosive tanks cannot hold a hook.
+The grappling hook is parked. Its code, cable and sounds stay in the game, but no key or button fires it. Send the `Hook` action from `press` in battle.js to bring it back.
 
 The translucent readout in the lower right shows ammunition, dash charges and armor. Choose **Settings → Aim → Visor layout → Horizontal** for a single row. The crosshair stays centered in either layout.
 
@@ -16,8 +16,8 @@ Red veins at the edge of the visor indicate damage. As your condition worsens, o
 
 ### Motion and combat
 
-- The Reaper and Warden plant their feet using a two-bone solve driven by distance travelled. Landings compress the body and disturb the wet deck. Short leaps follow a lower arc with clearance for the camera.
-- Head tracking, banked turns and delayed motion in the Seer's tail and wings follow the direction and speed of each action. The Warden braces before the slam. Each volley produces a separate recoil.
+- The Reaper's running cycle follows distance travelled. The Warden plants its hooves by the same rule. A leg solver adapts both to slopes. Landings compress the body and disturb the wet deck. Short leaps follow a lower arc with clearance for the camera.
+- Head tracking, banked turns and delayed motion in the Seer's tail and wings follow the direction and speed of each action. The Warden braces before the slam and before each shell. The gun slides back when it fires.
 - The shotgun unlocks, opens, ejects the spent pair and seats new rounds. The plasma rifle alternates actuators and cools through moving vents. The arms react to the stock, breathing, footfalls, dashes and damage direction.
 - The overhead inspection cranes reach a sequence of stops, move their hydraulic rods and sweep light across the steel. Pressure doors retract into wall pockets as you clear each arena.
 
@@ -33,14 +33,25 @@ A run takes you through five encounters with 15 total enemies. You start in the 
 | Look and fire | Mouse and left button. Hold to keep firing. |
 | Jump and double-jump | Space, then Space again in the air |
 | Dash or air-dash | Shift or right mouse button |
-| Fire or detach hook | F |
-| Jump off the tether | Space |
 | Equip the twin shotgun | 1 |
 | Equip the plasma rifle | 2 |
 | Swap weapons | Q or mouse wheel |
 | Pause and release the pointer | Esc or P |
 | Mute | M |
 | Aim without pointer capture | Arrow keys or drag with the mouse |
+
+On a phone or tablet the game starts with thumb controls and the Mobile preset. Hold the device sideways.
+
+| Action | Touch |
+| --- | --- |
+| Move | Left thumb, anywhere on the left side |
+| Look | Right thumb, anywhere on the right side |
+| Fire | Hold the large button. Drag from it to keep aiming. |
+| Jump, dash, swap weapon | Smaller buttons around it. Dragging from them also aims. |
+| Ammo and dash charges | Rings around the fire and dash buttons |
+| Pause | Top right corner |
+
+Aim assist slows the view over a visible enemy and leans towards it while you fire or steer. Turn it off in Settings, Aim. On iPhone, use Share and Add to Home Screen to play without the browser bars. Add `?mobile` or `?desktop` to the address to force either mode.
 
 Red pressure vessels appear in all three arenas. Fire at one from a safe distance to catch nearby attackers in the explosion. Within 4.3 meters the blast can hurt you. A direct dash breaks the vessel while your dash protection is active. Enemy projectiles also detonate tanks.
 
@@ -53,11 +64,11 @@ Red pressure vessels appear in all three arenas. Fire at one from a safe distanc
 
 | Enemy | Veteran health | What to watch | Counter |
 | --- | ---: | --- | --- |
-| Reaper | 670 | Crossed guard, shoulder charge, leap and two-part sweep | Dodge across the locked charge line. A collision can stagger the attacker. Wait for the second swing before closing. |
+| Reaper | 670 | Guard, charge, leap, double sweep, claw waves and paired gland shots | Step sideways for a vertical cut, jump over a horizontal cut and dash across a diagonal or jump over its low tip. Wait for the second swing before closing. |
 | Seer | 480 | Forked salvos, delayed aimed bolt and a burning ground circle | Break line of sight with machinery, then move off the burning floor. |
 | Hound | 535 | Fast quadruped with a low charge, pounce and paired slashes | Wait for the pounce to commit, dash sideways and punish the landing. |
-| Weaver | 755 | Eight-legged flanker with violet salvos, floor traps and a close guard | Move out of the marked area and use plasma to break its guard. |
-| Warden | 3,320 | Wide volleys, heavy charges, leaps and a raised-arm slam | Jump the expanding shock front. Use the elevated side decks and fire into the core during recovery. |
+| Weaver | 755 | Eight-legged flanker that pounces, spits venom and guards up close | Sidestep the spit, stay out of the pools and use plasma to break its guard. |
+| Warden | 3,320 | Explosive shells from the arm gun, heavy charges, leaps and a raised-arm slam | Step across the line of fire when the gun comes up. Jump the wall of fire or stand behind cover, where it dies. Use the elevated side decks and fire into the core during recovery. |
 
 Recruit, Veteran and Inferno change health, speed and incoming damage. Death offers a checkpoint restart at the beginning of the current encounter. Progress lasts for the current session. Preferences persist when browser storage is available.
 
@@ -71,12 +82,14 @@ Settings apply immediately. Press **P** to change them during a run. The footer 
 
 | Preset | Render scale | Anti-aliasing | World shadows | Reflection | Fog | Rain | Particles |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| Mobile | About 1.8 pixels per point, adaptive | SMAA | 512 | Environment | Low | 30% | 30% |
 | Low | 65% | SMAA | 512 | Environment | Low | 30% | 30% |
 | Medium | 85% | Camera TAA | 1024 | Environment | Medium | 60% | 55% |
 | High | 100% | TAA + adaptive sharpening | 1024 | Screen space and environment | Medium | 80% | 75% |
 | Ultra | 100% | Hybrid | 2048 | Screen space and environment | High | 100% | 100% |
 
 - **Graphics** defaults to High and a 60 FPS cap on a 1080p display. Choose Display sync to remove the game cap. The browser still schedules presentation, so actual refresh depends on the monitor and system. The render scale adjusts each dimension from 50% to 100%. Very large displays start at a lower scale to limit GPU load. Internal targets are capped at 8.3 million pixels and 8192 on the longest side. The HUD is separate.
+- **Adaptive resolution** lowers the render scale when the frame rate drops and raises it again when there is room. It is on by default in the Mobile preset. **Model detail** at Reduced starts enemies and fittings one level lower and draws only the copies in view. Mobile and Low use it.
 - **Hybrid** combines 4× MSAA and temporal reconstruction on supported hardware. The other choices are Off, SMAA, TAA, and MSAA 4×. The active readout shows sampling supported by the driver. Detail sharpening is independent. For more headroom, turn off WebGPU motion vectors to use camera reprojection, then try Medium. The game keeps the chosen scale during combat.
 - **Atmosphere** controls shadow size, contact shadows, wet reflections, fog, rain, embers, lightning, bloom and camera motion blur. Rain falls in the main foundry. The covered vaults have ash, runoff and sheltered sound. Presets leave the lightning preference and motion blur switch alone.
 - **Audio** offers three independent levels. Adjusting a slider in the menu plays a brief sample. M toggles mute in combat.
@@ -91,7 +104,7 @@ Use [AGENTS.md](AGENTS.md) for the branch and worktree setup, [TASKS.md](TASKS.m
 
 Install Node.js 24 and run `npm install --ignore-scripts --no-package-lock` once for Three.js r180. Run `npm run build` to produce the self-contained `outputs/Cinderfall-Bastion.html` for offline play. Run `npm run test:pages` to create a staging build in `work/site` and verify every asset against its source.
 
-For integration, `npm run build:pages` generates the offline HTML, the Pages shell, a versioned engine script and four independently cached geometry packs in `docs/assets/`. Commit the complete `docs/` release. Serve it over HTTP(S) using a browser with WebGL 2 and DecompressionStream. The static host needs no special headers. The loader fetches the packs in parallel, decompresses them with the browser's gzip stream and maps their aligned binary slices directly into typed arrays. Procedural sound and texture generators remain part of the engine. Old hash-named packs can remain available while previous HTML entries age out.
+For integration, `npm run build:pages` generates the offline HTML, the Pages shell, a versioned engine script and five independently cached asset packs in `docs/assets/`. Commit the complete `docs/` release. Serve it over HTTP(S) using a browser with WebGL 2 and DecompressionStream. The static host needs no special headers. The loader fetches the packs in parallel, decompresses them with the browser's gzip stream and maps their aligned binary slices directly into typed arrays. Procedural sound and texture generators remain part of the engine. Old hash-named packs can remain available while previous HTML entries age out.
 
 
 The separate offline source archive includes the game modules, all baked game data and Three.js r180 with its MIT license. Run `node build.cjs` inside the extracted source directory to create `outputs/Cinderfall-Bastion.html`. The build uses a recent Node.js installation and needs no package downloads. The builder links the engine and the game into one inline script. Opening the result directly avoids web server, import map and module resolution dependencies.
@@ -121,7 +134,7 @@ The central court measures 60 by 68 metres. The two 32 by 44 metre vaults connec
 
 Bastion exports 320 linked placements and 978,944 triangles across the architecture kit, including the additive detail layers. This is a scene inventory. The visible triangle count changes with position, visibility, effects, enemies and weapons. The renderer groups immutable instances by sector, casting and detail band. Distance checks with hysteresis suppress distant fasteners. Closed bulkheads hide the rooms and corridors beyond. The static Blender stage includes the walking surfaces and a reference pose for the furnace. The runtime builds the contact surfaces, working gates, moving cranes, flow shaders, decals and iris animation separately.
 
-The Blender-authored Reaper, Seer and Warden use 20, 18 and 22 bones respectively. Blender bakes local occlusion into the skin pigment. The runtime animates jaw movement, breath, strikes, stagger, exposed organs, claws, wings, grafts and constrained collapse. The three skin levels use 94,600, 24,300 and 7,500 triangles per character. The radiant organ mesh retains its geometry at all distances. Damage uses joint-following head and core spheres and a stack of body volumes. The hit silhouette is approximate.
+The Blender exports use 20, 18 and 31 bones for the Reaper, Seer and Warden. The game uses the 34-bone Reaper from `motion.js` with four weights per vertex and twelve clips. The Warden plays ten clips from the same file. See [animation notes](animation/README.md). Blender bakes local occlusion into the skin pigment. The runtime animates jaw movement, breath, strikes, stagger, exposed organs, claws, wings, grafts and constrained collapse. The three skin levels use 94,600, 24,300 and 7,500 triangles per character. The radiant organ mesh retains its geometry at all distances. Damage uses joint-following head and core spheres and a stack of body volumes. The hit silhouette is approximate.
 
 The Hound and Weaver are built from joint-weighted muscle, tendon, chitin and organ surfaces in `beasts.js`. A shared bind-space shader reveals each enemy through a glowing fracture over 650 milliseconds. The Hound has 36,818 triangles up close and 5,210 at distance. The Weaver ranges from 34,162 to 5,634. Each species has three detail levels.
 
@@ -135,12 +148,13 @@ The Hound and Weaver are built from joint-weighted muscle, tendon, chitin and or
 | terrain.js, foundry.js | Walkable decks, geometry batching, architecture, articulated cranes, reactor, ventilation machinery and animated molten metal |
 | weapons.js, fiends.js, beasts.js | Generated meshes, bone weights, skinned enemy rigs, constrained ragdolls, inverse kinematics, spring recoil, mechanical reloads and shell ejection |
 | bastion.py, bastion.js, architecture.js | Linked Blender stage, local occlusion, packed meshes, sector visibility, surface shaders and detail bands |
-| bestiary.py, bestiary.js, fiends.js | Blender body generation, compact geometry, rigs, deformation and reactive wounds |
+| bestiary.py, bestiary.js, motion.js, reaper.js, fiends.js | Blender body generation, compact geometry, rigs, deformation and reactive wounds |
 | blight.py, blight.js, storm.js | Environmental damage, instanced precipitation, splash crowns, ripples, lightning and ash |
 | webgpu-visibility.js, clarity.js, temporal-gl.js, smaa.js | Multisampled visibility, motion, temporal reconstruction and contrast-adaptive sharpening |
 | graphics.js, compression.js | WGSL compute texture synthesis, PBR materials and environment, shadow maps, GLSL lighting passes, deck reflections, atmospheric scattering, bloom and tone mapping |
-| effects.js, equipment.js, sound.js | Pooled impact geometry, embers, projectiles, stains, pickups, Web Audio synthesis, spatial panning and room response |
-| vessel.py, vessel.json, breakage.js | Fractured pressure-vessel mesh, instance batches, ray contacts, detonation and spinning debris |
+| upheaval.js | Deck plates that break loose and settle back, and the thorns that grow through them |
+| effects.js, equipment.js, sound.js | Pooled impact geometry, blood, fire wave, embers, projectiles, stains, pickups, Web Audio synthesis, spatial panning and room response |
+| vessel.py, vessel.json, breakage.js | Fractured pressure-vessel mesh, instance batches, ray contacts, detonation, loose shards, rubble and flesh |
 
 Three.js shades the arena and the viewmodel with WebGL 2. The renderer requests 4x MSAA on the color targets only for Hybrid and MSAA modes. Mipmapped PBR textures use up to 16x anisotropy, with separate sampling bias for base color, normals and material response. Cutout materials use alpha-to-coverage on multisampled targets. The arena uses one texel-stabilized PCF shadow map at 512, 1024 or 2048 pixels and adds a separate 1024 map for gun self-shadows only on the highest shadow setting. Sector culling skips sealed rooms. The camera transform is shared across immutable batches. Steel roughness and metallic response share mipmapped BC1 blocks on supported drivers. Uncompressed fallback textures retain the same channels. The custom SMAA path uses luminance edge detection, line-end searches, analytical coverage estimates and a neighborhood blend.
 
@@ -173,6 +187,7 @@ Run `node aa-test.cjs default noaa cpu` for deterministic camera positions, meta
 | `node motion-test.cjs` | 1080p Ultra checks of weapon timing, foot spray, camera clearance, attacks, gates and crane movement |
 | `node bastion-test.cjs` | Gallery and lock traversal, viewpoints, attack selection, hazard timing, line of sight, routing and stagger |
 | `node enemy-audio-test.cjs` | 33-second offline stereo render, clip variety, panning, occlusion and gain. Add `--fallback` to disable the background worker. |
+| `node touch-test.cjs` | No browser required. Thumb stick, multi-touch, aim assist, adaptive resolution and packed batches |
 | `node pointer-test.cjs --browser` | Synthetic input rates, browser pointer capture, warp rejection and fallback behavior |
 | `node options-test.cjs` | All graphics and audio controls, presets, filter switching, mouse counts, 30 FPS cap, local storage and reset |
 | `node bestiary-test.cjs` | All five enemy rigs, near and distant meshes, attack poses, finite bone transforms and lightning |

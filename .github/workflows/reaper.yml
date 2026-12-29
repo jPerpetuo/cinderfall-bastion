@@ -1,0 +1,118 @@
+name: Reaper preview
+on:
+  push:
+    branches: [codex/reaper-motion]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+      - run: npm run rig:check -- --base=29226fe
+      - run: npm run build
+      - run: npm test
+      - run: npm run test:pages
+      - run: git -c core.whitespace=cr-at-eol diff --check c2dfd9e HEAD
+      - name: Compare pose update cost with merged art
+        run: |
+          mkdir -p work/baseline
+          git archive c2dfd9e | tar -x -C work/baseline
+          ln -s "$GITHUB_WORKSPACE/node_modules" work/baseline/node_modules
+          (cd work/baseline && npm run build)
+          node tools/reaper-cpu.cjs work/baseline/outputs/Cinderfall-Bastion.html outputs/Cinderfall-Bastion.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cinderfall-Reaper
+          if-no-files-found: error
+          path: outputs/Cinderfall-Bastion.html
+  compare:
+    if: contains(github.event.head_commit.message, '[profile]')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - before: c2dfd9e
+            after: HEAD
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.56.1
+      - name: Build both snapshots
+        run: |
+          for revision in ${{ matrix.before }} ${{ matrix.after }}; do
+            mkdir -p work/$revision
+            git archive "$revision" | tar -x -C work/$revision
+            ln -s "$GITHUB_WORKSPACE/node_modules" "work/$revision/node_modules"
+            (cd "work/$revision" && npm run build)
+          done
+      - run: node tools/reaper-profile.cjs work/${{ matrix.before }}/outputs/Cinderfall-Bastion.html work/${{ matrix.after }}/outputs/Cinderfall-Bastion.html
+  audio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.56.1
+      - run: node audio-test.cjs
+      - run: node enemy-audio-test.cjs
+      - run: node enemy-audio-test.cjs --fallback
+  startup:
+    if: contains(github.event.head_commit.message, '[startup]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.56.1
+      - run: npm run test:pages
+      - run: node tools/startup.cjs work/site
+  combat:
+    if: contains(github.event.head_commit.message, '[combat]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        script: [bestiary-test.cjs, bastion-test.cjs, impact-test.cjs]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.56.1
+      - run: npm run build
+      - run: node ${{ matrix.script }}
+        env:
+          QA_SMALL: '1'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures-${{ matrix.script }}
+          path: work/*.jpg
+          if-no-files-found: ignore
