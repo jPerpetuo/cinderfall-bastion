@@ -920,6 +920,20 @@ for s in (-1,1):
     for j in range(6):
         panel(1,s*2.213,12.533+j*.418,.249,1.609,.171,.257)
     wire(7,[(s*3.301,14.462,.922),(s*3.12,12.043,1.111),(s*2.57,11.511,1.201),(s*1.811,11.113,1.239),(s*1.287,11.357,1.207),(s*.333,14.711,1.039)],.074)
+    # Counterweight guides: polished rams, gland flanges and a stack of cast weights.
+    x=s*2.30
+    for y,r in ((9.62,.30),(9.80,.26),(11.95,.24),(12.10,.29)):flange(2,(x,y,.62),(0,1,0),r,.14,22)
+    tube(1,(x,9.55,.62),(x,12.0,.62),.20,14);tube(3,(x,12.0,.62),(x,15.3,.62),.095,12)
+    for k in range(5):panel(0,s*1.02,9.98+k*.27,.40,.46,.235,.30,.05,.02)
+    pipe(12,[(x-s*.24,9.75,.70),(x-s*.42,9.75,.70),(x-s*.42,13.2,.70),(x-s*.10,13.2,.70)],.036,.12,9)
+    for y in (10.4,11.3,12.4):box(1,x-s*.42,y,.66,.13,.05,.10,.008)
+    for k in range(9):
+        for u in (-.09,.09):bolt(s*3.42+u,9.9+k*.66,.84,.026)
+    for k in range(13):bolt(s*(.25+k*.285),8.93,.70,.030);bolt(s*(.25+k*.285),7.95,.70,.030)
+    for k in range(12):bolt(s*(.2+k*.31),15.70,.36,.032)
+# Ribs across the lintel and a sagging bundle under it.
+for k in range(9):panel(2,-3.2+k*.8,12.9,.16,.09,4.4,.07,0,.012)
+for q,r in ((0,.042),(1,.030),(2,.034)):wire(7,[(-3.6,7.66-q*.03,.86+q*.07),(-1.9,7.52-q*.05,.90+q*.07),(0,7.58-q*.02,.88+q*.07),(1.7,7.50-q*.06,.90+q*.07),(3.6,7.66-q*.03,.86+q*.07)],r,8)
 finish()
 
 start('Chiller roof')
@@ -1097,6 +1111,38 @@ for s in (-1,1):
         tie(12,x,y,1.946,.549)
     wire(7,[(x,23.147,2.016),(x+s*1.576,21.116,2.382),(x+s*1.743,19.013,2.692),(x+s*1.826,18.221,3.764),(x+s*1.948,14.349,3.811)],.114)
     panel(DEAD,2.857*s,17.58,3.677,.182,.907,.122)
+# Everything below changes the outline: ribs, galleries, ladders and rigging against the sky.
+for y,w,d,e in ((14.62,7.5,6.9,0),(21.35,5.9,5.7,-.9)):
+    x=0 if y<18 else -.618
+    panel(1,x,y,e,w,.14,d)
+    for h in (.52,1.02):
+        for s in (-1,1):
+            panel(2,x,y+h,e+s*d*.5,w,.055,.055);panel(2,x+s*w*.5,y+h,e,.055,.055,d)
+    for i in range(6):
+        for s in (-1,1):panel(2,x-w*.5+w*i/5,y+.5,e+s*d*.5,.06,1.02,.06)
+for i in range(5):
+    panel(2,-2.9+i*1.45,7.4,3.28,.30,13.6,.34)
+    if i<4:
+        for j in range(5):panel(0,-2.17+i*1.45,2.1+j*2.55,3.24,.84,1.7,.12)
+for s in (-1,1):
+    for j in range(4):panel(2,s*3.44,7.4,-2.1+j*1.45,.26,13.6,.28)
+    bar(1,(s*3.2,9.9),(s*4.35,14.5),.24,.5,1.9);bar(1,(s*3.2,9.9),(s*4.35,14.5),.24,.5,-1.7)
+    # Down pipes with offsets.
+    wire(12 if s>0 else 2,[(s*2.55,15.9,3.72),(s*2.55,12.2,3.72),(s*2.15,11.6,3.72),(s*2.15,5.3,3.72),(s*2.55,4.7,3.72),(s*2.55,0,3.72)],.17,7)
+# Lattice mast, with stays down to the parapet.
+for u,v in ((-1,-1),(1,-1),(1,1),(-1,1)):
+    tube(1,(-.62+u*.62,27.7,-1.5+v*.62),(-.62+u*.10,32.6,-1.5+v*.10),.055,5)
+    tube(1,(-.62+u*.1,31.6,-1.5+v*.1),(-.62+u*2.5,27.6,-.91+v*2.3),.026,4)
+for j in range(5):
+    y=27.8+j*.93;k=.62-.52*(y-27.7)/4.9
+    for u,v,a,b in ((-1,-1,1,-1),(1,-1,1,1),(1,1,-1,1),(-1,1,-1,-1)):
+        tube(1,(-.62+u*k,y,-1.5+v*k),(-.62+a*(k-.09),y+.9,-1.5+b*(k-.09)),.028,4)
+for y,l in ((29.7,1.5),(31.0,1.1),(32.1,.7)):panel(1,-.62,y,-1.5,l*2,.07,.07)
+lathe(2,(1.1,28.9,-2.6),(.45,.55,.7),[(-.1,.12),(0,.55),(.12,.86),(.17,.90),(.13,.84),(.02,.5)],12)
+# Ladder cage up the chimney.
+for s in (-1,1):panel(2,2.611+s*.24,23.4,2.16,.05,11.4,.05)
+for i in range(19):panel(2,2.611,18.0+i*.6,2.16,.48,.04,.04)
+for y in (19.6,22.4,25.0,27.9):tube(1,(2.611,y,1.027),(2.611,y+.16,1.027),1.13-.03*(y-18),12)
 finish()
 
 fine=True
@@ -1114,6 +1160,28 @@ for s in (-1,1):
     panel(2,-4.913,1.171,z,.211,2.131,.471)
     panel(5,-4.918,.643,z*1.287,.116,.415,.107)
 wire(7,[(i-4.985,-2.1*sin(pi*i/10),-.672) for i in range(11)],.068,6)
+level(1)
+for s in (-1,1):
+    z=s*1.056
+    # Riveted gussets at every node and a walkway rail on the outside.
+    for j in range(7):
+        x=min(4.8,max(-4.8,-5+j*1.666));y=1.94 if j%2==0 else .36
+        panel(2,x,y,z+s*.115,.52,.34,.03,.09,.008)
+        for u in (-.17,-.06,.06,.17):
+            with Place(x+u,y,z+s*.13,0 if s>0 else pi):bolt(0,0,0,.022)
+    for y in (2.75,3.15):tube(2,(-5,y,z*1.05),(5,y,z*1.05),.024,6)
+    for j in range(6):tube(2,(-4.5+j*1.8,2.3,z*1.05),(-4.5+j*1.8,3.16,z*1.05),.026,6)
+# Idlers carry the belt, heaped with ore, between the two trusses.
+for j in range(10):
+    x=-4.5+j
+    tube(1,(x,.60,-.40),(x,.60,.40),.085,9);panel(0,x,.42,0,.10,.24,.95)
+panel(7,0,.70,0,10.0,.03,.92)
+ore=random.Random(77)
+for j in range(34):
+    x=-4.85+j*.294;r=ore.uniform(.09,.20)
+    lathe(6 if j%3 else 0,(x,.70,ore.uniform(-.24,.24)),(ore.uniform(-.3,.3),1,ore.uniform(-.3,.3)),[(-.02,r*.9),(r*.55,r),(r*1.1,r*.45)],5)
+for x in (-3.33,3.33):
+    for z in (-.78,.78):hoist(x,-.1,-1.1,z,z<0)
 finish()
 
 fine=False
@@ -1139,6 +1207,23 @@ for x in (-3,-1,1,3):
 for y in (18.3,18.786):tube(12,(-4,y,2.431),(4,y,2.431),.036,6)
 for i in range(21):panel(2,-.081,19.047+i*.284,1.367,.59,.041,.049)
 for s in (-1,1):panel(1,s*.292-.081,21.911,1.339,.067,6.344,.062)
+for i in (-1,1):
+    x=i*1.874
+    # Domed cap with a relief stack, plate seams, staves and a railed ring.
+    lathe(1,(x,25.18,-.512),(0,1,0),[(0,1.20),(.10,1.18),(.30,.98),(.44,.62),(.48,.30),(1.25,.27),(1.28,.40),(1.42,.40),(1.44,.20)],20)
+    for k in range(20):
+        a=k*pi/10
+        tube(11 if k%2 else 1,(x+1.765*cos(a),14.3,-.512+1.765*sin(a)),(x+1.70*cos(a),23.6,-.512+1.70*sin(a)),.055,5)
+    for y in (16.3,20.6):
+        lathe(2,(x,y,-.512),(0,1,0),[(-.05,1.76),(-.05,2.28),(.03,2.28),(.03,1.76)],24,False)
+        for h in (.5,.95):torus(2,(x,y+h,-.512),(0,1,0),2.25,.026,24,4)
+        for k in range(12):
+            a=k*pi/6+.2
+            tube(2,(x+2.25*cos(a),y,-.512+2.25*sin(a)),(x+2.25*cos(a),y+.96,-.512+2.25*sin(a)),.028,5)
+        for k in range(8):
+            a=k*pi/4
+            tube(1,(x+1.72*cos(a),y-.62,-.512+1.72*sin(a)),(x+2.22*cos(a),y-.04,-.512+2.22*sin(a)),.045,5)
+    pipe(12,[(x-i*.9,25.0,.20),(x-i*.9,26.3,.20),(x-i*1.874,26.3,.20),(x-i*1.874,24.2,.20)],.14,.3,10)
 finish()
 
 
@@ -1307,6 +1392,15 @@ for j in (-1,1):
     for y in (4.20,4.33):
         for k in (-1,1):bolt(j*1.811+k*.095,y,-.0,.018)
 level(1)
+# Pressed pans between the beams close the soffit of the passage below.
+for k in range(4):
+    for x in (-1.24,0,1.24):
+        with Place(x,3.708,-1.95-k*2.0,rx=pi/2):
+            panel(11,0,0,.012,1.16,1.70,.034,.09,.012)
+            panel(0,0,0,.030,.94,1.48,.008,.07,.003)
+            for u in (-.24,.24):box(1,u,0,.042,.05,1.36,.022,.006)
+            for u in (-.51,.51):
+                for v in (-.76,0,.76):bolt(u,v,.028,.017)
 # Floor beams with web stiffeners, slung conduits and a drain under the lid.
 for k in range(4):
     z=-.95-k*2.0
@@ -1334,8 +1428,67 @@ for j in (-1,1):
         tube(0,(4.025*j,.145,z),(4.025*j,.168,z),.054,8)
         tube(3,(4.025*j,.168,z),(4.025*j,.181,z),.035,6)
 finish()
+# Nine metres of framed bays: pressed plate, louvres and a valve bay, up to 17 cm deep.
+def framed_bays(place,shift):
+    with place:
+        panel(2,0,.15,.05,8.98,.30,.14,0,.03)
+        panel(1,0,3.57,.05,8.98,.19,.13,0,.02)
+        for i in range(5):
+            x=-4.4+2.2*i
+            panel(1,x,1.87,.055,.20,3.22,.17,0,.028)
+            panel(2,x,1.87,.145,.09,3.10,.03,0,.008)
+        for i in range(4):
+            x=-3.3+2.2*i;k=(i+shift)%3
+            surround(11,x,1.87,-.01,.075,1.96,3.16,.10,.16,.018)
+            if k==0:
+                # Louvred intake over a dark duct.
+                for q in range(15):
+                    with Place(x,.52+q*.193,.026,rx=-.62):panel(1,0,0,0,1.74,.17,.014,0,.004)
+                for u in (-.44,.44):box(2,x+u,1.87,.062,.035,2.9,.02,.006)
+            elif k==1:
+                # Pressed plate with a cross brace and a bolted cover.
+                panel(1,x,1.87,.008,1.74,2.94,.03,.11,.012)
+                for u in (-1,1):bar(2,(x-.80*u,.52),(x+.80*u,3.22),.085,.03,.034)
+                panel(4,x,1.87,.055,.62,.62,.05,.12,.014)
+                panel(1,x,1.87,.088,.40,.40,.03,.08,.01)
+            else:
+                # Valve bay.
+                panel(0,x,1.87,.006,1.74,2.94,.02,.05,.006)
+                for u,r,c in ((-.62,.052,2),(-.44,.036,12),(.60,.060,1)):
+                    tube(c,(x+u,.33,.078),(x+u,3.44,.078),r,12)
+                panel(11,x+.08,2.42,.045,.56,.74,.09,.05,.016)
+                panel(1,x+.08,2.42,.095,.42,.58,.02,.04,.006)
+    level(1)
+    with place:
+        for u,r,c in ((3.36,.030,7),(3.29,.022,12),(3.225,.026,7)):tube(c,(-4.46,u,.115),(4.46,u,.115),r,10)
+        for i in range(9):box(2,-4.0+i*1.0,3.29,.12,.05,.24,.075,.008)
+        for i in range(4):
+            x=-3.3+2.2*i;k=(i+shift)%3
+            if k==2:
+                handwheel(4,x+.60,1.35,.135,.125,.014,24)
+                for y in (.62,2.05,3.0):
+                    for u,r in ((-.62,.052),(-.44,.036),(.60,.060)):flange(3,(x+u,y,.078),(0,1,0),r+.022,.05,18)
+                gauge(x+.08,1.72,.10,.095)
+                pipe(12,[(x-.44,1.72,.078),(x-.18,1.72,.078),(x+.01,1.72,.078)],.016,.05,8)
+                for q in range(6):box(0,x+.08,2.24+q*.07,.108,.32,.03,.012,.004)
+            if k==1:
+                for a in range(8):bolt(x+.25*cos(a*pi/4+.39),1.87+.25*sin(a*pi/4+.39),.077,.021)
+                box(5,x,1.87,.106,.20,.05,.008,.002)
+    level(2)
+    with place:
+        for i in range(5):
+            for y in (.42,1.15,1.87,2.59,3.12):
+                for u in (-.072,.072):bolt(-4.4+2.2*i+u,y,.138,.014)
+        for i in range(4):
+            x=-3.3+2.2*i
+            for u in (-.93,.93):
+                for y in (.45,1.40,2.34,3.29):bolt(x+u,y,.071,.018)
+        for i in range(22):bolt(-4.3+i*.41,.22,.112,.020)
 start('Air recuperator')
-panel(0,0,1.833,-4.5,7.9,3.666,9)
+panel(0,0,1.833,-4.5,7.7,3.666,9)
+# Both flanks line a passage. Nothing stands further out than 4.03, inside the collision wall.
+for side in (-1,1):framed_bays(Place(side*3.85,0,-4.5,side*pi/2),side>0)
+level(0)
 for j in (-1,1):
     panel(1,j*3.71,1.831,.033,.359,3.61,.207,.114,.023,2)
     panel(4,j*3.71,2.94,.103,.486,.799,.285,.086,.033,12)
@@ -1349,6 +1502,13 @@ for j in (-1,1):
     panel(7,3.71*j,2.39,.141,.177,.43,.068,.052)
     panel(DEAD,3.71*j,2.39,.189,.07,.29,.043,.03)
 finish()
+# Closes the high end of an outer ramp towards the cross aisle.
+start('Ramp heel')
+panel(0,0,1.86,-.10,8.98,3.72,.2)
+framed_bays(Place(),False)
+level(0)
+panel(2,0,3.80,.02,8.98,.24,.24,0,.03)
+finish()
 for s in (-1,1):
     for i in range(-5,5):
         put(0,'Rail foundation',21*s,0,4*i+2,-s*pi/2)
@@ -1356,6 +1516,7 @@ for s in (-1,1):
         put(0,'Air recuperator',21*s,0,t*8,-s*pi/2)
         slope=atan2(4.2,10)
         put(0,'Track riser',25.5*s,1.952,t*24.938,rx=t*slope)
+        put(0,'Ramp heel',25.5*s,0,t*20.17,pi if t>0 else 0)
         put(s,'Track riser',s*58.954,1.577,16.5*t,-s*pi/2,7/9,1,10.58/10.84,rx=atan2(3.45,10))
         put(s,'Air recuperator',70*s,0,13*t,pi if t==1 else 0,12/7.9,3.19/3.666,7/9)
 # Practical lamps. A handful still burns. The rest hang dead between them, so

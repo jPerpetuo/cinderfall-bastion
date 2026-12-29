@@ -269,7 +269,9 @@ export function terrain(scene,m){
      }
      // ramp from the outer cross aisle
      const a=Math.atan(.42);
-     add('dark',x,2.10-2.27*cos(a),t*(25-2.27*sin(a)),8.994,4.46,10.846,t*a);
+     // A thin slab carries the deck. Upright blocks fill the wedge, so nothing leans into the cross aisle.
+     add('dark',x,2.10-.29*cos(a),t*(25-.29*sin(a)),8.994,.5,10.846,t*a);
+     for(let j=0;j<9;j++){const h=(9-j)*.42-.08;add('dark',x,h/2,t*(20.72+j*.97),8.99,h,.968)}
      for(let j=0;j<20;j++){
        let z=20+(j+.5)*.5,y=(30-z)*.42;
        // Cleats stand proud of the tread plate and catch the lamps edge on.
