@@ -75,7 +75,7 @@ function fracture(count,cuts){
 
 // A curved horn, or a splinter when it has few sides. Worn ridges, chips along the
 // edges and dull bone at the point.
-function horn(seed,bend,sides,rough){
+export function horn(seed,bend,sides,rough){
   const r=dice(seed),rings=LOW?5:9,p=[],c=[],uv=[],index=[];
   const flute=Array.from({length:sides},()=>.72+.5*r());
   for(let j=0;j<=rings;j++){

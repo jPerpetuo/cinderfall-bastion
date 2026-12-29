@@ -42,7 +42,7 @@ jobs:
       - run: npm run bench:fragments
       - name: Verify the merged art and release files
         run: |
-          git diff --exit-code 79470ea HEAD -- bestiary.py bestiary.js bastion.py bastion.js motion.js animation
+          git diff --exit-code 3212352 HEAD -- bestiary.py bestiary.js bastion.py bastion.js motion.js animation
           git diff --exit-code origin/main HEAD -- docs
           git -c core.whitespace=cr-at-eol diff --check 3daded8 HEAD -- build.cjs package.json simulation-test.cjs .github/workflows/testes.yml tools/check-fragment-pages.cjs TESTES.md TASKS.md
       - name: Keep the public build at the root and place the preview under /testes/

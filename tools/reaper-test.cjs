@@ -80,7 +80,7 @@ module.exports=async function checkReaper(M,g,snd){
   flat.dispose();slope.dispose();
   const tick=n=>{for(let i=0;i<n;i++)g.advance(dt)};
   function setup(ranged){
-    g.reset();tick(100);
+    g.reset();for(let i=0;i<900&&!(g.enemies[0]&&!g.enemies[0].arrival);i++)tick(1);tick(6);
     const e=g.enemies[0];assert.equal(e.kind,'reaper');
     g.s.p.set(0,0,15);g.s.inv=0;
     e.pos.set(0,0,4.5);e.rig.root.rotation.y=0;
@@ -150,6 +150,19 @@ module.exports=async function checkReaper(M,g,snd){
     }
   }
   assert.equal(shots,2);
+  // One salvo is six splinters and hurts once. Whoever steps aside finds them in the wall behind.
+  for(const evade of [false,true]){
+    const e=setup(7);assert.equal(e.action,'volley');g.s.hp=100;g.s.armor=0;
+    let salvo=null;const lost=[];
+    for(let j=0;j<360;j++){
+      const was=g.s.hp;g.s.regen=9;if(salvo&&!g.bolts.includes(salvo)||g.bolts.length>1)for(let i=g.bolts.length;i--;)if(g.bolts[i]!==salvo)g.bolts.splice(i,1);
+      if(!e.action)e.delay=9;tick(1);
+      if(!salvo&&g.bolts.length){salvo=g.bolts[0];assert.equal(salvo.quills.length,6);if(evade){g.s.p.x+=3.2;g.s.v.set(0,0,0)}}
+      if(g.s.hp<was)lost.push(was-g.s.hp)
+    }
+    if(evade)assert.deepEqual(lost,[]);else assert.ok(lost.length===1&&(lost[0]===21||lost[0]===10),'salvo '+lost);
+    assert.ok(!g.bolts.includes(salvo),'salvo ends')
+  }
   const victim=setup(1),sounds=[],playSound=snd.play;
   victim.hp=1;
   snd.play=(id,point)=>{
@@ -164,5 +177,5 @@ module.exports=async function checkReaper(M,g,snd){
   assert.deepEqual(sounds.map(s=>s[0]),['knees','thud']);
   near(sounds[0][1],.6,dt);near(sounds[1][1],1.12,dt);
   g.cleanup();
-  console.log('Reaper reference samples, weights, blends, death modes and paired gland shots passed')
+  console.log('Reaper reference samples, weights, blends, death modes and bone salvos passed')
 };

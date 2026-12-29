@@ -2,6 +2,7 @@ import {bestiary} from 'bestiary';
 import {cast,createPlayer} from 'reaper';
 import {bytes} from 'packed';
 import {flay,kindle} from 'hide';
+import {makeHover,ORB} from 'seer';
 import {device} from 'device';
 import * as T from 'three';
 
@@ -443,9 +444,9 @@ export function makeFiend(kind='reaper',variant=0){
   glow.customProgramCacheKey=()=>'vascular-organ-2';
   skin.onBeforeCompile=shader=>{
     shader.uniforms.perfusion=perfusion;
-    shader.uniforms.wounds={value:wounds};shader.uniforms.rise={value:rise};
+    shader.uniforms.wounds={value:wounds};shader.uniforms.rise={value:rise};Object.assign(shader.uniforms,gaze);
     shader.vertexShader='varying vec3 anatomical;uniform float rise;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nanatomical=position-vec3(0.,rise,0.);');
-    shader.fragmentShader='varying vec3 anatomical; uniform vec4 wounds[3]; uniform float perfusion;\n'+shader.fragmentShader
+    shader.fragmentShader='varying vec3 anatomical; uniform vec4 wounds[3],orb; uniform vec3 look; uniform float perfusion,glare;\n'+shader.fragmentShader
       .replace('#include <color_fragment>',`#include <color_fragment>
         // Derive the tear film from the undistorted jaw volume. Shiny
         // connecting threads keep their material as the jaw opens.
@@ -473,6 +474,45 @@ export function makeFiend(kind='reaper',variant=0){
       .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.21,wetEdge);roughnessFactor=mix(roughnessFactor,.132,tearFilm);')
       .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor*=1.-wetEdge;')
       .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+        // The Seer's eye. The model holds a plain ball: iris, vessels and light are drawn on it
+        // here, around the direction it is looking at.
+        if(orb.w>0.){
+          vec3 ball=(anatomical-orb.xyz)/orb.w;float far=length(ball),onBall=1.-smoothstep(1.02,1.05,far);
+          if(onBall>0.){
+            ball/=far;vec3 ax=normalize(cross(vec3(0.,1.,0.),look)),ay=cross(look,ax);
+            vec2 p=vec2(dot(ball,ax),dot(ball,ay));float r=length(p),turn=atan(p.y,p.x),ahead=step(0.,dot(ball,look));
+            vec4 wetted=tissueAt(anatomical*7.,ball),veins=tissueAt(anatomical*4.3+.27,ball);
+            float jag=(veins.r-.5)*.10+(wetted.g-.5)*.05;
+            // Yellowed white, shot with blood that thickens towards the lids.
+            float thread=1.-smoothstep(.0,.16,abs(veins.a+.35*(wetted.r-.5)-.5)),rim=smoothstep(.55,.98,r+jag);
+            vec3 white=mix(vec3(.205,.150,.088),vec3(.125,.038,.024),clamp(rim+.55*(wetted.b-.35),0.,1.));
+            white=mix(white,vec3(.15,.006,.004),clamp(thread*(.60+.4*rim)+.85*smoothstep(.74,1.0,r+jag),0.,1.));
+            // Iris: torn fibres around a slit that opens as the light builds.
+            float wide=.505,at=clamp(r/wide,0.,1.);
+            float fibre=texture2D(tissueSet,vec2(turn*.95493+.02*sin(r*40.),r*.42)).g,band=texture2D(tissueSet,vec2(turn*.31831,r*.9+.4)).r;
+            float open=.115+.10*min(1.,glare)+.03*fibre,slit=length(vec2(p.x/open,p.y/(.40+.05*band)));
+            float pupil=1.-smoothstep(.82,1.08,slit),inIris=(1.-smoothstep(wide-.035,wide+.02,r+jag*.35))*ahead;
+            vec3 iris=mix(vec3(.020,.004,.002),vec3(.165,.040,.010),fibre*(.35+.65*smoothstep(.2,.9,at)))*(.55+.6*band);
+            iris*=1.-.85*smoothstep(.74,1.,at);
+            vec3 eye=mix(white,mix(iris,vec3(.0015),pupil),inIris);
+            float lidShade=smoothstep(1.12,.62,length((anatomical.xy-orb.xy)/orb.w)+.08*jag);
+            diffuseColor.rgb=mix(diffuseColor.rgb,eye*(.25+.75*lidShade),onBall);
+            roughnessFactor=mix(roughnessFactor,.07+.10*rim,onBall);metalnessFactor*=1.-onBall;
+            normal=normalize(mix(normal,nonPerturbedNormal,onBall*.93));
+            // The light sits behind the iris. It shows through the slit first, then along the fibres.
+            float seep=exp(-max(0.,slit-.9)*3.4)*inIris,strand=fibre*fibre*(1.-.8*smoothstep(.72,1.,at))*inIris;
+            float low=min(1.,glare),hard=max(0.,glare-1.);
+            vec3 heat=vec3(1.9,.085,.012)*(pupil*inIris*(.10*low+2.*low*low)+seep*.55*low+strand*2.6*low*low);
+            heat+=vec3(5.2,1.35,.33)*hard*(pupil*inIris*1.8+strand*1.4+seep*.8)+vec3(.55,.022,.006)*(low*low*.35+hard*.5)*(1.-inIris)*(1.-rim*.5);
+            totalEmissiveRadiance+=heat*onBall*lidShade;
+          }
+          // Lids and bone around it catch the light.
+          float near=1.-smoothstep(1.03,2.3,far);
+          totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.6,.10,.02)*near*near*(1.-onBall)*(min(1.,glare)*glare*.8);
+          // A burning eye also reddens the shoulders, the arms and the inside of the wings.
+          vec3 away=anatomical-orb.xyz;
+          totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.35,.07,.015)*glare*glare*(1.-onBall)*(.35+.65*smoothstep(-.35,.25,away.z))/(1.+9.*dot(away,away));
+        }
         // Thick tissue absorbs light while thin membranes pick up red
         // backscatter. The blood supply pulses outward from the heart.
         vec3 radial=anatomical-vec3(.0,1.996,.339);
@@ -542,24 +582,17 @@ export function makeFiend(kind='reaper',variant=0){
       graft:rig['graft'+s],wing:rig['wing'+s],claws:rig['claws'+s],
       thigh:rig['thigh'+s],shin:rig['shin'+s],paw:rig['paw'+s]}));
   root.scale.set(sx,sy,sx);
-  let gait=0, brace=0, stagger=0, opening=0;
+  let gait=0,opening=0;
   const feet=ghost?[]:[new V(),new V()];
   if(!ghost)for(const leg of sides){
     if(cast[kind]?.scale)leg.hock=rig['hock'+leg.s];
     else leg.solve=legSolver(hips,leg);
-    leg.anchor=new V();leg.locked=false;leg.lift=leg.pitch=leg.roll=leg.pivot=0;
+    leg.lift=leg.pitch=leg.roll=0;
   }
   const previous=new V(),velocity=new V(),delta=new V();
   let firstFrame=true,previousYaw=0,bank=0,lastFoot=-1,interval=0,plantedIndex=ghost?-1:0;
-  let pace=0,air=0,landing=0,fallSpeed=0,gazeX=0,gazeY=0,afterSwing=0;
-  let forward=1,sideways=0,lastAction='',lastAttack=0;
-  const drag=[];
-  // Delayed distal motion also blends interruptions into the next action.
-  if(!cast[kind])for(const bone of joints){
-    if(/^(thigh|paw|shin|heart)/.test(bone.name))continue;
-    const rate=/^(hand|tail|claws)/.test(bone.name)?26:/^(elbow|wing|viscera)/.test(bone.name)?34:55;
-    drag.push({bone,rate,q:new Q(),p:new V()});
-  }
+  let pace=0,air=0,landing=0,fallSpeed=0,gazeX=0,gazeY=0;
+  let sideways=0;
   // Hit volumes in metres. The Warden keeps the ones its fight was balanced on.
   const height=huge?4.8:2.84*sy,radius=huge?.884:.47*sx,coreRadius=huge?.404:.215*sx,headRadius=huge?.357:.19*sx;
   const weak=new V(0,1.996*sy,.34*sx),head=new V(0,2.611*sy,.291*sx);
@@ -570,6 +603,8 @@ export function makeFiend(kind='reaper',variant=0){
       v.multiply(b.scale).applyQuaternion(b.quaternion).add(b.position);
     v.multiply(root.scale)
   }
+  // The Seer has no clips. seer.js flies it and turns its eye.
+  const flight=ghost?makeHover(rig,root):null,gaze={orb:{value:new T.Vector4(...(ghost?ORB:[0,0,0,0]))},look:{value:new V(0,0,1)},glare:{value:0}};
   const character=cast[kind],play=character?createPlayer(joints,character):null;
   // Both eyes of the Warden in world space, for the light that trails behind them.
   const eyes=huge?[new V(),new V()]:null;
@@ -698,7 +733,7 @@ export function makeFiend(kind='reaper',variant=0){
         if(wing)wing.rotation.z=s*(.86*(1-flop)+.24*clench);
         if(graft)graft.position.z=.127-.047*clench;
       }
-      emissive.visible=elapsed<1.22;
+      emissive.visible=elapsed<1.22;if(flight)gaze.glare.value=flight.fade(dt);
       glow.color.setScalar(Math.exp(-5*elapsed));
       skin.emissive.setRGB(hurt*.43,hurt*.06,hurt*.01);
       if(dead>.92){
@@ -716,13 +751,10 @@ export function makeFiend(kind='reaper',variant=0){
     hitBias.multiplyScalar((co+dragRate*ring)*damp).addScaledVector(hitVelocity,ring*damp);
     hitVelocity.multiplyScalar((co-dragRate*ring)*damp)
       .addScaledVector(delta,-(omega*omega+dragRate*dragRate)*ring*damp);
-    const t=time+seed,a=clamp(attack),twitch=sin(t*47)*hurt;
-    const driveSide=sin(seed*1.35)<0?-1:1;
+    const t=time+seed,a=clamp(attack);
     const action=state.action || '';
     const sweep=action==='sweep', lunge=action==='charge', jump=action==='leap',
-      crush=action==='slam', cast=action==='hex', volley=action==='volley';
-    const wind=sweep?windowed(a,.019,.377,.451,.583):jump?windowed(a,.002,.143,.151,.256):lunge?windowed(a,.02,.29,.452,.524):
-      windowed(a,0,.34,.394,.524);
+      crush=action==='slam';
     const strike=sweep?windowed(a,.422,.596,.651,.977):
       lunge?windowed(a,.41,.533,.852,1):jump||crush?windowed(a,.407,.532,.592,.91):
       windowed(a,.371,.535,.599,.825);
@@ -739,8 +771,7 @@ export function makeFiend(kind='reaper',variant=0){
     const speedXZ=Math.hypot(velocity.x,velocity.z);
     if(speedXZ>.23){
       const lateral=limit((velocity.x*c-velocity.z*sn)/speedXZ,.55);
-      sideways+=(lateral-sideways)*damping;
-      forward+=((velocity.z*c+velocity.x*sn)/speedXZ-forward)*damping
+      sideways+=(lateral-sideways)*damping
     }
     const vy=state.vy||0,soaring=jump&&a>=.19&&a<.55,offFloor=!ghost&&(soaring||vy!==0);
     if(!offFloor&&fallSpeed>5)landing=clamp((fallSpeed-4)/12);
@@ -759,268 +790,23 @@ export function makeFiend(kind='reaper',variant=0){
       gait+=dt*(huge?6.4:9.8)*pace;
       if(!ghost)plantedIndex=Math.floor(gait/PI)%2;
     }
-    const cycle=gait,wave=cos(cycle-.17)*forward, stride=pace*(1-.52*strike*(lunge?0:1))*(1-air);
-    const breath=sin(t*(huge?2.61:3.9)+.35*sin(t*1.41))*(1-pace*.57);
-    const focus=1-.7*strike-.76*stagger;
+    const focus=1-.7*strike;
     const yawError=(state.targetYaw??yaw)-yaw;
     const seekYaw=limit(Math.atan2(sin(yawError),cos(yawError)),.57)*focus;
     const seekPitch=state.targetY==null?0:limit(Math.atan2(pos.y+2.57*sy-state.targetY,Math.max(1.5,distance)),.55)*focus;
     gazeY+=(seekYaw-gazeY)*(1-Math.exp(-dt*15));
     gazeX+=(seekPitch-gazeX)*(1-Math.exp(-dt*11));
     if(play){firstFrame=false;return animate(dt,state,reset,damping,offFloor)}
-    // The second rake lands very late. Let the return stroke carry through
-    // the transition to recovery, even if the tick stepped over the key.
-    if(lastAction==='sweep'&&lastAttack>.89&&action==='')afterSwing=.245;
-    afterSwing=Math.max(0,afterSwing-dt);
-    const counter=sweep?smooth((a-.863)/.159):smooth(afterSwing/.233);
-    const lift=jump?windowed(a,.168,.312,.387,.525):0;
-    lastAction=action;lastAttack=a;
-    brace+=((state.guard||action==='guard'?1:0)-brace)*(1-Math.exp(-dt*19));
-    stagger+=((state.stagger>0||action==='stagger'?1:0)-stagger)*(1-Math.exp(-dt*18));
-    opening+=((state.open?1:0)-opening)*(1-Math.exp(-dt*14));
-    const recoil=volley?windowed(a,.544,.588,.594,.705)+.68*windowed(a,.723,.754,.763,.842)+
-      (state.enraged?.71*windowed(a,.846,.881,.898,.997):0):windowed(a,.547,.616,.649,.828);
-    const pulse=Math.max(0,sin(8.3*t))**6+.31*Math.max(0,sin(8.3*t-1.88))**8;
-    const torsion=.014*sin(t*5.13+seed)+.019*sin(cycle*2.1);
-    chest.scale.set(1+.021*breath+.006*pulse,1,1+.038*breath+.014*pulse);
-    // Valves contract before the heavy outer wall. Exposed intestine hangs
-    // freely during an attack and whips through its rest position on recovery.
-    perfusion.value=(pulse+.48*wind+.31*strike+.93*opening)*(1-.83*brace);
-    const inflate=1+.3*opening-.28*brace;
-    heart.scale.set((1+.107*pulse)*inflate,(1-.051*pulse)*inflate,(1+.137*pulse)*inflate);
-    heart.position.z=.312+pulse*.017+.011*wind;
-    viscera.rotation.set(.098*sin(cycle*2-.61)*stride+.162*wind-.313*strike+.12*recoil+.19*backlash,
-      .071*sin(2.17*t),.083*sin(cycle-.52)*stride+.114*twist+.06*sin(3.9*t));
-    const load=cos(cycle-.82),bob=(-.047*cos(2*cycle-1.58)-.057)*stride+.008*breath-.065*strike;
-    hips.position.y=1.313+bob-.059*backlash-.024*wind-.156*landing-.069*counter;
-    hips.position.z=-.083+.048*strike-.051*backlash+.055*counter;
-    hips.position.x=ghost?.044*sin(t*2.4):.063*load*stride-.033*bank+driveSide*(.058*wind-.092*strike+.071*counter);
-    hips.rotation.set(0,-.096*wave*stride,ghost?.071*sin(t*2.31):-.043*stride*load+torsion-.05*bank);
-    chest.rotation.set(.096+.031*breath+.155*stride-.271*wind+.218*strike-.27*hurt+.17*landing,
-      .21*wave*stride+(ghost?0:(huge?.21:.43)*(wind-strike))+.02*sin(2*t),.044*twitch-torsion*1.14+.033*stride*load);
-    chest.rotation.y+=twist*.41+driveSide*(.11*wind-.19*strike);
-    chest.rotation.x-=backlash*.168+.081*recoil;
-    chest.rotation.z+=twist*.17+.09*driveSide*strike;
-    skull.rotation.set(-.013-.092*stride+.16*wind-.18*strike+.033*sin(t*3.1)-.15*hurt,
-      -.113*wave*stride+.033*sin(t*2.8),.058*sin(t*1.52)+twitch*.12);
-    skull.rotation.z+=twist*.26+.079*driveSide*wind;
-    skull.rotation.y-=twist*.17+.124*driveSide*(wind-strike);
-    const pant=sin(t*(huge?3.26:4.13)-.41+.51*sin(t*2.84));
-    jaw.rotation.set(.093+.066*pant+.017*sin(8*t)+.12*wind+.397*strike+.28*hurt,
-      .024*breath+.037*twitch,.024*sin(1.93*t));
-    skull.position.z=.255+.021*breath-.045*wind+.092*strike-.045*backlash;
-    chest.position.z=.022+.014*breath;
-
-    // Shift the mass before articulating the shoulders. Planting IK below
-    // uses this displaced pelvis, so an attack has a visible load phase.
-    hips.position.y-=.196*stagger+.107*brace;
-    chest.rotation.x+=.18*brace-.21*opening+.27*stagger;
-    skull.rotation.x+=.52*stagger+.14*brace;
-    jaw.rotation.x+=.23*stagger;
-    if(sweep){
-      chest.rotation.y=driveSide*(.72*wind-.97*strike+.88*counter);
-      skull.rotation.y=-chest.rotation.y*.64;
-      hips.rotation.y=.24*chest.rotation.y;hips.position.y-=.102*wind;
-    }else if(afterSwing){
-      chest.rotation.y+=driveSide*.88*counter;
-      skull.rotation.y-=driveSide*.53*counter
-    }
-    chest.rotation.x+=.192*counter;
-    chest.rotation.z-=driveSide*.147*counter;
-    jaw.rotation.x+=.31*counter;
-    if(lunge){
-      hips.position.y-=.184*wind+.117*strike;
-      hips.position.z+=.12*strike-.13*wind;
-      chest.rotation.x=.16+.39*wind+.35*strike;chest.rotation.y=.23*driveSide*(wind+strike);
-      skull.rotation.x=-.66*chest.rotation.x;
-    }
-    if(jump || crush){
-      hips.position.y-=(jump?.25:.12)*wind+.32*strike-.105*landing;
-      hips.position.y-=(huge?.154:.068)*windowed(a,.47,.547,.565,.68);
-      hips.position.z+=.11*strike-.05*wind;
-      chest.rotation.x-=.18*wind-.33*strike-.25*lift;
-      chest.rotation.y*=.23;
-      chest.rotation.z*=.3;
-      skull.rotation.x+=.12*wind-.16*strike;
-    }
-    if(cast || volley){
-      chest.rotation.x+=.18*wind-.13*strike;
-      chest.rotation.y=.16*driveSide*(wind-.64*strike)+.063*recoil;
-      skull.rotation.x+=.15*wind-.26*strike;
-    }
-    const drift=limit((velocity.x*c-velocity.z*sn)*.21,1);
-    const bankAngle=ghost?.34*drift+.19*bank:.118*bank+.075*drift;
-    chest.rotation.z-=bankAngle;
-    skull.rotation.y+=gazeY+.081*bank;
-    skull.rotation.x+=gazeX-.069*landing;
-    skull.rotation.z+=.71*bankAngle;
-    skull.rotation.x-=hitBias.x;
-    jaw.rotation.x+=.72*hitBias.x;
-    chest.rotation.x+=.61*hitBias.z;
-    chest.rotation.y+=.34*hitBias.y;
-    viscera.rotation.x-=.62*hitBias.z;
-    if(ghost){
-      const rise=limit(velocity.y*.07,.34);
-      chest.rotation.x+=rise-.114*recoil;
-      spine.rotation.set(.235*sin(t*3)-rise,.09*cos(t*2),.22*sin(t*2.7)-.34*drift);
-      tail.rotation.set(.42*sin(t*3-.5)-.25*strike,.102*cos(t*2.1)-.28*bank,.28*sin(t*2.7-.51)-.21*drift);
-    }
-    for(const p of sides){
-      const {s,arm,elbow,hand,wing,graft,claws}=p;
-      const drive=s*wave*stride;
-      claws.rotation.set(.18+.107*sin(5*t+.94*s)+.13*drive+.46*wind-.35*strike+.27*backlash,
-        -.061*s*wind,.057*s*cos(4*t));
-      if(graft){
-        graft.position.z=.127-.093*recoil;
-        graft.rotation.set(.14*wind-.19*strike-.13*recoil,.062*s*sin(3*t-.6),s*(.11*wind-.064*recoil));
-      }
-      if(wing){
-        const beat=3.41*t+.31*s+.17*sin(t*2);
-        wing.rotation.set(.145*sin(beat)+.164*wind-.29*strike+.141*recoil,.096*s*sin(2.37*t)-.15*drift,
-          s*(.185*cos(beat)-.165*wind+.29*strike+.23*backlash)+.23*drift);
-      }
-      if(ghost){
-        arm.rotation.set(-.195+.12*sin(t*2+s)-.71*strike+.44*wind-.159*recoil,0,s*(.43+.102*sin(2.37*t)+.56*wind-.37*strike)+.183*drift);
-        elbow.rotation.set(-.26-.19*cos(2.42*t)-.41*strike-.4*wind,s*(.13-.46*strike),s*(.07+.09*sin(t*2.3)));
-      }else{
-        const first=huge||s===driveSide;
-        arm.rotation.set(.107+.638*drive+.071*sin(t*3.24+s)-(first?1.89:-.31)*wind-(first?1.3:.63)*strike,
-          s*(.053+.3*wind-.38*strike),s*(.052+.09*pace+.041*breath+.61*wind-.12*strike));
-        elbow.rotation.set(-.146-.19*Math.abs(drive)-.19*wind+.19*strike+.052*sin(cycle+.47*s),s*(-.14-.38*strike),s*(-.053-.12*wind));
-        if(huge){
-          // Brace the forearm grafts before the shot, then absorb the impulse.
-          arm.rotation.x=.11+.39*drive-.59*wind-.86*strike-.19*recoil;
-          elbow.rotation.x=-.166-.117*wind+.124*strike-.13*recoil;
-          arm.rotation.z=s*(.09+.18*wind-.045*strike);
-        }else{
-          arm.rotation.z+=s*(.047*sin(cycle*2+.27*s)+.14*backlash);
-          elbow.rotation.z+=s*(.092*sin(cycle-.49)+.12*backlash);
-          elbow.rotation.x+=.118*sin(cycle+.63*s)*stride-.2*backlash;
-        }
-      }
-      hand.rotation.set(.149*sin(4.4*t+s)+.13*drive-.31*wind+.12*strike,s*.06*cos(t*3+s),s*(.11-.09*strike));
-    }
-    // Counter-rotate through the joints. The committed part of a swing
-    // follows its own trajectory, independent of enemy translation.
-    for(const {s,arm,elbow,hand,claws,wing,graft} of sides){
-      const focus=Math.min(1,wind+strike+lift), back=s===driveSide;
-      if(sweep){
-        arm.rotation.x+=(back?.52:.06)*wind+(back?.19:.61)*strike;
-        arm.rotation.z+=s*(back?.36*wind+.29*strike:.62*strike);
-        hand.rotation.y-=.38*s*strike;
-      }
-      // The opposite shoulder opens during the first hit and drives the
-      // second rake. Do not return the arm to neutral at the recovery cut.
-      if(counter>0){
-        arm.rotation.x+=((back?.44:-1.05)-arm.rotation.x)*counter;
-        arm.rotation.y+=s*(back?.3:-.63)*counter;
-        arm.rotation.z+=s*(back?.84:.16)*counter;
-        elbow.rotation.y-=s*.54*counter;
-        elbow.rotation.x+=.28*counter;
-        hand.rotation.y-=s*.48*counter;
-        claws.rotation.x-=.43*counter
-      }
-      if(lunge || crush || jump){
-        const overhead=crush||jump;
-        const reach=overhead?-2.53*wind-2.76*lift-.54*strike:-.52*wind-(back?.9:-.18)*strike;
-        arm.rotation.x+=(reach-arm.rotation.x)*focus;
-        arm.rotation.y+=s*(.46*wind-.38*strike+.33*lift);
-        arm.rotation.z+=(s*((overhead?.43:.18)*wind+.42*lift+.19*strike)-arm.rotation.z)*focus;
-        elbow.rotation.x+=-.52*wind-.33*lift+(overhead?.66:-.13)*strike;
-        hand.rotation.z+=s*.4*strike;
-      }
-      if(cast || volley){
-        arm.rotation.z+=s*(cast?.62:.33)*wind;
-        elbow.rotation.x-=.47*wind;
-        if(wing)wing.rotation.z+=s*(-.27*wind+.21*strike);
-        if(graft)graft.position.z-=.043*recoil;
-      }
-      const cross=brace*(1-stagger);
-      arm.rotation.x+=(-.43-arm.rotation.x)*cross;
-      arm.rotation.y+=(-s*.63-arm.rotation.y)*cross;
-      arm.rotation.z+=(-s*.33-arm.rotation.z)*cross;
-      elbow.rotation.x+=(-1.37-elbow.rotation.x)*cross;
-      elbow.rotation.y+=(-s*.71-elbow.rotation.y)*cross;
-      arm.rotation.z+=s*(.38*stagger+.45*opening);
-      hand.rotation.x-=.47*stagger;
-      claws.rotation.x+=.52*cross-.37*stagger;
-      const kick=Math.max(0,s*hitBias.y)*(1-cross);
-      arm.rotation.x+=kick;
-      elbow.rotation.x-=.92*kick;
-      hand.rotation.y+=s*.72*kick;
-    }
-    for(const {bone,rate,q,p} of drag){
-      if(!reset){
-        const keep=Math.exp(-dt*rate);
-        bone.quaternion.slerp(q,keep);
-        bone.position.lerp(p,keep)
-      }
-      p.copy(bone.position);q.copy(bone.quaternion)
-    }
-    firstFrame=false;
-    // Resolve support after torso inertia so the foot stays in world space.
-    // Each cycle has a short loaded stance, a toe roll, and a high return.
-    // The Warden takes longer strides and the charge is a bounding sprint.
-    if(!ghost)for(let i=0;i<2;i++){
-      const leg=sides[i],{anchor,s}=leg;
-      const ph=(cycle/PI+i)%2;
-      const span=Math.max(.25,Math.min(.68,1.043*sx/(interval||(huge?2.44:1.78))));
-      const u=clamp((ph-span)/(2-span)),swing=sin(PI*u);
-      const liftOff=windowed(u,0,.27,.48,1);
-      const travel=.49*pace*(ph<span?1-2*ph/span:-1+2*smooth(u)+.235*sin(PI*2*u+PI));
-      const tumble=jump?lift:air,lead=s===driveSide;
-      const raised=(.278+.053*pace)*swing*stride+(.26+(lead?.21:.04))*tumble;
-      const pitch=.44*liftOff*stride-.14*windowed(u,.57,.83,.88,1)*stride+.32*tumble;
-      let x=s*(.362+.044*pace+.064*brace+.08*stagger+.05*swing)+travel*sideways;
-      let z=-.053+forward*travel+(lead?.28:-.31)*tumble+s*driveSide*.078*(1-pace);
-      let toe=s*.093,push=0;
-      // Take a short compensating step for a stationary pivot. The outer
-      // leg crosses its turn limit first while the inner foot bears weight.
-      if(reset||air>.1||pace>.31)leg.pivot=0;
-      leg.pivot=Math.max(0,leg.pivot-dt*7.9);
-      const planting=(ph<span||pace<.045)&&!offFloor&&!leg.pivot;
-      if(planting){
-        if(!leg.locked||reset){
-          anchor.set(pos.x+(x*c+z*sn)*sx,0,pos.z+(z*c-x*sn)*sx);
-          leg.heading=yaw;leg.locked=true
-        }
-        const dx=(anchor.x-pos.x)/sx,dz=(anchor.z-pos.z)/sx;
-        const ax=dx*c-dz*sn,az=dz*c+dx*sn;
-        // If the root pivots past the supporting foot, release it instead
-        // of twisting the ankle through the knee or crossing the legs.
-        const rotation=yaw-leg.heading;
-        if(ax*s<.136||Math.abs(ax)>.708||Math.abs(az)>.659||Math.abs(rotation)>(rotation*s>0?.58:.97)){
-          leg.locked=false;
-          if(pace<.25&&!sides[1-i].pivot)leg.pivot=1;
-        }else{x=ax;z=az;toe+=leg.heading-yaw}
-      }else leg.locked=false;
-      if(!reset&&!leg.locked){
-        const blend=1-Math.exp(-dt*(20+26*u+35*air));
-        x=leg.x+(x-leg.x)*blend;z=leg.z+(z-leg.z)*blend;
-        toe=leg.toe+(toe-leg.toe)*blend
-      }
-      leg.x=x;leg.z=z;leg.toe=toe;
-      let tilt=0,roll=0;
-      if(state.floor&&!offFloor){
-        const wx=pos.x+(x*c+z*sn)*sx,wz=pos.z+(z*c-x*sn)*sx;
-        const floor=state.floor,H=floor(wx,wz,pos.y);
-        if(Math.abs(H-pos.y)<.54*sy){
-          push=(H-pos.y)/sy;
-          const h=.31*sx,front=floor(wx+sn*h,wz+c*h,pos.y)-H,right=floor(wx+c*h,wz-sn*h,pos.y)-H;
-          if(Math.abs(front)<.5*h)tilt=-Math.atan(front/(.31*sy));
-          if(Math.abs(right)<.5*h)roll=Math.atan(right/(.31*sy))
-        }
-      }
-      leg.pitch+=(tilt-leg.pitch)*(reset?1:damping);
-      leg.roll+=(roll-leg.roll)*(reset?1:damping);
-      leg.solve(x,.134+push+raised+.092*sin(PI*leg.pivot),z,pitch+leg.pitch,toe,leg.roll,feet[i],root.scale)
-    }
+    const {pulse,draw,burn}=flight.hover(dt,{t,pos,yaw,velocity,spin:turn,twist,backlash,hitBias,reset,seed},state);
+    perfusion.value=(pulse+.6*draw+.93*(state.open?1:0))*(1-.6*burn);
+    gaze.look.value.copy(flight.look);gaze.glare.value=flight.glare;muzzle.copy(flight.muzzle);
     marker(weak.set(0,0,.091),heart);
     marker(head.set(0,.031,.097),skull);
+    firstFrame=false;
     skin.emissive.setRGB(hurt*.163,hurt*.022,hurt*.007);
-    const intensity=(.91+.29*pulse+wind*.89+strike*1.26+hurt*.51+1.35*opening)*(1-.86*brace);
+    opening+=((state.open?1:0)-opening)*(1-Math.exp(-dt*14));
+    const intensity=(.80+.29*pulse+.75*draw+hurt*.51+1.1*opening)*(1-.62*burn);
     glow.color.setRGB(intensity,intensity*(1+.95*opening),intensity*(1+1.12*opening));
-
   }
   return {root,height,weak,head,muzzle,torso,belly,feet,eyes,get plantedIndex(){return plantedIndex},radius,coreRadius,headRadius,update,wound,dispose(){skeleton.dispose();skin.dispose();glow.dispose();}};
 }

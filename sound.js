@@ -355,6 +355,70 @@ export function makeSound(cover=[],baking=false){
         return (a-b)*(.42+.75*crackle)*Math.min(1,t/.07)*(1-p)**1.7*.62
       })
     });
+    // A gland bursting: a wet crack, then bone whistling away. And bone stopping in steel.
+    synth('quill',.55,.66,({layer,ring,burst,latch})=>{
+      latch(0,.7,1.5);burst(0,.05,900,8200,2.5,6,.0004,.6);burst(.004,.17,130,1900,2.4,6,.002,.8);ring(0,.12,240,88,.7,12,5,1.2,.6);
+      for(let j=0;j<6;j++)burst(.012+.018*j+rand()*.02,.012,1500,7800,.7+.5*rand(),7,.0003,.4);
+      let a=0,b=0;layer(.03,.5,(t,p)=>{const n=white();a+=.7*(n-a);b+=.32*(a-b);return (a-b)*(.5+.5*Math.sin(t*210))*Math.min(1,t/.03)*(1-p)**2*.55})
+    });
+    synth('lodge',.34,.5,({ring,burst,thud})=>{
+      burst(0,.03,1200,9000,2.2,6,.0002,.5);ring(0,.09,1310,720,.55,9,3,1.8,.6);ring(.001,.14,415,300,.6,12,4,1.4,.8);thud(0,.22,.5);
+      for(let j=0;j<5;j++)burst(.02+rand()*.14,.01,1800,7600,.3+.3*rand(),6,.0003,.4)
+    });
+    // The eye burning: wet matter torn apart, a low throb under it and spatter on the deck.
+    for(const [id,hold] of [['beam',.46],['rake',.66]])synth(id,hold+.75,.7,({layer,ring,burst})=>{
+      burst(0,.07,240,5200,1.5,6,.001,.7);ring(0,.16,96,410,.7,9,4,1.3,.7);
+      let a=0,b=0,c=0,tear=1,goal=1,next=0,phase=0;
+      layer(0,hold+.75,(t,p)=>{
+        if(t>=next){goal=.25+1.1*rand();next=t+.006+.030*rand()}
+        tear+=.012*(goal-tear);
+        const body=Math.min(1,t/.012)*(t<hold?1:Math.exp(-(t-hold)*7)),n=white();
+        a+=.55*(n-a);b+=.13*(a-b);c+=.016*(b-c);phase+=tau*(61+9*Math.sin(t*83)+13*tear)/rate;
+        return ((a-b)*.62*tear+(b-c)*2.1*tear+.42*Math.sin(phase+1.7*Math.sin(phase*.5)))*body
+      });
+      for(let j=0;j<26;j++){const t=.04+rand()*(hold+.35);burst(t,.014+.03*rand(),700,7400,(.2+.5*rand())*(t<hold?1:.5),6,.0004,.4)}
+      burst(hold,.6,420,3400,.34,3.4,.03,.6)
+    });
+    // The heavy gaze: the same torn matter with far more of it, and the deck groaning under the cut.
+    synth('sunder',1.5,.78,({layer,ring,burst,thud})=>{
+      thud(0,1.2,.7);burst(0,.1,160,7200,2.1,6,.0008,.7);ring(0,.24,70,300,.8,9,4,1.4,.7);
+      let a=0,b=0,c=0,tear=1,goal=1,next=0,phase=0;
+      layer(0,1.5,(t,p)=>{
+        if(t>=next){goal=.35+1.1*rand();next=t+.005+.022*rand()}
+        tear+=.014*(goal-tear);
+        const body=Math.min(1,t/.008)*(t<.62?1:Math.exp(-(t-.62)*5.5)),n=white();
+        a+=.6*(n-a);b+=.10*(a-b);c+=.011*(b-c);phase+=tau*(43+7*Math.sin(t*61)+10*tear)/rate;
+        return ((a-b)*.7*tear+(b-c)*2.6*tear+.62*Math.sin(phase+2.1*Math.sin(phase*.5)))*body
+      });
+      for(let j=0;j<9;j++){const t=.05+.07*j+.03*rand();ring(t,.3+.2*rand(),420+380*rand(),160+90*rand(),.26,6,5,1.6,1.41)}
+      for(let j=0;j<34;j++)burst(.04+1.2*rand(),.014+.03*rand(),600,7000,.2+.5*rand(),6,.0004,.4)
+    });
+    // Steel splitting and what was under it going straight up.
+    synth('geyser',1.15,.82,({layer,ring,burst,thud,latch})=>{
+      thud(0,1.7,.58);latch(0,.8,.6);burst(0,.12,90,6800,2.9,6,.0006,.7);ring(0,.4,150,34,.9,10,5,1.8,.7);
+      let a=0,b=0,c=0;
+      layer(0,1.1,(t,p)=>{const n=white();a+=.45*(n-a);b+=.09*(a-b);c+=.012*(b-c);
+        return ((a-b)*.75*(.6+.4*Math.sin(t*167))+(b-c)*2.4)*Math.min(1,t/.02)*Math.exp(-t*4.2)});
+      for(let j=0;j<18;j++)burst(.10+rand()**.7*.95,.012+.03*rand(),420,5200,.25+.45*rand(),6,.0005,.5)
+    });
+    // The air gives way like wet hide: a groan, fibres that part one by one, then the ribs.
+    synth('tear',1.75,.66,({layer,ring,burst,thud})=>{
+      let phase=0,a=0,b=0,c=0,grip=0;
+      layer(0,1.7,(t,p)=>{
+        const n=white();a+=.42*(n-a);b+=.07*(a-b);c+=.010*(b-c);phase+=tau*(38+22*p)/rate;
+        if(rand()<.004+.012*p)grip=.4+rand();grip*=.9982;
+        const swell=Math.min(1,t/.08)*Math.exp(-Math.max(0,t-.85)*3.4);
+        return swell*((a-b)*(.16+1.25*grip)*(.5+p)+(b-c)*1.6+.34*Math.sin(phase+1.6*Math.sin(phase*.51)))});
+      for(let j=0;j<34;j++)burst(.05+.95*rand()**.6,.014+.05*rand(),380,5600,.22+.7*rand(),6,.0004,.5);
+      for(let j=0;j<5;j++){const t=.60+.09*j+.03*rand();burst(t,.05,240,3900,.95,7,.0003,.6);ring(t,.09,420-40*j,150,.34,8,6,2.1)}
+      thud(.62,1.5,.55);thud(.98,.9,.7)
+    });
+    synth('seal',.95,.56,({layer,ring,burst,thud})=>{
+      let a=0,b=0;
+      layer(0,.8,(t,p)=>{a+=.3*(white()-a);b+=.045*(a-b);return (a-b)*(.35+.65*Math.sin(t*(64+90*p))**2)*Math.min(1,t/.05)*(1-p)**1.3*1.1});
+      for(let j=0;j<7;j++){const t=.44+.035*j+.02*rand();burst(t,.04,300,4600,.9,7,.0003,.6);ring(t,.07,520-30*j,190,.30,8,6,2.4)}
+      thud(.52,1.25,.62);for(let j=0;j<8;j++)burst(.55+.3*rand(),.03+.04*rand(),420,4200,.3+.3*rand(),6,.0005,.4)
+    });
     // Venom at work under the skin.
     synth('sear',.34,.2,({layer,burst})=>{
       let a=0,b=0;
@@ -408,7 +472,7 @@ export function makeSound(cover=[],baking=false){
     stagger:[.98,.79,1.30,.89],death:[1.66,.84,.9,.76],
     guard:[.52,.62,.85,.26]
   };
-  const warning={sweep:.5,charge:.78,leap:.9,volley:.65,hex:1,slam:1.12,guard:.61};
+  const warning={sweep:.5,charge:.78,leap:.9,volley:.65,hex:1,sunder:2.15,slam:1.12,guard:.61};
   const takes=4,accents=3;
 
   // Two irregular folds, a slower ventricular rattle, and aspirated air
@@ -579,6 +643,19 @@ export function makeSound(cover=[],baking=false){
     synth(action+':'+cue+':'+take,len,wind?.52:.61,({ring,burst,latch,thud,layer})=>{
       const slam=action==='slam',charge=action==='charge',leap=action==='leap';
       const hex=action==='hex',arc=action==='volley'||hex;
+      if(action==='sunder'){
+        if(wind){
+          // Blood coming to a boil behind the eye. It climbs without rest and stops dead before the light.
+          let phase=0,low=0,a=0,b=0;
+          layer(0,len,(t,p)=>{
+            phase+=tau*tune*(52+240*p**2.6)/rate;low+=tau*(31+17*p)/rate;a+=.35*(white()-a);b+=.05*(a-b);
+            const flutter=.55+.45*sin(tau*(5*t+7*t*t)),swell=p**1.4*cap((1-p)*26);
+            return swell*(.52*sin(phase+2.1*sin(phase*.5))+.55*sin(low+.8*sin(phase))+(a-b)*(.5+1.7*p)*flutter)
+          });
+          for(let j=0;j<30;j++)burst(len*(1-rand()**1.8*.97)*.96,.02+.03*rand(),500,6200,.25+.6*rand(),6,.0005,.4)
+        }else{thud(0,1.3,.62);ring(0,.5,210,38,.8,9,5,2);burst(0,.34,140,5200,1.5,5,.001,.8)}
+        return
+      }
       if(wind){
         if(action==='guard'){
           // Sequential plate closures, then the strained tendon holding them.
@@ -1031,7 +1108,7 @@ export function makeSound(cover=[],baking=false){
   // A BufferSource is single-use. Reuse its buffer, and reject excess layers
  // before allocating a graph. Preserve eight slots for first-person feedback.
  const spatialCap=48,totalCap=56;
- const minimumGap={hit:.037,crit:.038,gib:.043,break:.05,blast:.05,thud:.062,bolt:.026,rupture:.07};
+ const minimumGap={hit:.037,crit:.038,gib:.043,break:.05,blast:.05,thud:.062,bolt:.026,rupture:.07,geyser:.09};
  function voice(id,p,volume=1,pan=0,delay=0,variation=.057,options=null){
    if(active.size>=(p?spatialCap:totalCap))return null;
     const node=ctx.createBufferSource();node.buffer=clips.get(id);
