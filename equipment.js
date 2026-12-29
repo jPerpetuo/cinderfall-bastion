@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {spot} from 'terrain';
+import {footprint,groundBuffer} from 'ground';
 
 // A view-aligned cut through a refracting amber plasma shell. The cartridges are
 // etched into the centre, so the icon stays legible from the floor or gallery.
@@ -70,11 +71,7 @@ export function fieldKits(scene,m,clock={value:0},camera){
  const shade=new T.PlaneGeometry(1.44,1.44),gradient=spot();
  const black=0x1a2228,gun=0x4c5963,chrome=0xc3b7a7;
  const forms=new Map();
- function floorLight(flux){
-   const pool=new T.Mesh(shade,new T.MeshBasicMaterial({map:gradient,color:flux.clone().multiplyScalar(.16),depthWrite:false,transparent:true,blending:T.AdditiveBlending}));
-   pool.rotation.x=-Math.PI/2;pool.position.y=-.345;return pool
- }
- function armor(paint,flux){
+ function armor(paint){
    const merged=[[],[]];
    const p=new T.Vector3(),n=new T.Vector3(),q=new T.Quaternion();
    function part(mesh,x,y,z,id,ax=0,ay=0,az=0){
@@ -132,24 +129,25 @@ export function fieldKits(scene,m,clock={value:0},camera){
        g.setAttribute(name,new T.InterleavedBufferAttribute(data,size,offset));
      const part=new T.Mesh(g,i?bright:metal);part.receiveShadow=!i;model.add(part)
    });
-   model.add(floorLight(flux));return model
+   return model
  }
- // The two translucent batches use the same transforms as the original
- // pickup nodes, sorted back to front. No new materials or lights per drop.
  const cells=new T.InstancedMesh(shade,ammoCell(m.field,clock),32);
- const foot=floorLight(new T.Color(2.71,.71,.038));foot.updateMatrix();
- const pools=new T.InstancedMesh(shade,foot.material,32);
- cells.renderOrder=7;cells.name='Ammunition / flux cells';pools.name='Ammunition / floor';
- for(const mesh of [cells,pools]){
-   mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;
-   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(mesh)
- }
- const shield=armor(0x1c6cac,new T.Color(.03,2.58,6));
- const active=[],matrix=new T.Matrix4();
+ cells.renderOrder=7;cells.name='Ammunition / flux cells';
+ cells.instanceMatrix.setUsage(T.DynamicDrawUsage);
+ // One projected batch for both pickup types. The light stays on the
+ // surface while the cell bobs or the shield spins above it.
+ const lights=groundBuffer(true),pools=new T.Mesh(lights.geometry,new T.MeshBasicMaterial({
+   map:gradient,vertexColors:true,depthWrite:false,transparent:true,blending:T.AdditiveBlending
+ }));
+ const gold=new T.Color(2.71,.71,.038).multiplyScalar(.16),blue=new T.Color(.03,2.58,6).multiplyScalar(.16);
+ pools.name='Ammunition / floor';cells.count=0;
+ for(const mesh of [cells,pools]){mesh.visible=false;mesh.frustumCulled=false;scene.add(mesh)}
+ const shield=armor(0x1c6cac),active=[];
+ let dirty=false;
  const byDepth=(a,b)=>a.userData.depth-b.userData.depth;
  forms.clear();
  function sync(){
-   cells.count=pools.count=0;
+   cells.count=0;
    const e=camera?.matrixWorldInverse.elements;
    if(e&&active.length>1){
      for(const item of active){
@@ -157,26 +155,40 @@ export function fieldKits(scene,m,clock={value:0},camera){
      }
      active.sort(byDepth)
    }
+   let count=0;
    for(const item of active){
-     item.updateMatrix();
-     cells.setMatrixAt(cells.count++,item.matrix);
-     if(item.userData.grounded)pools.setMatrixAt(pools.count++,matrix.multiplyMatrices(item.matrix,foot.matrix))
+     const data=item.userData,p=item.position;
+     if(data.cell){item.updateMatrix();cells.setMatrixAt(cells.count++,item.matrix)}
+     if(!data.grounded){
+       if(data.patch){data.patch=null;dirty=true}
+       continue
+     }
+     if(!data.patch||p.x!==data.patch.x||p.z!==data.patch.z){
+       data.patch=footprint(p.x,p.z,p.y,.72);dirty=true
+     }
+     count+=data.patch.tiles.length
    }
-   cells.visible=cells.count>0;pools.visible=pools.count>0;
+   cells.visible=cells.count>0;
    if(cells.visible)cells.instanceMatrix.needsUpdate=true;
-   if(pools.visible)pools.instanceMatrix.needsUpdate=true
+   if(dirty){
+     pools.visible=count>0;lights.begin(count);
+     for(const item of active){
+       const {patch,cell}=item.userData;
+       if(patch)lights.write(patch,pools.position,.037,cell?gold:blue)
+     }
+     lights.finish();dirty=false
+   }
  }
  function removed(event){
    const i=active.indexOf(event.target);
-   if(i>=0){active.splice(i,1);sync()}
+   if(i>=0){active.splice(i,1);dirty=true;sync()}
  }
  function supply(type,p){
    const g=type==='ammo'?new T.Object3D():shield.clone();
    g.position.copy(p);scene.add(g);
-   if(type==='ammo'){
-     g.userData.grounded=true;g.matrixAutoUpdate=false;
-     g.addEventListener('removed',removed);active.push(g);sync()
-   }
+   g.userData.cell=type==='ammo';g.userData.grounded=true;
+   if(g.userData.cell)g.matrixAutoUpdate=false;
+   g.addEventListener('removed',removed);active.push(g);sync();
    return g
  }
  supply.sync=sync;return supply

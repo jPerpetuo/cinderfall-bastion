@@ -61,6 +61,10 @@ for(const s of [-1,1]){
 block(-16.1,16.1,-38,-31.17,-4,23,'furnace');
 const span=(x,z,a)=>x>=a.x0&&x<=a.x1&&z>=a.z0&&z<=a.z1;
 const top=(a,x,z)=>a.gradient===0?a.hi:a.gradient===.42?clamp((30-abs(z))*.42,0,4.2):clamp((abs(x)-54)*.345,0,3.45);
+// Projected effects share the collision surfaces, but not overhead steel or rails.
+export function visitFloorFaces(visit){
+ for(const a of world)if(a.type==='deck'||a.type==='ramp'||a.type==='platform'||a.type==='cover')visit(a,top)
+}
 // Read-only access for the experimental debris world. Keep the broad phase
 // and the floor profile in one place; no second hand-authored map.
 export function visitTankSolids(visit){

@@ -2,6 +2,7 @@ import * as T from 'three';
 import {makeBreakage} from 'breakage';
 import {makeTether} from 'tether';
 import {trace,vertical} from 'collision';
+import {groundHeight,pickupLift,cellLift} from 'ground';
 import {makeBeast} from 'beasts';
 import {reaper,bow,width,hitsArc,flatDeath} from 'reaper';
 import {makeFiend} from 'fiends';
@@ -103,8 +104,9 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
  function destroy(a,i){let e=a[i];if(e.rig){scene.remove(e.rig.root,e.shade);e.rig.dispose()}else scene.remove(e.mesh);a.splice(i,1)}
  function cleanup(){rope.clear();snd.condition(100);for(let a of [enemies,bolts,supplies])while(a.length)destroy(a,0);fx.clear();zones.clear();vessels.reset();clearInputs();gun.reset();lights.muzzle.intensity=lights.flash.intensity=0;quake.visible=false}
  function drop(type,x,z,y){
-   const h=y??floor(x,z,3.5);
-   let mesh=fx.supply(type,new V(x,h+.39,z));supplies.push({type,mesh,h,home:mesh.position.clone(),magnet:0})
+   const h=groundHeight(x,z,y??0),lift=pickupLift(type,x,z);
+   const mesh=fx.supply(type,new V(x,h+lift,z));
+   supplies.push({type,mesh,h,lift,home:mesh.position.clone(),magnet:0})
  }
  function gateEvent(side,open){
    const x=s.lock?45.99:30.01,lane=16*T.MathUtils.clamp(Math.round(s.p.z/16),-1,1);
@@ -200,7 +202,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
      s.score+=(e.boss?2000:e.flying?175:100)*min(5,s.combo)+(weak?50:0);
      voice(e,'death');snd.play('gib',e.pos);fx.burst(e.center,'gib',63,dir);fx.splat(e.pos,1.25,dir);fx.plume(point,'gore',.93);slow=.046;
      if(spawned<s.total&&enemies.every(k=>k.dead))spawnAt=min(spawnAt,clock+1.32);
-     drop('ammo',e.pos.x,e.pos.z,floor(e.pos.x,e.pos.z,e.pos.y));
+     drop('ammo',e.pos.x,e.pos.z,e.pos.y);
    }else fx.burst(point,'flesh',weak?9:5,dir);
   if(weak)fx.burst(point,'fire',6);
   if(e.boss&&!e.dead&&((spawned===1&&e.hp<e.max*.79)||(spawned===2&&e.hp<e.max*.48)))spawnAt=min(spawnAt,clock+.48);
@@ -326,9 +328,9 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
       // on long bounds, with a flatter, more readable arc for short pounces.
       const dy=e.target.y-e.origin.y;
       e.apex=min(e.boss?3.25:3.56,(e.boss?1.03:1.27)+.176*distance+.1*abs(dy));
-      zones.add(e,e.target,e.boss?5.45:3.78,lead)
+      e.impactFloor=zones.add(e,e.target,e.boss?5.45:3.78,lead)
     }
-    if(name==='slam')zones.add(e,e.pos,5.4,lead)
+    if(name==='slam')e.impactFloor=zones.add(e,e.pos,5.4,lead)
  }
  function choose(e,d,Y){
    if(e.weaver)return d<4.1&&e.turns%2===0?'guard':e.turns%3===1?'hex':'volley';
@@ -357,7 +359,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
  }
  function resolve(e,d,Y,angle){
    const name=e.action,a=e.attack,delta=e.lockAngle-angle;
-   const inRange=(r,h,cone)=>d<r&&abs(Y)<h&&cos(delta)>cone&&sight(e.pos,s.p,s.lock,1.3,1.1);
+   const inRange=(r,h,cone,dy=Y)=>d<r&&abs(dy)<h&&cos(delta)>cone&&sight(e.pos,s.p,s.lock,1.3,1.1);
    const reaches=n=>e.before<n&&a>=n;
    if(reaches(.55)){
      if(name!=='guard')voice(e,'strike');
@@ -370,7 +372,9 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
        fx.burst(e.pos,'fire',30);snd.play('thud',e.pos);
        wetContact(e.pos,e.boss?2.8:1.97);
        if(d<9)s.shake=max(s.shake,.056*(1-d/10));
-       if(inRange(e.boss?5.45:3.78,1.56,-1.1))damage(e.boss?39:26,e.pos);
+       const gap=e.impactFloor?s.p.y-e.impactFloor.height(s.p.x,s.p.z):Y;
+       if(inRange(e.boss?5.45:3.78,1.56,-1.1,gap))damage(e.boss?39:26,e.pos);
+       e.impactFloor=null;
        if(e.boss)shock(e.pos)
      }
    }
@@ -663,7 +667,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
       magnet.copy(p);magnet.y+=1.03;
       const dist=o.distanceTo(magnet);
       if(!a.magnet){
-        o.y=a.h+.54+.071*sin(s.t*3.68+a.home.x);
+        o.y=a.h+cellLift(a.lift,dist)+.071*sin(s.t*3.68+a.home.x);
         if(s.ammo>=24&&s.charge>=99.9||dist>6.6||!sight(o,magnet,s.lock))continue;
         a.magnet=.001;a.mesh.userData.grounded=false
       }
@@ -675,11 +679,13 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
       }
       o.lerp(magnet,1-Math.exp(-dt*(4.6+28*a.magnet*a.magnet)));
       a.mesh.scale.setScalar(1-.74*a.magnet);
+      // Keep the shrinking cell above the crest on its way to the player.
+      o.y=max(o.y,groundHeight(o.x,o.z,o.y)+.36*a.mesh.scale.x+.04);
       if(dist>.67||a.magnet<.16)continue;
       s.ammo=min(24,s.ammo+6);s.charge=100;s.pickupFlash=1;
       fx.collect(o);snd.play('flux');destroy(supplies,i)
     }else{
-      o.y=a.h+.395+.032*sin(s.t*2.75+o.x);a.mesh.rotation.y+=dt*.79;
+      o.y=a.h+a.lift+.032*sin(s.t*2.75+o.x);a.mesh.rotation.y+=dt*.79;
       if(s.armor<75&&hypot(o.x-p.x,o.z-p.z)<1.68&&abs(o.y-p.y-.82)<1.88){
         s.armor=min(75,s.armor+30);snd.play('pickup');destroy(supplies,i)
       }
