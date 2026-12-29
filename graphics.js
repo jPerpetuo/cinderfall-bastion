@@ -155,7 +155,7 @@ export function worldLights(renderer,scene,view,mat){
  key.shadow.normalBias=.029;key.shadow.bias=-.00013;key.shadow.radius=1.52;
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;renderer.shadowMap.autoUpdate=true;renderer.shadowMap.needsUpdate=true;
  const sky0=new T.HemisphereLight(0xb8c4cf,0x2a2422,.1);scene.add(sky0);
- const lamps=practicals(scene);scene.userData.lamps=lamps;let chambers=null;
+ const lamps=practicals(scene);scene.userData.lamps=lamps;let chambers=null,baking=false;
  const steelLight=direct(view,0xd3dde2,3.45,-4,7,1),hotLight=direct(view,0xff621e,3.48,6,3,-5);
  steelLight.castShadow=true;steelLight.shadow.mapSize.set(1024,1024);
  Object.assign(steelLight.shadow.camera,{left:-.78,right:.78,top:.78,bottom:-.78,near:4,far:11});steelLight.shadow.camera.updateProjectionMatrix();
@@ -165,7 +165,7 @@ export function worldLights(renderer,scene,view,mat){
  const point=(sc,c,p,r,x,y,z)=>{const l=new T.PointLight(c,p,r,1.8);l.castShadow=false;l.position.set(x,y,z);sc.add(l);return l};
  const gate=point(scene,0xff7a34,900,48,0,7,-27);
  // The visor leaks a little light, enough to read what is within arm's reach.
- const carry=point(scene,0xcfd8dc,11,12,0,0,0);
+ const carry=point(scene,0xcfd8dc,24,14,0,0,0);
  const flash=point(scene,0xff8732,0,13,0,0,0),muzzle=point(view,0xffaf54,0,2,.02,.01,-.82);
  scene.userData.flash=flash;
  const sky=new T.Mesh(new T.SphereGeometry(138,40,22),new T.ShaderMaterial({
@@ -207,20 +207,22 @@ export function worldLights(renderer,scene,view,mat){
    lamps.shadows(shadows);
    // Open sky over the forge only. Past the pressure doors the storm is gone.
    const open=Math.max(0,Math.min(1,(33-Math.abs(pos.x))/4)),lock=Math.abs(Math.abs(pos.x)-38);
-   key.intensity=2.*open+bolt*10.8*open;if(!key.intensity)key.shadow.needsUpdate=false;
-   sky0.intensity=.42+.10*open+bolt*.5*open;
+   key.intensity=3.9*open+bolt*10.8*open;if(!key.intensity)key.shadow.needsUpdate=false;
+   sky0.intensity=.52+.26*open+bolt*.5*open;
+   // Captures lean on neutral bounce, so the furnace does not stain every metal in the forge.
+   if(baking){sky0.intensity*=3.2;key.intensity*=1.5;gate.intensity*=.35}
    sky.material.uniforms.strike.value=bolt;
    // The swap between two chamber captures happens in the unlit middle of a sidelock.
    if(chambers)scene.environment=view.environment=chambers[Math.abs(pos.x)<38?0:pos.x<0?1:2];
    const reach=.55+.45*Math.min(1,lock/5);
-   scene.environmentIntensity=(opts.reflections?(2.2+2.6*(1.-open))*reach:1.6)+bolt*.5*open;
+   scene.environmentIntensity=(opts.reflections?(3.1+2.6*(1.-open))*reach:1.6)+bolt*.5*open;
    // Gun light follows the light around the player.
    const near=Math.min(1,.42+lamps.ambient*.03+open*.12+gate.intensity*open/(260+(pos.z+27)**2*2.6+pos.x**2*2));
    steelLight.intensity=steelLight.intensity*near+bolt*3.2*open;hotLight.intensity*=open*near;
    view.environmentIntensity=(opts.reflections?1.5:.8)*(.6+.6*near)+bolt*.26*open;
    scene.userData.field.rainUniform.value=open*opts.rain*.01;
    scene.fog.color.setRGB(.0065+bolt*.134*open,.0085+bolt*.225*open,.0115+bolt*.39*open)
- },capture(stops){chambers=probes(renderer,scene,stops)},settle(pos){lamps.settle(pos)},update(t,pos,seal=0){
+ },capture(stops){baking=true;chambers=probes(renderer,scene,stops);baking=false},settle(pos){lamps.settle(pos)},update(t,pos,seal=0){
   lamps.update(t,pos);carry.position.copy(pos);carry.position.y+=.35;
   // Keep the local shadow frustum on fixed world-space texel boundaries.
   const scale=key.shadow.mapSize.x/52;

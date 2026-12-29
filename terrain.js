@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {relief} from 'surfaces';
 const {abs,min,max,sin,cos,PI}=Math, V=T.Vector3;
 let seed=81224;const r=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
 export const stations=[0,-62,0,62,0], sectors=['The Foundry','Slag Vault','The Foundry','Cryo Vault','The Foundry'];
@@ -15,6 +16,35 @@ export function spot(){
 }
 // Spatially continuous oxidation and coating loss. Fasteners, duct housings
 // and deck segments keep separate tangent detail but share weather exposure.
+// Unit box with chamfers of constant width. The corner loops sit on the plain
+// box until agedMetal pulls them in, so shadows and other materials see a cube.
+export function chamferBox(){
+ const p=[],n=[],u=[],q=[],idx=[],at={},ax=[0,1,2];
+ for(const a of ax)for(const s of [-1,1]){
+   const b=(a+1)%3,c=(a+2)%3,first=p.length/3;
+   for(const [i,j] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+     const P=[0,0,0],N=[0,0,0],Q=[1,1,1];
+     P[a]=s*.5;P[b]=i*.5;P[c]=j*.5;N[a]=s;Q[a]=0;
+     at[a+':'+P.map(Math.sign)]=p.length/3;
+     p.push(...P);n.push(...N);q.push(...Q);
+     // Same axes as the size lookup in agedMetal.
+     u.push(...(a===0?[P[2],P[1]]:a===1?[P[0],P[2]]:[P[0],P[1]]).map(v=>v+.5))
+   }
+   const f=[first,first+1,first+2,first,first+2,first+3];idx.push(...(s>0?f:f.reverse()))
+ }
+ const tri=(i,j,k)=>{
+   const P=x=>new V(p[x*3]-.1*q[x*3]*Math.sign(p[x*3]),p[x*3+1]-.1*q[x*3+1]*Math.sign(p[x*3+1]),p[x*3+2]-.1*q[x*3+2]*Math.sign(p[x*3+2]));
+   const A=P(i),out=P(j).sub(A).cross(P(k).sub(A)).dot(A);idx.push(...(out>0?[i,j,k]:[i,k,j]))
+ };
+ for(const c of ax)for(const s of [-1,1])for(const t of [-1,1]){
+   const a=(c+1)%3,b=(c+2)%3,k=(face,e)=>{const P=[0,0,0];P[a]=s;P[b]=t;P[c]=e;return at[face+':'+P]};
+   tri(k(a,-1),k(a,1),k(b,1));tri(k(a,-1),k(b,1),k(b,-1))
+ }
+ for(const i of [-1,1])for(const j of [-1,1])for(const k of [-1,1])tri(...ax.map(a=>at[a+':'+[i,j,k]]));
+ const g=new T.BufferGeometry();
+ for(const [id,v,k] of [['position',p,3],['normal',n,3],['uv',u,2],['inset',q,3]])g.setAttribute(id,new T.Float32BufferAttribute(v,k));
+ g.setIndex(idx);return g
+}
 export function agedMetal(source,field,walk=false){
  const out=source.clone();
  out.onBeforeCompile=shader=>{
@@ -24,15 +54,20 @@ export function agedMetal(source,field,walk=false){
      varying vec3 vShopNormal;
      varying vec2 vCorner;
      varying vec2 vSize;
+     varying vec3 vBox;
    `;
-   shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',`
+   shader.vertexShader='attribute vec3 inset;\n'+vary+shader.vertexShader.replace('#include <begin_vertex>',`
      #include <begin_vertex>
      vCorner=uv-.5;
      vSize=vec2(0.);
+     vBox=vec3(1.,0.,0.);
      #ifdef USE_INSTANCING
        mat4 shopInstance=modelMatrix*instanceMatrix;
        vec3 shopSize=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
        vec3 orientation=abs(normal);
+       vBox=normal;
+       float lip=min(${walk?'.010':'.017'},.24*min(shopSize.x,min(shopSize.y,shopSize.z)));
+       transformed-=sign(position)*inset*lip/shopSize;
        if(max(orientation.x,max(orientation.y,orientation.z))>.999){
          vSize=orientation.x>.9?shopSize.zy:(orientation.y>.9?shopSize.xz:shopSize.xy);
          // Same texel density on every box, whatever its size. Floor modules span 4 m.
@@ -45,7 +80,7 @@ export function agedMetal(source,field,walk=false){
      vShopPos=(shopInstance*vec4(position,1.)).xyz;
      vShopNormal=abs(normalize(mat3(shopInstance)*normal));
    `);
-   shader.fragmentShader='uniform float drizzle;uniform sampler2D patinaField;\n'+vary+shader.fragmentShader
+   shader.fragmentShader='uniform float drizzle;uniform sampler2D patinaField;\n'+vary+relief+shader.fragmentShader
    .replace('#include <map_fragment>',`
      #include <map_fragment>
      vec3 local=vShopPos;
@@ -67,6 +102,9 @@ export function agedMetal(source,field,walk=false){
        float dist=min(edgeDistance.x,edgeDistance.y);
        edge=(1.-smoothstep(.0004,.009,dist))*(.29+.71*undercut);
      }
+     // Chamfers rub bare first.
+     float lipWear=smoothstep(.02,.2,1.-max(abs(vBox.x),max(abs(vBox.y),abs(vBox.z))));
+     edge=max(edge,lipWear*(.25+.75*undercut)${walk?'*.45':''});
      float oxidized=scaleMetal*mix(.65,1.,facing);
      float paint=clamp(exposure.r*1.83+.122,.65,1.32);
      diffuseColor.rgb*=paint*(1.-soot*.62)*(1.-foot*.64*facing);
@@ -100,17 +138,18 @@ export function agedMetal(source,field,walk=false){
    `)
    .replace('#include <normal_fragment_maps>',`
      #include <normal_fragment_maps>
+     normal=reliefNormal(normal,-vViewPosition,(.0011*pits.g-.0019*oxidized-.0008*scaleMetal)*(1.-smoothstep(5.,17.,length(vViewPosition))),faceDirection);
      ${walk?'normal=normalize(mix(normal,nonPerturbedNormal,pool*.93));':''}
    `);
  };
- out.customProgramCacheKey=()=>'oxidized-plate-v4'+(walk?'-walk':'');
+ out.customProgramCacheKey=()=>'oxidized-plate-v6'+(walk?'-walk':'');
  return out
 }
 
 export function terrain(scene,m){
  const aged={};for(const name of ['black','dark','steel','trim','paint','rust','concrete','deck'])aged[name]=agedMetal(m[name],m.field,name==='deck');
  
- const batches=new Map(),cube=new T.BoxGeometry(1,1,1),plane=new T.PlaneGeometry(1,1),cyl=new T.CylinderGeometry(1,1,1,12);
+ const batches=new Map(),cube=chamferBox(),plane=new T.PlaneGeometry(1,1),cyl=new T.CylinderGeometry(1,1,1,12);
  function add(id,x,y,z,w,h,d,ax=0,ay=0,az=0,geo=cube,tint=1){
    let mat=typeof id==='string'?(aged[id]||m[id]):id;
    // A closed pressure door occludes the sectors behind it, including
@@ -183,7 +222,7 @@ export function terrain(scene,m){
  const grid=new T.MeshStandardMaterial({map:grate,alphaTest:.43,metalness:.85,roughness:.52,side:T.DoubleSide});
  const lava=new T.ShaderMaterial({uniforms:{f:{value:m.field},t:{value:0}},
  vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
- fragmentShader:'varying vec2 v;uniform sampler2D f;uniform float t;void main(){vec2 p=v*vec2(.47,1.8);float h=texture2D(f,p+vec2(t*.03,t*.19)).r;h+=texture2D(f,p*2.-vec2(t*.07,t*.11)).g*.36;gl_FragColor=vec4(mix(vec3(.05,.0035,.001),vec3(4.4,.62,.03),smoothstep(.60,.90,h)),1.);}'});
+ fragmentShader:'varying vec2 v;uniform sampler2D f;uniform float t;void main(){vec2 p=v*vec2(.47,1.8);float h=texture2D(f,p+vec2(t*.03,t*.19)).r;h+=texture2D(f,p*2.-vec2(t*.07,t*.11)).g*.36;gl_FragColor=vec4(mix(vec3(.022,.004,.002),vec3(2.7,.40,.022),smoothstep(.66,1.,h)),1.);}'});
  function deck(x,z,nx,nz){
    add('black',x,-.55,z,4*nx,.58,4*nz);
    for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){
@@ -234,6 +273,15 @@ export function terrain(scene,m){
        add('trim',x,y+.003,z*t,8.98,.012,.045,t*a);
        for(const l of [-1,1])add('paint',x+l*4.21,y+.008,z*t,.171,.019,.54,t*a);
      }
+     // Welded stiffeners and a kerb close the open flank of the ramp.
+     for(let j=0;j<7;j++){
+       const z=21.2+j*1.24,h=(30-z)*.42-.07;
+       if(h<.2)continue;
+       add('steel',s*20.955,h/2,z*t,.10,h,.085);add('dark',s*20.98,h*.5,(z+.62)*t,.045,h*.62,.86);
+       add('trim',s*20.915,.09,z*t,.06,.16,.24);
+     }
+     add('steel',s*20.95,2.02,24.95*t,.13,.17,10.7,t*a);
+     add('rust',s*20.93,.055,25*t,.11,.11,9.7);
      // The vault overlooks run across the ends of each chamber.
      const b=Math.atan(.345);
      add('dark',s*(59-1.9*sin(b)),1.725-1.9*cos(b),16.5*t,10.58,3.8,6.99,0,0,s*b);
@@ -244,6 +292,13 @@ export function terrain(scene,m){
        for(let u of [-1,1])add('paint',s*(54+k),k*.345+.012,t*16.5+u*3.19,.526,.019,.14,0,0,s*b)
      }
 
+     for(let j=0;j<7;j++){
+       const k=1.5+j*1.33,h=k*.345-.09;
+       add('steel',s*(54+k),h/2,t*12.965,.085,h,.10);add('dark',s*(54+k-.66),h*.45,t*12.985,.92,h*.58,.045);
+       add('trim',s*(54+k),.09,t*12.92,.24,.16,.06);
+     }
+     add('steel',s*59.05,1.67,t*12.96,10.5,.17,.13,0,0,s*b);
+     add('rust',s*59.4,.055,t*12.94,9.4,.11,.11);
      for(let j=0;j<6;j++){
        const a=(65+2*j)*s;
        add('deck',a,3.31,16.5*t,1.992,.28,6.99);

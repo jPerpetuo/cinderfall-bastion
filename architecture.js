@@ -3,6 +3,7 @@
 import {bytes} from 'packed';
 import * as T from 'three';
 import {bastion} from 'bastion';
+import {relief} from 'surfaces';
 
 function decode([count,text],palette){
  const raw=bytes(text),d=new DataView(raw.buffer,raw.byteOffset,raw.byteLength);
@@ -67,7 +68,7 @@ function steel(m){
          }
        }
      `);
-   shader.fragmentShader=vars+'uniform sampler2D forgeField;uniform float rainCoat;\n'+shader.fragmentShader
+   shader.fragmentShader=vars+relief+'uniform sampler2D forgeField;uniform float rainCoat;\n'+shader.fragmentShader
     .replace('#include <map_fragment>',`
        #include <map_fragment>
        vec3 posF=vCasting;
@@ -94,6 +95,10 @@ function steel(m){
        #include <metalnessmap_fragment>
        metalnessFactor*=vFinish.y*(1.-.76*rustF);
     `)
+    .replace('#include <normal_fragment_maps>',`
+       #include <normal_fragment_maps>
+       normal=reliefNormal(normal,-vViewPosition,(.0013*patinaF.g-.0019*rustF)*(1.-smoothstep(5.,17.,length(vViewPosition))),faceDirection);
+    `)
     .replace('#include <emissivemap_fragment>',`
        #include <emissivemap_fragment>
        // Coals are lumpy: most of the bed is ash, a few seams still burn.
@@ -104,7 +109,7 @@ function steel(m){
        totalEmissiveRadiance+=diffuseColor.rgb*access*vec3(.030,.033,.037);
     `);
  };
- mat.customProgramCacheKey=()=>'forge-casting-v3';
+ mat.customProgramCacheKey=()=>'forge-casting-v4';
  return mat
 }
 

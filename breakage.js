@@ -6,31 +6,56 @@ const V=T.Vector3,random=Math.random,{abs,min,max,hypot}=Math;
 export function makeBreakage(scene,mat){
  const origin=new V(),axis=new V(),face=new V(),A=new V(),B=new V(),C=new V();
  const tankMat=mat.steel.clone();tankMat.color.set(0xffffff);
- tankMat.vertexColors=true;tankMat.metalness=.63;tankMat.roughness=.84;
+ tankMat.vertexColors=true;tankMat.metalness=1;tankMat.roughness=1;
+ // Metal and roughness of each swatch. Enamel also chips down to primer and steel.
+ const COAT={enamel:[.10,.62],chip:[.2,.8],iron:[.72,.98],rim:[.9,.72],zinc:[.95,.62],gold:[.95,.58],seal:[0,1.05],warning:[.08,.8]};
  tankMat.side=T.DoubleSide;
  tankMat.onBeforeCompile=shader=>{
-   shader.vertexShader='attribute float heat; varying float vHeat;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvHeat=heat;');
-   shader.fragmentShader='varying float vHeat;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vHeat*vec3(7.,.43,.016);')
+   shader.uniforms.tankField={value:mat.field};
+   shader.vertexShader='attribute vec3 coat;varying vec3 vCoat;varying vec2 vTank;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+     vCoat=coat;vTank=uv;
+     #ifdef USE_INSTANCING
+       vTank+=float(gl_InstanceID)*vec2(.37,.213);
+     #endif`);
+   shader.fragmentShader='varying vec3 vCoat;varying vec2 vTank;uniform sampler2D tankField;\n'+shader.fragmentShader
+    .replace('#include <map_fragment>',`#include <map_fragment>
+     vec3 broadT=texture2D(tankField,vTank*.31).rgb,fineT=texture2D(tankField,vTank*1.9).rgb;
+     float runT=texture2D(tankField,vTank*vec2(2.1,.13)).g;
+     float lossT=broadT.g*.42+fineT.r*.36+runT*.22;
+     float primerT=vCoat.z*smoothstep(.536,.548,lossT),bareT=vCoat.z*smoothstep(.562,.574,lossT);
+     float rustT=smoothstep(.50,.60,fineT.b*.5+runT*.5)*(.30+.55*bareT+.4*vCoat.x);
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.040,.020,.016)*(.6+fineT.g),primerT);
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.29,.27)*(.5+fineT.g),bareT);
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.105,.034,.012)*(.5+fineT.r),rustT*.8);
+     diffuseColor.rgb*=.62+.62*broadT.b-.30*smoothstep(.52,.66,runT);`)
+    .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+     roughnessFactor=clamp(roughnessFactor*mix(vCoat.y,.8,bareT)+.24*rustT,.2,.96);`)
+    .replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
+     metalnessFactor*=mix(vCoat.x,.85,bareT)*(1.-.7*rustT);`);
  };
  const locations=[[-5.58,5.85],[5.59,-6],[-12.64,-12.31],[12.8,11.15],[24.8,-5.6],[-24.8,8.4],[-68.6,-8.71],[-56.61,6.17],[55.45,-5.1],[66.61,8.7]];
  const targets=locations.map(([x,z])=>({p:new V(x,floor(x,z,4),z),hp:1,parts:[],age:0}));
  const batches=vessel.parts.map(part=>{
    const p=[],n=[],c=[],f=[],uv=[],idx=[],mid=new V(...part.pivot);
-   for(let [type,i] of part.faces){
+   for(let [type,i,,soft] of part.faces){
      A.fromArray(part.xyz[i]);B.fromArray(part.xyz[i+1]);C.fromArray(part.xyz[i+2]);
      face.crossVectors(B.sub(A),C.sub(A)).normalize();
-     const color=new T.Color('#'+vessel.palette[type]),k=p.length/3;
+     const color=new T.Color('#'+vessel.palette[type]),k=p.length/3,coat=COAT[type]||[.6,.8];
+     const round=hypot(face.x,face.z);
      for(let j=i;j<i+4;j++){
-       const q=part.xyz[j];p.push(...q);n.push(face.x,face.y,face.z);
+       const q=part.xyz[j];p.push(...q);
        let y=q[1]+mid.y,x=q[0]+mid.x,z=q[2]+mid.z;
+       // Turned parts keep the slope of the face and follow the tank axis around.
+       const turn=soft?round/max(1e-6,hypot(x,z))*(face.x*x+face.z*z<0?-1:1):0;
+       if(turn)n.push(x*turn,face.y,z*turn);else n.push(face.x,face.y,face.z);
        const g=min(1,.57+y*1.07)*(.93+.12*Math.sin(y*5+x*3));
-       c.push(color.r*g,color.g*g,color.b*g);f.push(type==='hot'?1:0);
+       c.push(color.r*g,color.g*g,color.b*g);f.push(coat[0],coat[1],type==='enamel'?1:0);
        uv.push((abs(face.x)>.6?z:x)*1.06,(abs(face.y)>.6?z:y)*.83)
      }
      idx.push(k,k+1,k+2,k,k+2,k+3)
    }
    const geo=new T.BufferGeometry();
-   for(let [name,array,size] of [['position',p,3],['normal',n,3],['uv',uv,2],['color',c,3],['heat',f,1]])geo.setAttribute(name,new T.Float32BufferAttribute(array,size));
+   for(let [name,array,size] of [['position',p,3],['normal',n,3],['uv',uv,2],['color',c,3],['coat',f,3]])geo.setAttribute(name,new T.Float32BufferAttribute(array,size));
    geo.setIndex(idx);
    const batch=new T.InstancedMesh(geo,tankMat,targets.length);batch.castShadow=part.name==='Dome'||part.name.startsWith('Shell');
    batch.receiveShadow=true;batch.frustumCulled=false;scene.add(batch);

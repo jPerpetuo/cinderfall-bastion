@@ -3,6 +3,16 @@
 // Heights are millimetres, so the normals keep the real slope and need no per material fudge.
 // Each set returns RGBA bytes: colour, normal and response (G roughness, B metal). The colour alpha of
 // the deck says where water stays: below 128 it collects, above it drains. It averages safely in mips.
+// Raised paint, scale and rust from a height in metres. Screen derivatives keep it free of textures.
+export const relief=`
+vec3 reliefNormal(vec3 N,vec3 P,float h,float side){
+ vec3 sx=dFdx(P),sy=dFdy(P),r1=cross(sy,N),r2=cross(N,sx);
+ float det=dot(sx,r1)*side;
+ vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2);
+ return normalize(abs(det)*N-g+N*1e-9);
+}
+`;
+
 const smooth=(a,b,x)=>{x=(x-a)/(b-a);x=x<0?0:x>1?1:x;return x*x*(3-2*x)};
 const byte=v=>v<0?0:v>255?255:v;
 const random=s=>()=>((s=Math.imul(s,1664525)+1013904223>>>0)/4294967296);
