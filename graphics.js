@@ -4,120 +4,61 @@ import {surfacePack} from 'compression';
 import {plate,deck} from 'surfaces';
 import {morphological} from 'smaa';
 import {temporalGL} from 'temporal-gl';
+import {depthFirst} from 'prepass';
 import * as T from 'three';
-const rand=(s)=>()=>((s=Math.imul(s,1664525)+1013904223>>>0)/4294967296);
 const clamp=(v)=>Math.min(255,Math.max(0,v));
 // Bake periodic fractal fields once. Their values drive the finish, corrosion, pitting and clouds.
-async function bake(n){
- const out=new Float32Array(n*n);
- if(navigator.gpu&&!location.search.includes('cpu')){
- try{
- const adapter=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
- if(!adapter)throw Error('No WebGPU adapter');
- const d=await adapter.requestDevice(), size=out.byteLength;
- const src=d.createBuffer({size,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC});
- const dst=d.createBuffer({size,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});
- const module=d.createShaderModule({code:`
- @group(0) @binding(0) var<storage,read_write> field:array<f32>;
- fn h(i:vec2u,m:u32)->f32{
- var u=(i.x%m)*2166136261u+(i.y%m)*668265263u+311u;
- u=(u^(u>>13u))*1274126177u;return f32(u^(u>>16u))*2.3283064e-10;}
- fn value(uv:vec2f,m:u32)->f32{
- let p=uv*f32(m);let i=vec2u(floor(p));let a=fract(p);let t=a*a*(3.-2.*a);
- return mix(mix(h(i,m),h(i+vec2u(1,0),m),t.x),mix(h(i+vec2u(0,1),m),h(i+vec2u(1,1),m),t.x),t.y);}
- @compute @workgroup_size(8,8)
- fn main(@builtin(global_invocation_id) id:vec3u){
- let uv=vec2f(id.xy)/1024.;var f=0.;var w=.345;
- for(var i=4u;i<=1024u;i=i*2u){f+=w*value(uv,i);w*=.68;}
- field[id.y*1024u+id.x]=f;
- }`});
- const pipe=await d.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint:'main'}});
- const group=d.createBindGroup({layout:pipe.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:src}}]});
- const enc=d.createCommandEncoder(),pass=enc.beginComputePass();
- pass.setPipeline(pipe);pass.setBindGroup(0,group);pass.dispatchWorkgroups(n/8,n/8);pass.end();
- enc.copyBufferToBuffer(src,0,dst,0,size);d.queue.submit([enc.finish()]);
- await dst.mapAsync(GPUMapMode.READ);out.set(new Float32Array(dst.getMappedRange()));dst.unmap();d.destroy();
- if(out[75]>0){document.body.dataset.compute='WebGPU';return out;}
- }catch(e){console.warn('Material bake',e.message)}
- }
- const r=rand(23877);
+// Tiling value noise in nine octaves. A lattice hash gives the same field on every machine.
+// The processor needs a tenth of a second for it. Asking the browser for a second graphics device,
+// building a pipeline and reading the answer back took more than ten times as long.
+function bake(n){
+ const out=new Float32Array(n*n),cell=new Int32Array(n),ease=new Float32Array(n);
  for(let m=4,w=.345;m<=1024;m*=2,w*=.68){
-   const a=Float32Array.from({length:m*m},r),k=n/m;
-   for(let i=0;i<out.length;i++){
-     const px=i%n/k,py=(i/n|0)/k,x=px|0,y=py|0,X=(x+1)%m,Y=(y+1)%m;
-     let u=px-x,v=py-y;u=u*u*(3-2*u);v=v*v*(3-2*v);
-     out[i]+=w*((a[x+y*m]*(1-u)+a[X+y*m]*u)*(1-v)+(a[x+Y*m]*(1-u)+a[X+Y*m]*u)*v);
+   const g=new Float32Array(m*m);
+   for(let y=0,k=0;y<m;y++)for(let x=0;x<m;x++){
+     let u=Math.imul(x,2166136261)+Math.imul(y,668265263)+311>>>0;
+     u=Math.imul(u^u>>>13,1274126177);g[k++]=((u^u>>>16)>>>0)*2.3283064e-10
+   }
+   for(let x=0;x<n;x++){const p=x/n*m,i=Math.floor(p),a=p-i;cell[x]=i;ease[x]=a*a*(3-2*a)}
+   for(let y=0,k=0;y<n;y++){
+     const j=cell[y],v=ease[y],r0=j%m*m,r1=(j+1)%m*m;
+     for(let x=0;x<n;x++,k++){
+       const i=cell[x],o=(i+1)%m,u=ease[x],a=g[r0+i],b=g[r1+i],p=a+(g[r0+o]-a)*u,q=b+(g[r1+o]-b)*u;
+       out[k]+=w*(p+(q-p)*v)
+     }
    }
  }
- document.body.dataset.compute='CPU';return out;
+ return out
 }
 // Periodic three-dimensional density volume. Each voxel's octaves are baked at
 // startup, leaving the fragment stage to advect and sample it along the ray.
-async function densityVolume(){
- const size=64,bytes=new Uint8Array(size**3);
- let done=false;
- if(document.body.dataset.compute==='WebGPU'){
-  let d;
-  try{
-    const adapter=await navigator.gpu.requestAdapter();
-    d=await adapter.requestDevice();
-    const len=bytes.length*4;
-    const out=d.createBuffer({size:len,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC});
-    const read=d.createBuffer({size:len,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});
-    const code=`
-    @group(0) @binding(0) var<storage,read_write> field:array<u32>;
-    fn noise(q:vec3u,m:u32)->f32{
-     let id=q%vec3u(m);
-     var u=id.x*0x3ca9af2du+id.y*0x52b6e5a9u+id.z*0x498b3bcdu+142u;
-     u=(u^(u>>16u))*0x7feb352du;u=(u^(u>>15u))*0x846ca68bu;
-     return f32(u^(u>>16u))*2.3283064e-10;
-    }
-    fn wave(p:vec3f,m:u32)->f32{
-     let q=p*f32(m);let i=vec3u(floor(q));let t=smoothstep(vec3f(0.),vec3f(1.),fract(q));
-     let u=vec3u(1,0,0);let v=vec3u(0,1,0);let w=vec3u(0,0,1);
-     let a=mix(mix(noise(i,m),noise(i+u,m),t.x),mix(noise(i+v,m),noise(i+v+u,m),t.x),t.y);
-     let b=mix(mix(noise(i+w,m),noise(i+u+w,m),t.x),mix(noise(i+v+w,m),noise(i+u+v+w,m),t.x),t.y);
-     return mix(a,b,t.z);
-    }
-    @compute @workgroup_size(4,4,4)
-    fn main(@builtin(global_invocation_id) id:vec3u){
-     let p=vec3f(id)/64.;
-     let h=wave(p,4u)*.48+wave(p,8u)*.276+wave(p,16u)*.155+wave(p,32u)*.089;
-     field[id.z*4096u+id.y*64u+id.x]=u32(h*255.);
-    }`;
-    const pipe=await d.createComputePipelineAsync({layout:'auto',compute:{module:d.createShaderModule({code}),entryPoint:'main'}});
-    const enc=d.createCommandEncoder(),pass=enc.beginComputePass();pass.setPipeline(pipe);
-    pass.setBindGroup(0,d.createBindGroup({layout:pipe.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:out}}]}));
-    pass.dispatchWorkgroups(16,16,16);pass.end();enc.copyBufferToBuffer(out,0,read,0,len);
-    d.queue.submit([enc.finish()]);await read.mapAsync(GPUMapMode.READ);
-    bytes.set(new Uint32Array(read.getMappedRange()));read.unmap();done=bytes[764]>0;
-  }catch(err){console.warn('Smoke bake fallback',err.message)}finally{d?.destroy()}
- }
- if(!done){
-   const R=rand(331),a=new Float32Array(bytes.length);
-   for(let [m,amp] of [[4,.48],[8,.276],[16,.155],[32,.089]]){
-    const samples=Float32Array.from({length:m**3},R),mask=m-1;
-    const f=(x,y,z)=>samples[(x&mask)+m*((y&mask)+m*(z&mask))],step=t=>t*t*(3-2*t);
-    for(let i=0;i<a.length;i++){
-      let x=(i&63)*m/64,y=(i>>6&63)*m/64,z=(i>>12)*m/64,X=x|0,Y=y|0,Z=z|0;
-      let u=step(x-X),v=step(y-Y),w=step(z-Z);
-      for(let j=0;j<2;j++)for(let k=0;k<2;k++)
-       a[i]+=(k?w:1-w)*(j?v:1-v)*(f(X,Y+j,Z+k)*(1-u)+f(X+1,Y+j,Z+k)*u)*amp
-    }
+function densityVolume(){
+ const n=64,sum=new Float32Array(n**3),bytes=new Uint8Array(n**3),cell=new Int32Array(n),after=new Int32Array(n),ease=new Float32Array(n);
+ for(const [m,w] of [[4,.48],[8,.276],[16,.155],[32,.089]]){
+   const g=new Float32Array(m**3);
+   for(let z=0,k=0;z<m;z++)for(let y=0;y<m;y++)for(let x=0;x<m;x++){
+     let u=Math.imul(x,0x3ca9af2d)+Math.imul(y,0x52b6e5a9)+Math.imul(z,0x498b3bcd)+142>>>0;
+     u=Math.imul(u^u>>>16,0x7feb352d);u=Math.imul(u^u>>>15,0x846ca68b);g[k++]=((u^u>>>16)>>>0)*2.3283064e-10
    }
-   for(let i=0;i<a.length;i++)bytes[i]=255*a[i]
+   for(let x=0;x<n;x++){const p=x/n*m,i=Math.floor(p),a=p-i;cell[x]=i;after[x]=(i+1)%m;ease[x]=a*a*(3-2*a)}
+   for(let z=0,k=0;z<n;z++)for(let y=0;y<n;y++){
+     const A=(cell[z]*m+cell[y])*m,B=(cell[z]*m+after[y])*m,C=(after[z]*m+cell[y])*m,D=(after[z]*m+after[y])*m,v=ease[y],t=ease[z];
+     for(let x=0;x<n;x++,k++){
+       const i=cell[x],o=after[x],u=ease[x];
+       const a=g[A+i]+(g[A+o]-g[A+i])*u,b=g[B+i]+(g[B+o]-g[B+i])*u,c=g[C+i]+(g[C+o]-g[C+i])*u,d=g[D+i]+(g[D+o]-g[D+i])*u;
+       const p=a+(b-a)*v,q=c+(d-c)*v;sum[k]+=w*(p+(q-p)*t)
+     }
+   }
  }
- document.body.dataset.volumes=done?'WebGPU':'CPU';
+ for(let i=0;i<sum.length;i++)bytes[i]=255*sum[i];
  let tex=new T.Data3DTexture(bytes,64,64,64);
  tex.minFilter=tex.magFilter=T.LinearFilter;tex.format=T.RedFormat;
  tex.wrapS=tex.wrapT=tex.wrapR=T.RepeatWrapping;tex.unpackAlignment=1;tex.needsUpdate=true;
  return tex
 }
 
-export async function finishes(renderer){
- // The volume chooses its backend from the material bake result. Start its
- // asynchronous work before filling the two surface maps, never before bake().
- const n=1024,f=await bake(n),volume=densityVolume();
+export function finishes(renderer){
+ const n=1024,f=bake(n);
  function tex(data,color=false){
  const t=new T.DataTexture(data,n,n,T.RGBAFormat);t.wrapS=t.wrapT=T.RepeatWrapping;t.generateMipmaps=true;
  t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;t.anisotropy=4;t.needsUpdate=true;
@@ -135,7 +76,7 @@ export async function finishes(renderer){
    const k=4*i;cloud[k]=255*f[i];cloud[k+1]=255*f[(i+32004)%f.length];
    cloud[k+2]=255*f[(i+44045)%f.length];cloud[k+3]=255
  }
- all.field=tex(cloud);all.field.rainUniform={value:.8};all.volume=await volume;return all
+ all.field=tex(cloud);all.field.rainUniform={value:.8};all.volume=densityVolume();return all
 }
 export function worldLights(renderer,scene,view,mat){
  // Neutral overcast until the chambers are captured. Same size as the probes, so no program changes.
@@ -429,25 +370,32 @@ const fogBuffer=rt();
 const gl=renderer.getContext(),disabled=location.search.includes('noaa');
  const supported=gl.getInternalformatParameter(gl.RENDERBUFFER,hdr?gl.RGBA16F:gl.RGBA8,gl.SAMPLES);
  const maximum=disabled?0:(Array.from(supported||[]).find(s=>s===4)||0);
- const anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy());
+ const anisotropy=Math.min(device.modest?4:16,renderer.capabilities.getMaxAnisotropy());
  let samples=0;world.samples=mix.samples=samples;
  mix.depthTexture=new T.DepthTexture(10,10,T.UnsignedIntType);
  // Apply distance-dependent trilinear filtering independently of texture aspect.
  // Small positive slopes on the normals and gloss maps prevent distant glints.
- // A weighted 3x3 PCF kernel avoids seventeen independent depth fetches.
- const shadowChunk=T.ShaderChunk.shadowmap_pars_fragment,taps=device.handheld?4:8;
+ // A shadow map has one level. Naming it lets the driver skip the lamps that do not reach a pixel;
+ // an implicit level needs its neighbours, which forces every shadow of every lamp on all of them.
+ const shadowChunk=T.ShaderChunk.shadowmap_pars_fragment.replace('texture2D( depths, uv )','textureLod( depths, uv, 0. )');
+ // Five samples settle a pixel that is wholly lit or wholly in shade. Only a border takes the other four.
+ const tap=(x,y)=>`texture2DCompare(shadowMap,shadowCoord.xy+vec2(${x},${y})*d,shadowCoord.z)`,ring=k=>[[k,k],[-k,k],[-k,-k],[k,-k]].map(a=>tap(...a)).join('+');
+ const cross=[['1.','0.'],['-1.','0.'],['0.','1.'],['0.','-1.']].map(a=>tap(...a)).join('+');
  const start=shadowChunk.indexOf('#if defined( SHADOWMAP_TYPE_PCF )',shadowChunk.indexOf('float getShadow('));
  const end=shadowChunk.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )',start);
  if(start>=0&&end>start)T.ShaderChunk.shadowmap_pars_fragment=shadowChunk.slice(0,start)+`#if defined( SHADOWMAP_TYPE_PCF )
    vec2 d=vec2(shadowRadius*.73)/shadowMapSize;
-   shadow=texture2DCompare(shadowMap,shadowCoord.xy,shadowCoord.z)*.22;
-   for(int k=0;k<${taps};k++){
-     float t=float(k)*${(2*Math.PI/taps).toFixed(6)};
-     shadow+=texture2DCompare(shadowMap,shadowCoord.xy+vec2(cos(t),sin(t))*d,shadowCoord.z)*${(.78/taps).toFixed(4)};
-   }
+   float core=texture2DCompare(shadowMap,shadowCoord.xy,shadowCoord.z),arms=${cross};
+   shadow=core*.22+arms*.195;
+   ${device.handheld?'':`if(core+arms>.5&&core+arms<4.5)shadow=core*.22+(arms+${ring('.7071')})*.0975;`}
  `+shadowChunk.slice(end);
- const lights=T.ShaderChunk.lights_fragment_begin;
- T.ShaderChunk.lights_fragment_begin=lights.replace('RE_Direct( directLight,','if(directLight.visible) RE_Direct( directLight,');
+ // Point lights cast no shadow here, so one real loop serves them all. Written out ten times over,
+ // as three.js does by default, they made up a third of what the driver has to compile.
+ const lights=T.ShaderChunk.lights_fragment_begin.replace(/(PointLight pointLight;[\s\S]*?)#pragma unroll_loop_start([\s\S]*?)#if defined\( USE_SHADOWMAP \) && \( UNROLLED_LOOP_INDEX < NUM_POINT_LIGHT_SHADOWS \)[\s\S]*?#endif([\s\S]*?)#pragma unroll_loop_end/,'$1$2$3');
+ // A face turned away from a lamp gets nothing from it. Leave before the shadow and the highlight.
+ const faces='dot( geometryNormal, directLight.direction ) > 0.';
+ T.ShaderChunk.lights_fragment_begin=lights.replaceAll('( directLight.visible && receiveShadow )','( directLight.visible && receiveShadow && '+faces+' )')
+  .replaceAll('RE_Direct( directLight,','if( directLight.visible && '+faces+' && directLight.color != vec3( 0. ) ) RE_Direct( directLight,');
  const seen=new WeakSet(),cuts=new Set();
  const textures=['map','roughnessMap','normalMap','metalnessMap','alphaMap','emissiveMap','bumpMap','aoMap','displacementMap'];
  function polish(o){
@@ -507,10 +455,11 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert()
  }
 
- // Draw the atmosphere as the first opaque primitive of the hand pass. Both
- // the environment composite and the viewmodel now share one MSAA resolve.
+ // Draw the atmosphere as the last opaque primitive of the hand pass, at the far end of the depth
+ // range. It fills what the weapon leaves open, and both share one MSAA resolve.
  const compositeQuad=new T.Mesh(quad.geometry,atmosphere);
- compositeQuad.renderOrder=-1000000;compositeQuad.frustumCulled=false;
+ compositeQuad.renderOrder=1000000;atmosphere.depthTest=true;
+ atmosphere.vertexShader=vs.replace('0.,1.)','1.,1.)');compositeQuad.frustumCulled=false;
  view.add(compositeQuad);
  const down=stage(`uniform sampler2D src;uniform vec2 d;uniform float cut;
  void main(){
@@ -564,15 +513,32 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
  renderer.autoClear=false;renderer.info.autoReset=false;
  let smaa,lastFog=-1;
  const q=new T.Quaternion(),rot=new T.Matrix4();
- let compileQueued=false;
- function renderColor(root,camera,prepared){
-   if(!prepared){renderer.render(root,camera);return}
+ let worldDepth,handDepth,round=0;
+ function renderColor(root,camera){
    const auto=root.matrixWorldAutoUpdate;
    root.matrixWorldAutoUpdate=false;
    try{renderer.render(root,camera)}finally{root.matrixWorldAutoUpdate=auto}
  }
  function pass(mat,output){quad.material=mat;renderer.setRenderTarget(output);renderer.render(base,lens)}
+ const parallel=renderer.extensions.has('KHR_parallel_shader_compile');
  return {
+ // Hands the shaders of part of a scene to the driver ahead of the first draw. Compile against the
+ // real render targets so the color-space variants match.
+ prepare(root){
+  if(!parallel)return;
+  const hand=root===view,before=renderer.getRenderTarget();root.traverse(polish);
+  renderer.setRenderTarget(hand?mix:world);renderer.compile(root,hand?gun:cam,hand?view:scene);
+  if(hand){
+    (worldDepth??=depthFirst(renderer,scene,1.6)).prepare(cam);(handDepth??=depthFirst(renderer,view)).prepare(gun);
+    for(const [mat,to] of [[air,fogBuffer],[down,bl[0]],[grade,null],[grade,graded],[clearPass,null]]){quad.material=mat;renderer.setRenderTarget(to);renderer.compile(base,lens)}
+  }
+  renderer.setRenderTarget(before)
+ },
+ // The page keeps breathing while the driver works. A blocked one looks frozen on a slow machine.
+ async ready(){
+  const limit=performance.now()+30000;
+  if(parallel)while(performance.now()<limit&&renderer.info.programs.some(p=>!p.isReady()))await new Promise(done=>setTimeout(done,12))
+ },
  invalidate(){valid=false},
  resize(w,h){
   valid=false;lastFog=-1;sequence=0;graded.setSize(w,h);resolution.set(1/w,1/h);taa?.resize(w,h);
@@ -603,21 +569,14 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
     const jx=(halton(i,2)-.47)*1.22/world.width,jy=(halton(i,3)-.48)*1.22/world.height;
     jitter(cam,jx,jy);jitter(gun,jx,jy)
   }
-  if(!disabled){scene.traverseVisible(polish);view.traverseVisible(polish)}
-  // Queue independent shader programs before the first blocking draw. Compile
-  // against the real render targets so the color-space variants match.
-  if(state==='preload'&&!compileQueued&&renderer.extensions.has('KHR_parallel_shader_compile')){
-    compileQueued=true;
-    renderer.setRenderTarget(world);renderer.compile(scene,cam);
-    renderer.setRenderTarget(mix);renderer.compile(view,gun)
-  }
-  if(useGPU){
-    scene.updateMatrixWorld();if(show)view.updateMatrixWorld();
-    hardware.begin(scene,cam,view,gun,show,reset,samples||1)
-  }
+  // Late arrivals only. A handful of frames of delay cannot be seen.
+  if(!disabled&&(state==='preload'||!(round++&15))){scene.traverseVisible(polish);view.traverseVisible(polish)}
+  // Every pass below reads the same pose.
+  scene.updateMatrixWorld();if(show)view.updateMatrixWorld();
+  if(useGPU)hardware.begin(scene,cam,view,gun,show,reset,samples||1);
    renderer.info.reset();scene.userData.heading=cam.rotation.y;renderer.setRenderTarget(world);renderer.clear();
-   // The velocity pass already propagated the scene graph for this exact pose.
-   renderColor(scene,cam,useGPU);
+   worldDepth??=depthFirst(renderer,scene,1.6);handDepth??=depthFirst(renderer,view);
+   worldDepth(cam);renderColor(scene,cam);
   const a=air.uniforms,F=scene.userData.flash,B=scene.userData.blast;
   a.time.value=t;a.flash.value.set(F.position.x,F.position.y,F.position.z,F.intensity*.026);a.flashTint.value.copy(F.color);
   if(B)a.blast.value.set(B.position.x,B.position.y,B.position.z,B.intensity*.046);
@@ -627,8 +586,8 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
   const lit=atmosphere.uniforms;
   lit.t.value=t;lit.strike.value=bolt;lit.occlusion.value=opts.contact;lit.ssr.value=opts.reflections===2;
   lit.haze.value=opts.fog>0;lit.wet.value=scene.userData.field.rainUniform.value;
-  if(show){renderer.setRenderTarget(mix);renderer.clearDepth();renderColor(view,gun,useGPU)}
-  else pass(atmosphere,mix);
+  if(show){renderer.setRenderTarget(mix);renderer.clearDepth();handDepth(gun);renderColor(view,gun)}
+  else {renderer.setRenderTarget(mix);renderer.clearDepth();pass(atmosphere,mix)}
   if(opts.bloom)for(let i=0;i<bl.length;i++){let r=i?bl[i-1]:mix;down.uniforms.src.value=r.texture;down.uniforms.cut.value=i?0:hdr?.8:.69;down.uniforms.d.value.set(.87/r.width,.87/r.height);pass(down,bl[i])}
   let u=grade.uniforms;u.hurt.value=hurt;u.venom.value=scene.userData.venom||0;u.dash.value=dash;u.exposure.value=exposure;u.t.value=t;
   u.halo.value=opts.bloom;u.blurOn.value=opts.blur&&lastScene===state&&lastPos.distanceToSquared(cam.position)<5;

@@ -6,8 +6,20 @@ const handheld=web&&!query.includes('desktop')&&(query.includes('mobile')||
  navigator.maxTouchPoints>0&&window.matchMedia('(pointer:coarse)').matches);
 // touch: thumbs are steering right now. A laptop with a touch screen can switch back and forth.
 // lean: the reduced geometry setting. Models start one level lower and distant fittings drop out sooner.
-// pack: instanced batches submit only the copies in view. The velocity pass needs them all, in order.
-export const device={handheld,touch:handheld,lean:handheld,pack:false};
+// pack: instanced batches submit only the copies in view. Off until the first frame of the game, because
+// the reflection probes look in every direction.
+// modest: graphics built into the processor, or none at all. Set as soon as there is a context to ask.
+export const device={handheld,touch:handheld,lean:handheld,pack:false,modest:false};
+
+// Names what draws. 0 has no graphics card worth the name, 1 is a strong built-in one, 2 is anything else.
+// A browser that hides the name counts as 2, and the resolution then follows the frame rate.
+export function strength(gl){
+ const info=gl.getExtension('WEBGL_debug_renderer_info'),name=String(gl.getParameter(info?info.UNMASKED_RENDERER_WEBGL:gl.RENDERER));
+ if(/swiftshader|llvmpipe|softpipe|basic render|\bwarp\b/i.test(name))return 0;
+ if(/intel/i.test(name))return /arc ?(\(tm\))? (pro )?[ab]\d{2,3}\b/i.test(name)?2:/iris\W+.*xe|\barc\b/i.test(name)?1:0;
+ if(/radeon/i.test(name)&&!/\brx\b|\bpro w|\br9\b/i.test(name))return /\b[678]\d0m\b/i.test(name)?1:/graphics|vega|\br[2-7]\b/i.test(name)?0:2;
+ return 2
+}
 
 // Moves the visible copies of a batch to the front and draws only those. Shadow maps still draw every
 // copy, so nothing behind the camera stops casting. move(slot,copy) writes one copy into one slot.

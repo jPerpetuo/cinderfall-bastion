@@ -26,6 +26,8 @@ export function createDemon(kind,strain){
  rig.root.traverse(part=>{
    if(!part.isSkinnedMesh)return;
    if(part.castShadow)casters.push(part);
+   // Ahead of the room, so the wall behind a body is not lit for nothing.
+   if(!part.material.transparent)part.renderOrder=-1;
    const mat=part.material,decorate=mat.onBeforeCompile,key=mat.customProgramCacheKey();
    mat.customProgramCacheKey=()=>key+'-breach-2';
    mat.onBeforeCompile=(shader,r)=>{

@@ -42,7 +42,6 @@ if(fs.existsSync(dir+'/assets'))for(const f of fs.readdirSync(dir+'/assets')){
       await p.waitForFunction(()=>window.bootTime||/error|failed|invalid/i.test(document.querySelector('#loading')?.textContent),null,{timeout:process.env.CI?240000:85000});
       assert.deepEqual(errors,[]);
       const meta=await p.evaluate(()=>({readyMs:Math.round(window.bootTime),phases:window.phases,mode:document.body.dataset.aa,
-        materials:document.body.dataset.compute,volume:document.body.dataset.volumes,
         assets:performance.getEntriesByType('resource').filter(e=>e.name.includes('/assets/')).map(e=>[e.name.split('/').pop(),e.transferSize]),
         transfer:performance.getEntriesByType('navigation')[0].transferSize,
         visor:document.querySelector('#visor')?.value}));

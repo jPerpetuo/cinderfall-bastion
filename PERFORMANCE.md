@@ -92,3 +92,32 @@ A contagem inclui as sombras refeitas naquele quadro. Memória de buffers após 
 No PC, os tanques passaram a projetar sombra com um tambor de 18 lados dentro da casca. A arena no High foi de 2,32 para 2,01 milhões de triângulos, com imagem equivalente e sem mudança clara no tempo por quadro nesta máquina.
 
 Ao testar num aparelho, anote o modelo, o navegador, a resolução mostrada em Settings e o contador de quadros depois de dois minutos de combate. O aquecimento só aparece com o tempo.
+
+## Rodada de otimização · 29/12/2026
+
+RTX 5060 Ti, i5-12600KF, Chrome sem tela, WebGPU ativo, 1920 × 1080. A base é o `e083d18`. Havia outros programas usando a placa, então a tabela traz o décimo percentil de 60 quadros por cena, com as duas versões medidas em alternância. O tempo de GPU soma as passadas WebGL e WebGPU.
+
+| Cena e preset | GPU antes | GPU agora |
+| --- | ---: | ---: |
+| Arena, High | 4,5 a 5,0 ms | 2,9 a 3,1 ms |
+| Reapers de perto, High | 6,5 ms | 3,0 ms |
+| Parede oeste, High | 6,0 ms | 2,7 ms |
+| Slag Vault, High | 4,2 a 5,1 ms | 2,3 a 2,9 ms |
+| Arena, Ultra | 7,4 ms | 5,1 ms |
+| Slag Vault, Ultra | 6,1 ms | 4,5 ms |
+| Arena, Low | 2,2 a 2,5 ms | 1,6 a 1,8 ms |
+
+O processador ficou no mesmo patamar, entre 4 e 6 ms por quadro na arena. A primeira abertura foi de cerca de 11,5 para 10,1 s. As seguintes, com os shaders em cache, levam perto de 5,5 s, sem comparação com a base. Memória de buffers em JavaScript: 193 MB, igual. **Nenhum notebook sem placa de vídeo foi medido.**
+
+O que mudou:
+
+- **Profundidade antes da cor.** `prepass.js` desenha as peças sólidas grandes e a arma uma vez sem cor. O material iluminado roda só no que fica à vista. Foi o maior ganho.
+- **Luzes que saem cedo.** Face virada para o outro lado e lâmpada apagada não calculam brilho nem sombra. O mapa de sombra é lido em nível fixo, o que permite ao driver pular o trecho. A penumbra usa nove amostras e o resto usa cinco.
+- **Névoa e reflexo só onde a arma não cobre.** A composição passou para depois da arma, no fundo do teste de profundidade.
+- **Só o que está na tela.** Os lotes de peças e os tanques mandam apenas as cópias visíveis, também com WebGPU.
+- **Abertura em paralelo.** Os shaders das câmaras vão para o driver enquanto armas e inimigos são montados. As luzes pontuais usam um laço de verdade em vez de dez cópias. O ruído dos materiais saiu do WebGPU, onde a espera custava mais de um segundo.
+- **Máquina fraca.** A primeira abertura lê o nome do chip. Vídeo integrado começa em Low, ou em Medium se for um dos fortes, com anisotropia 4. A resolução adaptativa vem ligada em Low, Medium e High.
+
+A imagem foi comparada pixel a pixel com a base em High, Medium, Low, Ultra e sem WebGPU, com a mesma semente. As diferenças ficam nos inimigos e efeitos em movimento. No Low há duas lâmpadas de facho e três pontuais acesas por vez, em vez de três e cinco, e o fundo do Slag Vault fica um pouco mais escuro.
+
+Para repetir em hardware próprio, meça com um programa de cada vez. Render por software (SwiftShader) ocupa todos os núcleos por minutos e não deve rodar em máquina de uso diário.

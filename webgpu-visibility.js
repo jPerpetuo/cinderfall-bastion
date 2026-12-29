@@ -199,7 +199,10 @@ export function visibility(device,format){
    const ready=!cut&&prev.frame===frame-1&&prev.g===g;
    base.multiplyMatrices(vp,obj.matrixWorld);
    if(fixed){
-     if(!staticObjects.has(obj))staticObjects.set(obj,upload(obj.instanceMatrix.array,GPUBufferUsage.VERTEX))
+     // The copies in view are packed to the front whenever that set changes.
+     let copies=staticObjects.get(obj);const {array,version}=obj.instanceMatrix;
+     if(!copies)staticObjects.set(obj,copies={buffer:upload(array,GPUBufferUsage.VERTEX|GPUBufferUsage.COPY_DST),version});
+     else if(copies.version!==version){device.queue.writeBuffer(copies.buffer,0,array);copies.version=version}
    }else if(skin){
      const sk=obj.skeleton;
      if(skeletonStamp.get(sk)!==frame){sk.update();skeletonStamp.set(sk,frame)}
@@ -219,7 +222,7 @@ export function visibility(device,format){
    const d=geometry(g),cmd=commands[used]||(commands[used]={});used++;
    const alpha=m.alphaTest>0&&m.map?.image&&d.uv;
    const side=m.side===T.DoubleSide?2:(m.side===T.BackSide)!==(obj.matrixWorld.determinant()<0)?1:0;
-   cmd.fixed=fixed?staticObjects.get(obj):null;
+   cmd.fixed=fixed?staticObjects.get(obj).buffer:null;
    cmd.pipe=pipeline(fixed?3:skin?2:alpha?1:0,side);cmd.data=d;cmd.alpha=alpha?alphaMap(m.map):null;
    cmd.start=g.drawRange.start;cmd.length=Math.min(d.size-cmd.start,g.drawRange.count);
    cmd.instances=instanced?n:1;cmd.first=offset

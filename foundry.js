@@ -159,7 +159,8 @@ export function makeFoundry(scene,mat){
       const m=new T.Mesh(b.build(),mats[name]);
       m.receiveShadow=shadow&&m.material.isMeshStandardMaterial===true;
       m.castShadow=cast&&m.material.isMeshStandardMaterial===true;
-      m.name='Foundry / '+name;
+      m.name='Foundry / '+name;m.matrixAutoUpdate=false;
+      if(m.material.isMeshStandardMaterial&&!m.material.transparent&&m.material.side===T.FrontSide)m.userData.mass='plain';
       parent.add(m);
     }
     groups.clear();

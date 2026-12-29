@@ -43,7 +43,8 @@ export function practicals(scene){
  const taken=new Set(),black=new T.Color(0);let last=null,turn=0,ambient=0;const seen=new T.Vector3(1e6,0,0);
  const score=(lamp,pos)=>{const d=lamp.p.distanceTo(pos);return lamp.power/(30+d*d)*max(0,1-d/62)};
  function assign(spot,pos){
-   const pool=slots.filter(s=>s.spot===spot),want=lamps.filter(l=>(l.cone>0)===spot).map(l=>[score(l,pos)*(pool.some(s=>s.lamp===l)?1.22:1),l]).filter(a=>a[0]>0).sort((a,b)=>b[0]-a[0]).slice(0,pool.length).map(a=>a[1]);
+   // The reduced geometry setting burns fewer lamps at once. An idle one is skipped inside the shader.
+   const pool=slots.filter(s=>s.spot===spot),room=device.lean&&!device.handheld?spot?2:3:pool.length,want=lamps.filter(l=>(l.cone>0)===spot).map(l=>[score(l,pos)*(pool.some(s=>s.lamp===l)?1.22:1),l]).filter(a=>a[0]>0).sort((a,b)=>b[0]-a[0]).slice(0,room).map(a=>a[1]);
    taken.clear();for(const s of pool)if(want.includes(s.lamp)){taken.add(s.lamp);s.next=s.lamp}
    const free=want.filter(l=>!taken.has(l));
    for(const s of pool)if(!want.includes(s.lamp))s.next=free.shift()||null

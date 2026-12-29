@@ -1,5 +1,5 @@
 import {architecture} from 'architecture';
-import {device,pacer} from 'device';
+import {device,pacer,strength} from 'device';
 import {pointer} from 'pointer';
 import {touchControls,aimHelp} from 'touch';
 import {settings} from 'settings';
@@ -18,6 +18,7 @@ import {interfaceLayer,timer} from 'screen';
 const $=id=>document.getElementById(id),canvas=$('frame'),V=T.Vector3;
 const menu=$('menu'),modal=$('modal'),sub=$('sub'),label=$('start').firstElementChild;
 let r=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',alpha:false});
+const muscle=strength(r.getContext());device.modest=!device.handheld&&muscle<2;
 const sc=new T.Scene(),view=new T.Scene(),cam=new T.PerspectiveCamera(69,1,.05,160),gunCam=new T.PerspectiveCamera(62,1,.01,10);
 const progress=async phase=>{
   $('phase').textContent=phase;
@@ -25,7 +26,7 @@ const progress=async phase=>{
 };
 const snd=makeSound(boxes),preparingAA=device.handheld?null:clarity(canvas);
 await progress('FORGING STEEL');
-const m=await finishes(r);sc.userData.field=m.field;
+const m=finishes(r);sc.userData.field=m.field;
 await progress("BUILDING THE FOUNDRY");
 const lights=worldLights(r,sc,view,m),startOfFoundry=sc.children.length,foundry=makeFoundry(sc,m);
 const district=new T.Group();
@@ -35,10 +36,14 @@ function map(t,k){
  const door=state==='play'||state==='pause'?s.gate:null,wing=door?.side||(k===null?s.wing:0);
  terrainPass(t,k,wing,door);facilities(t,door?null:k,wing)
 }
-await progress("ASSEMBLING THE ARMORY");
 const hardware=await preparingAA;
 const weather=storm(sc,m,cam);
-const gun=makeWeapons(view,gunCam),post=composite(r,sc,cam,view,gunCam,hardware),fx=makeEffects(sc,m,cam);
+const post=composite(r,sc,cam,view,gunCam,hardware),fx=makeEffects(sc,m,cam);
+// Every lamp and every wall exists by now, which is all their shaders depend on. The driver builds
+// those on its own threads while this one goes on with the weapons and the enemies.
+post.prepare(sc);
+await progress("ASSEMBLING THE ARMORY");
+const gun=makeWeapons(view,gunCam);
 view.traverse(o=>{if(o.isMesh&&o.material?.isMeshStandardMaterial&&!o.material.transparent){o.castShadow=true;o.receiveShadow=true}});
 const ui=interfaceLayer($('hud'),cam);
 let state='title',time=0,prev=performance.now(),hard=1,locked=false,muted=false,released=0,fps=0,windowStart=prev,frames=0;
@@ -54,7 +59,7 @@ hard=prefs.hard??1;muted=prefs.muted??false;
 // pixels. The size readout includes the allocation cap for ultrawide panels.
 const resolutionLimit=3840*2160;
 // The render scale is a ceiling. With adaptive resolution on, the pacer picks how much of it to use.
-const pace=pacer(()=>fit(),{target:()=>Math.min(60,opts.cap||60)});
+const pace=pacer(()=>fit(),{target:()=>Math.min(60,opts.cap||60),...device.handheld?{}:{start:1,floor:.6}});
 function volume(){
  muted=opts.silence;snd.mix(opts.sfx*.01,opts.ambience*.01);
  $('muter').classList.toggle('off',muted||!opts.volume);
@@ -77,7 +82,7 @@ function fit(){
  post.resize(width,height);
  $('pixels').textContent=width+' × '+height
 }
-settings($,opts,prefs,hardware,post,resize,save,volume,snd);
+settings($,opts,prefs,hardware,post,resize,save,volume,snd,muscle);
 const look=pointer(canvas,(x,y)=>{
  const k=.0021*opts.sens/100;
  game.mouse(x*k,y*k*(opts.invert?-1:1))
@@ -190,7 +195,7 @@ function loop(now){
  prev=now;
  frames++;if(now-windowStart>650){fps=Math.round(frames*1000/(now-windowStart));windowStart=now;frames=0}
  const intro=state==='title';
- device.pack=device.lean&&!(opts.gpu&&['taa','hybrid'].includes(opts.aa));
+ device.pack=true;
  district.visible=intro||state==='win'||!s.lock||!!s.gate;
  let exposure=.754*opts.light/100;
  if(intro){
@@ -238,6 +243,8 @@ await progress('IGNITING THE BREACH');
 cam.position.set(0,1.64,15);cam.fov=opts.fovy;cam.updateProjectionMatrix();
 map(0,0);foundry(0);weather(0,opts);lights.update(0,cam.position);lights.adjust(opts,0,cam.position);
 const releaseEffects=game.prepareEffects(),pinned=new Set();
+// Whatever joined since the first call: barrels, supplies, effects and both weapons.
+post.prepare(sc);post.prepare(view);
 window.addEventListener('pagehide',e=>{if(!e.persisted){for(const mat of pinned)mat.dispose();pinned.clear()}});
 {
  // A new skin can enter view at any distance. Upload all three resolutions
@@ -250,8 +257,9 @@ window.addEventListener('pagehide',e=>{if(!e.persisted){for(const mat of pinned)
    if(kind!=='reaper'&&strain)continue;
    const actor=createDemon(kind,strain);
    actor.root.position.set(.31*warm.length-1.24,0,1+.21*warm.length);
-   sc.add(actor.root);warm.push(actor)
+   sc.add(actor.root);warm.push(actor);post.prepare(actor.root)
  }
+ await post.ready();
  for(const distance of [48,10,2]){
    const weapon=distance===48?1:0;
    gun.update(.205,{weapon,charge:.75});gun.fire(weapon);gun.update(.002,{weapon,charge:.75});

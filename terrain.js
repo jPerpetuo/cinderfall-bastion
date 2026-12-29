@@ -45,6 +45,17 @@ export function chamferBox(){
  for(const [id,v,k] of [['position',p,3],['normal',n,3],['uv',u,2],['inset',q,3]])g.setAttribute(id,new T.Float32BufferAttribute(v,k));
  g.setIndex(idx);return g
 }
+// The same buffers under a name of their own. Batches that share one geometry object make three.js
+// describe the vertex layout again before every single draw.
+export function share(g){
+ const own=new T.BufferGeometry();own.index=g.index;Object.assign(own.attributes,g.attributes);
+ if(!g.boundingSphere)g.computeBoundingSphere();own.boundingSphere=g.boundingSphere;return own
+}
+// Pulls the corner strips of a box in by a fixed width, whatever the size of the box.
+export const chamfer=walk=>`
+       vec3 shopSize=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+       float lip=min(${walk?'.010':'.017'},.24*min(shopSize.x,min(shopSize.y,shopSize.z)));
+       transformed-=sign(position)*inset*lip/shopSize;`;
 export function agedMetal(source,field,walk=false){
  const out=source.clone();
  out.onBeforeCompile=shader=>{
@@ -63,11 +74,9 @@ export function agedMetal(source,field,walk=false){
      vBox=vec3(1.,0.,0.);
      #ifdef USE_INSTANCING
        mat4 shopInstance=modelMatrix*instanceMatrix;
-       vec3 shopSize=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
        vec3 orientation=abs(normal);
        vBox=normal;
-       float lip=min(${walk?'.010':'.017'},.24*min(shopSize.x,min(shopSize.y,shopSize.z)));
-       transformed-=sign(position)*inset*lip/shopSize;
+       ${chamfer(walk)}
        if(max(orientation.x,max(orientation.y,orientation.z))>.999){
          vSize=orientation.x>.9?shopSize.zy:(orientation.y>.9?shopSize.xz:shopSize.xy);
          // Same texel density on every box, whatever its size. Floor modules span 4 m.
@@ -502,9 +511,10 @@ export function terrain(scene,m){
  }
  const sections=[new T.Group(),new T.Group(),new T.Group(),new T.Group()];scene.add(...sections);
  for(let {geo,mat,sector,arr} of batches.values()){
-   const obj=new T.InstancedMesh(geo,mat,arr.length);
+   const obj=new T.InstancedMesh(share(geo),mat,arr.length);
    arr.forEach(([a,t],i)=>{obj.setMatrixAt(i,a);if(t!==1)obj.setColorAt(i,new T.Color(t,t,t))});
-   obj.castShadow=geo===cube&&mat.isMeshStandardMaterial&&mat!==aged.deck;obj.receiveShadow=mat.isMeshStandardMaterial;obj.userData.staticBatch=true;obj.matrixAutoUpdate=false;sections[sector+1].add(obj)
+   obj.castShadow=geo===cube&&mat.isMeshStandardMaterial&&mat!==aged.deck;obj.receiveShadow=mat.isMeshStandardMaterial;obj.userData.staticBatch=true;obj.matrixAutoUpdate=false;sections[sector+1].add(obj);
+   if((geo===cube||geo===cyl)&&Object.values(aged).includes(mat))obj.userData.mass=geo===cyl?'plain':mat===aged.deck?'deck':'lip'
  }
 
  // The doors run into pockets on both sides of each passage. Split the
@@ -543,8 +553,9 @@ export function terrain(scene,m){
       part(chevron,3.75,z+j*2.61,.438,.21,1.13);
     }
     for(const [mat,list] of parts){
-      const mesh=new T.InstancedMesh(cube,mat,list.length);
-      list.forEach((a,i)=>mesh.setMatrixAt(i,a));mesh.receiveShadow=!!mat.isMeshStandardMaterial;group.add(mesh)
+      const mesh=new T.InstancedMesh(share(cube),mat,list.length);
+      list.forEach((a,i)=>mesh.setMatrixAt(i,a));mesh.receiveShadow=!!mat.isMeshStandardMaterial;group.add(mesh);
+      if(Object.values(aged).includes(mat))mesh.userData.mass='lip'
     }
  }
  return (t,lock,wing=0,gate=null)=>{
