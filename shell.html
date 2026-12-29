@@ -157,23 +157,29 @@ output{font:normal .93em Consolas,monospace;width:4em;text-align:right;color:var
 body:not([data-touch="1"]) #touch,body:not([data-mode="play"]) #touch{display:none}
 #touch [data-act]{position:absolute;width:calc(var(--d)*var(--u)*1px);height:calc(var(--d)*var(--u)*1px);
  right:calc(var(--r) + (var(--x) - var(--d)/2)*var(--u)*1px);bottom:calc(var(--b) + (var(--y) - var(--d)/2)*var(--u)*1px);
- display:grid;place-items:center;border-radius:50%;color:#e9e2d8;opacity:.62;
- background:radial-gradient(circle at 50% 38%,#1b1613a6,#080605b8 70%);
- box-shadow:inset 0 0 0 1.5px #d9c7b266,inset 0 0 0 4px #0006,0 1px 7px #000a;transition:opacity .12s}
+ display:grid;place-items:center;border-radius:50%;color:#ece4d8;opacity:.8;
+ background:radial-gradient(circle at 50% 36%,#2a211b8c,#0a0706a6 72%);
+ box-shadow:inset 0 0 0 1px #e9dccb3d,0 2px 10px #0008;transition:opacity .12s,transform .08s}
 /* A finger covers more than the ring it aims for. */
 #touch [data-act]:before{content:"";position:absolute;inset:calc(var(--u)*-7px);border-radius:50%}
-#touch [data-act] svg{width:46%;height:46%;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:square;stroke-linejoin:miter;pointer-events:none}
-#touch [data-act].down{opacity:1;color:#fff;background:radial-gradient(circle,#8d2a10d9,#3a0d05d9);box-shadow:inset 0 0 0 2px #ff9a68cc,0 0 14px #ff4a1a55}
-#touch [data-act="fire"]{--d:92;--x:96;--y:92;opacity:.74}
-#touch [data-act="Space"]{--d:64;--x:44;--y:192}
-#touch [data-act="ShiftLeft"]{--d:64;--x:198;--y:58}
-#touch [data-act="KeyF"]{--d:56;--x:180;--y:148}
-#touch [data-act="KeyQ"]{--d:52;--x:118;--y:212}
-#touch [data-act="pause"]{--d:44;top:calc(var(--t) + 10px);right:calc(var(--r) + 14px);bottom:auto;opacity:.5}
-#touch[data-dashes="0"] [data-act="ShiftLeft"]{opacity:.28}
-#touch[data-hook="1"] [data-act="KeyF"]{opacity:1;box-shadow:inset 0 0 0 2px #9fc7d6cc}
-#touch [data-act="KeyQ"] .shell,#touch[data-weapon="1"] [data-act="KeyQ"] .cell{display:none}
-#touch[data-weapon="1"] [data-act="KeyQ"] .shell{display:block}
+#touch svg{pointer-events:none;overflow:visible}
+#touch .icon{grid-area:1/1;width:62%;height:62%}
+#touch .rim{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:#e9dccb55;stroke-width:1.6}
+#touch .rim .fill{stroke:var(--gauge);stroke-width:3.2}
+.icon{fill:currentColor}
+#touch [data-act].down{opacity:1;color:#fff;transform:scale(.94);background:radial-gradient(circle,#7a260fd0,#2d0c05d0)}
+#touch [data-act="fire"]{--d:96;--x:92;--y:92;--gauge:#ff9a5c;opacity:.88}
+#touch [data-act="fire"] .icon{width:50%;height:50%}
+#touch [data-act="Space"]{--d:68;--x:46;--y:196}
+#touch [data-act="ShiftLeft"]{--d:68;--x:190;--y:62;--gauge:#9fd0dd}
+#touch [data-act="KeyQ"]{--d:60;--x:156;--y:170}
+#touch [data-act="KeyQ"] .icon{width:74%;height:74%}
+#touch [data-act="pause"]{--d:40;top:calc(var(--t) + 12px);right:calc(var(--r) + 16px);bottom:auto;opacity:.55}
+#touch[data-weapon="1"] [data-act="fire"]{--gauge:#c9e6ee}
+#touch[data-low="1"] [data-act="fire"]{--gauge:#ff4f34}
+#touch[data-dashes="0"] [data-act="ShiftLeft"] .icon{opacity:.35}
+/* The swap button shows the weapon it would bring up. */
+#touch[data-weapon="0"] .shotgun,#touch[data-weapon="1"] .plasma{display:none}
 #stick{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;opacity:.34;transition:opacity .15s;
  transform:translate(calc(var(--l) + var(--u)*104px),calc(100vh - var(--b) - var(--u)*100px))}
 @supports(height:100dvh){#stick{transform:translate(calc(var(--l) + var(--u)*104px),calc(100dvh - var(--b) - var(--u)*100px))}}
@@ -186,6 +192,7 @@ body:not([data-touch="1"]) #touch,body:not([data-mode="play"]) #touch{display:no
  font:700 15px/1.4 Arial,sans-serif;letter-spacing:.08em;color:#e7dfd4;text-align:center}
 #turn svg{width:58px;height:58px;fill:none;stroke:var(--red);stroke-width:2}
 @media(orientation:portrait){body[data-touch="1"][data-mode="play"] #turn{display:grid}}
+#thumbs label span{display:flex;align-items:center;gap:12px}#thumbs .icon{width:24px;height:24px;color:#e7dfd4}
 body[data-touch="1"] .mouse{display:none!important}
 body:not([data-touch="1"]) .thumb{display:none!important}
 @media(pointer:coarse){#prefs nav button{min-height:44px}#prefs label,#thumbs label{min-height:44px}#close{min-width:44px;min-height:44px}footer button{min-height:44px}#prefs #defaults{min-height:36px}}
@@ -194,14 +201,21 @@ body:not([data-touch="1"]) .thumb{display:none!important}
 </head>
 <body data-mode="title" data-level="1">
 <canvas id="frame" aria-label="First-person game"></canvas><canvas id="hud"></canvas>
-<div id="touch" data-weapon="0" data-dashes="2" data-hook="0">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-jump" viewBox="0 0 24 24"><circle cx="12" cy="5.4" r="2.3"/><path fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" d="M12 9.8V14.2M12 9.8L7.6 8.6L5.6 4.6M12 9.8L16.4 8.6L18.4 4.6M12 14.2L8 15.4L8.6 19M12 14.2L16 16L14.4 19.6"/><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6" d="M8 23.4H16M3.2 13.6V19M20.8 13.6V19"/></symbol>
+<symbol id="i-dash" viewBox="0 0 24 24"><circle cx="18.4" cy="5" r="2.35"/><path fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" d="M15.4 8.6L10.8 13.2M15.4 8.6L18.2 12L21.6 11.2M15.4 8.6L11 7.4L8.6 10M10.8 13.2L15 15.6L13.6 20.4M10.8 13.2L8 17.4L3.6 17.8"/><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".6" d="M1 6H6M.4 10H4.4M1.4 14H5"/></symbol>
+<symbol id="i-fire" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M7.1 21.6V11.4C7.1 6.6 9.2 3.4 12 1.2C14.8 3.4 16.9 6.6 16.9 11.4V21.6ZM7.1 18.3V19.5H16.9V18.3Z"/></symbol>
+<symbol id="i-shotgun" viewBox="0 0 24 24"><path d="M.5 9.2L6.6 7.4H23.5V9.1H16.8V11.8H10.6L9.2 13H7.4L6.2 12.4L.9 15.2Z"/><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity=".7" d="M7.5 19.5H16.5M14.6 17.7L16.6 19.5L14.6 21.3"/></symbol>
+<symbol id="i-plasma" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M.6 7.4H15.4L16.2 6H20.4V7.4H23.4V9H20.4V10.4H18.2L17.4 12.2H14.6L13.4 16.2H9.9L11 12.2H7.2L3 14.6H.6ZM5 8.9V10.5H13.4V8.9Z"/><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity=".7" d="M7.5 19.5H16.5M14.6 17.7L16.6 19.5L14.6 21.3"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M6.4 4.5H10V19.5H6.4ZM14 4.5H17.6V19.5H14Z"/></symbol>
+</defs></svg>
+<div id="touch" data-weapon="0" data-dashes="2" data-low="0">
 <div id="stick"><i></i></div><span id="gap"></span>
-<div data-act="fire" role="button" aria-label="Fire"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><path d="M12 1.5V8M12 16V22.5M1.5 12H8M16 12H22.5"/></svg></div>
-<div data-act="Space" role="button" aria-label="Jump"><svg viewBox="0 0 24 24"><path d="M4 12L12 4L20 12M4 20L12 12L20 20"/></svg></div>
-<div data-act="ShiftLeft" role="button" aria-label="Dash"><svg viewBox="0 0 24 24"><path d="M4 4L12 12L4 20M12 4L20 12L12 20"/></svg></div>
-<div data-act="KeyF" role="button" aria-label="Hook"><svg viewBox="0 0 24 24"><path d="M12 2V14M12 9C5 9 3 14 4 20L8 17M12 9C19 9 21 14 20 20L16 17"/></svg></div>
-<div data-act="KeyQ" role="button" aria-label="Swap weapon"><svg viewBox="0 0 24 24"><path class="shell" d="M6 20V8L7.5 4H9.5L11 8V20ZM6 16H11M13.5 20V8L15 4H17L18.5 8V20ZM13.5 16H18.5"/><path class="cell" d="M14 2L5 13H11L9 22L19 10H13Z"/></svg></div>
-<div data-act="pause" role="button" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5V19M16 5V19" stroke-width="3"/></svg></div>
+<div data-act="fire" role="button" aria-label="Fire"><svg class="rim" viewBox="0 0 100 100"><path d="M19.92 85.85A46.8 46.8 0 1 1 80.08 85.85"/><path class="fill" data-fill="ammo" pathLength="100" stroke-dasharray="100 200" d="M19.92 85.85A46.8 46.8 0 1 1 80.08 85.85"/><path d="M70.52 92.06A46.8 46.8 0 0 1 29.48 92.06"/></svg><svg class="icon" viewBox="0 0 24 24"><use href="#i-fire"/></svg></div>
+<div data-act="Space" role="button" aria-label="Jump"><svg class="rim" viewBox="0 0 100 100"><path d="M9.73 26.75A46.5 46.5 0 0 1 90.27 26.75M90.27 73.25A46.5 46.5 0 0 1 9.73 73.25"/></svg><svg class="icon" viewBox="0 0 24 24"><use href="#i-jump"/></svg></div>
+<div data-act="ShiftLeft" role="button" aria-label="Dash"><svg class="rim" viewBox="0 0 100 100"><path d="M3.31 46.74A46.8 46.8 0 0 1 45.11 3.46"/><path class="fill" data-fill="dash0" pathLength="100" stroke-dasharray="100 200" d="M3.31 46.74A46.8 46.8 0 0 1 45.11 3.46"/><path d="M54.89 3.46A46.8 46.8 0 0 1 96.69 46.74"/><path class="fill" data-fill="dash1" pathLength="100" stroke-dasharray="100 200" d="M54.89 3.46A46.8 46.8 0 0 1 96.69 46.74"/><path d="M95.78 59.73A46.8 46.8 0 0 1 4.22 59.73"/></svg><svg class="icon" viewBox="0 0 24 24"><use href="#i-dash"/></svg></div>
+<div data-act="KeyQ" role="button" aria-label="Swap weapon"><svg class="rim" viewBox="0 0 100 100"><path d="M9.73 26.75A46.5 46.5 0 0 1 90.27 26.75M90.27 73.25A46.5 46.5 0 0 1 9.73 73.25"/></svg><svg class="icon shotgun" viewBox="0 0 24 24"><use href="#i-shotgun"/></svg><svg class="icon plasma" viewBox="0 0 24 24"><use href="#i-plasma"/></svg></div>
+<div data-act="pause" role="button" aria-label="Pause"><svg class="icon" viewBox="0 0 24 24"><use href="#i-pause"/></svg></div>
 </div>
 <div id="shade"></div>
 <main id="menu">
@@ -266,18 +280,16 @@ body:not([data-touch="1"]) .thumb{display:none!important}
 <div id="guide">
 <label>Move <kbd>W A S D</kbd></label><label>Look / Fire <kbd>Mouse / Left click</kbd></label>
 <label>Jump / Double-jump <kbd>Space × 2</kbd></label><label>Dash / Air dash <kbd>Shift or right click</kbd></label>
-<label>Fire hook / Release <kbd>F</kbd></label><label>Jump off tether <kbd>Space</kbd></label>
 <label>Shotgun / Plasma <kbd>1 / 2</kbd></label><label>Swap weapon <kbd>Q or wheel</kbd></label>
 <label>Pause <kbd>Esc / P</kbd></label>
 <p>Plasma breaks a guard. Fire the shotgun into exposed cores at close range. Dash through a charging attacker or jump over a ground pulse. Red tanks explode on impact.</p>
-<p>Aim at solid terrain within 52 m and press F to latch on. Steer with WASD, then jump to carry your momentum. Follow the amber diamond between chambers.</p>
+<p>Follow the amber diamond between chambers.</p>
 <p>Take cover until the red edges fade. Blue pickups restore armor. Ammo orbs fly toward you when you get close.</p>
 </div>
 <div id="thumbs" hidden>
 <label>Move <kbd>Left thumb, anywhere</kbd></label><label>Look <kbd>Right thumb, anywhere</kbd></label>
-<label>Fire <kbd>Hold, and drag to aim</kbd></label><label>Jump / Double-jump <kbd>Double arrow up</kbd></label>
-<label>Dash / Air dash <kbd>Double arrow right</kbd></label><label>Fire hook / Release <kbd>Hook</kbd></label>
-<label>Shotgun / Plasma <kbd>Small button</kbd></label>
+<label><span><svg class="icon" viewBox="0 0 24 24"><use href="#i-fire"/></svg>Fire</span> <kbd>Hold, and drag to aim</kbd></label><label><span><svg class="icon" viewBox="0 0 24 24"><use href="#i-jump"/></svg>Jump</span> <kbd>Tap twice to double-jump</kbd></label>
+<label><span><svg class="icon" viewBox="0 0 24 24"><use href="#i-dash"/></svg>Dash</span> <kbd>Also in the air</kbd></label><label><span><svg class="icon" viewBox="0 0 24 24"><use href="#i-plasma"/></svg>Swap weapon</span> <kbd>Shows the next one</kbd></label>
 <p>Every button on the right also steers the aim. Hold fire with one thumb and keep tracking.</p>
 <p>Plasma breaks a guard. Fire the shotgun into exposed cores at close range. Dash through a charging attacker or jump over a ground pulse. Red tanks explode on impact.</p>
 <p>On iPhone, use Share and Add to Home Screen to play without the browser bars.</p>

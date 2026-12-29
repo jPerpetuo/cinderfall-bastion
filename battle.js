@@ -560,7 +560,8 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
  }
  function press(k){
    keys[k]=true;
-   if(k==='KeyF'){
+   // The hook is parked. No key or button sends this action. Map one to 'Hook' to bring it back.
+   if(k==='Hook'){
      look(0);rope.fire();return
    }
    if(k==='Space'&&s.hook){

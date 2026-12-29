@@ -73,11 +73,15 @@ export function touchControls(root,{look,press,release,fire,pause,active}){
    fingers.clear();state.firing=false;rest()
  }
  // Buttons show what they would do. Written only when something changes.
- let shown='';
+ let shown='',gauges=null;
  function sync(s){
-   const now=[s.weapon,Math.floor(s.dashes),s.hook?1:0].join();
+   const ammo=Math.round(100*(s.weapon?s.charge/100:s.ammo/24)),dash=Math.round(s.dashes*32);
+   const now=[s.weapon,ammo,dash].join();
    if(now===shown)return;
-   shown=now;root.dataset.weapon=s.weapon;root.dataset.dashes=Math.floor(s.dashes);root.dataset.hook=s.hook?1:0
+   shown=now;gauges||=[...root.querySelectorAll('[data-fill]')];
+   Object.assign(root.dataset,{weapon:s.weapon,dashes:Math.floor(s.dashes),low:+(ammo<12)});
+   const level={ammo,dash0:dash/.32,dash1:dash/.32-100};
+   for(const g of gauges)g.setAttribute('stroke-dasharray',max(0,min(100,level[g.dataset.fill])).toFixed(1)+' 200')
  }
  return {state,clear,sync}
 }

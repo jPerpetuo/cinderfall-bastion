@@ -43,6 +43,12 @@ const near=(a,b,e=1e-9)=>assert(Math.abs(a-b)<=e,a+' != '+b);
  assert(!c.state.firing&&!c.state.pace&&!turn[0]);assert.equal(pads.fire.classList.set.size,0);
  playing=true;log.length=0;send('pointerdown',7,780,20,pads.pause);assert.deepEqual(log,['pause']);
 
+ // Rings: ammo or charge on the trigger, one arc per dash, written only when something changes.
+ const rings=['ammo','dash0','dash1'].map(fill=>({dataset:{fill},n:0,setAttribute(k,v){this.v=parseFloat(v);this.n++}}));root.querySelectorAll=()=>rings;
+ c.sync({weapon:0,ammo:12,charge:100,dashes:1.5});assert.deepEqual(rings.map(r=>r.v),[50,100,50]);
+ c.sync({weapon:0,ammo:12,charge:80,dashes:1.5});assert.equal(rings[0].n,1);
+ c.sync({weapon:1,ammo:12,charge:6,dashes:0});assert.deepEqual(rings.map(r=>r.v),[6,0,0]);assert.equal(root.dataset.low,1);
+
  // Aim help: only near a visible target, only while the player is acting, never past it.
  const s={p:{x:0,y:0,z:0},yaw:.05,pitch:0,lock:0},foe={dead:false,arrival:0,body:.7,center:{x:0,y:1.64,z:-10}};
  const aid=aimHelp(),run=(n,firing,steering)=>{let h;for(let i=0;i<n;i++){h=aid.update(1/60,s,[foe],firing,steering);s.yaw+=h.yaw;s.pitch+=h.pitch}return h};

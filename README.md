@@ -8,7 +8,7 @@ For web playtests, open [Cinderfall Bastion](https://jperpetuo.github.io/cinderf
 
 ### Tether and survival
 
-Aim at solid terrain within 52 metres. Tap **F** to fire. Steer with **WASD** while the reel pulls you in. Press **F** again to detach, **Space** to jump off with your momentum, or **Shift** to cancel into a dash. The chain releases when you reach the anchor or the line is obstructed. Closed arena seals and explosive tanks cannot hold a hook.
+The grappling hook is parked. Its code, cable and sounds stay in the game, but no key or button fires it. Send the `Hook` action from `press` in battle.js to bring it back.
 
 The translucent readout in the lower right shows ammunition, dash charges and armor. Choose **Settings → Aim → Visor layout → Horizontal** for a single row. The crosshair stays centered in either layout.
 
@@ -33,8 +33,6 @@ A run takes you through five encounters with 15 total enemies. You start in the 
 | Look and fire | Mouse and left button. Hold to keep firing. |
 | Jump and double-jump | Space, then Space again in the air |
 | Dash or air-dash | Shift or right mouse button |
-| Fire or detach hook | F |
-| Jump off the tether | Space |
 | Equip the twin shotgun | 1 |
 | Equip the plasma rifle | 2 |
 | Swap weapons | Q or mouse wheel |
@@ -49,7 +47,8 @@ On a phone or tablet the game starts with thumb controls and the Mobile preset. 
 | Move | Left thumb, anywhere on the left side |
 | Look | Right thumb, anywhere on the right side |
 | Fire | Hold the large button. Drag from it to keep aiming. |
-| Jump, dash, hook, swap weapon | Smaller buttons around it. Dragging from them also aims. |
+| Jump, dash, swap weapon | Smaller buttons around it. Dragging from them also aims. |
+| Ammo and dash charges | Rings around the fire and dash buttons |
 | Pause | Top right corner |
 
 Aim assist slows the view over a visible enemy and leans towards it while you fire or steer. Turn it off in Settings, Aim. On iPhone, use Share and Add to Home Screen to play without the browser bars. Add `?mobile` or `?desktop` to the address to force either mode.

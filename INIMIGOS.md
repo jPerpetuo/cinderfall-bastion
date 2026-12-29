@@ -21,9 +21,22 @@ Feedback de quem joga, registrado em 29/12/2026 sobre a versão `fedadda` da bra
 - Ossos, pivôs, tempos de ataque e pontos fracos são contrato com o combate. Veja o [contrato](ASSET_CONTRACT.md).
 - O custo conta. Em 1080p High a versão `fedadda` caiu de cerca de 200 para 140 FPS na máquina de quem joga, e agora o jogo também mira celular. Toda melhoria precisa de uma versão leve.
 
-## Ordem sugerida
+## Decisões de 29/12/2026
 
-1. Efeitos: projéteis, salto e partículas. Mudam muito a sensação e não mexem no rig.
-2. Animação do Warden, da Seer, do Hound e da Weaver no formato de clipes que o Reaper já usa.
-3. Molas e peso: cauda, garras, vísceras, reação ao tiro e queda.
-4. Remodelagem por espécie, comparando sempre dentro do cenário escuro e não em fundo neutro.
+| Tema | Decisão |
+| --- | --- |
+| Weaver | É a que mais agradou. Mantém o desenho. Faltam animações de aranha: usar todas as patas para controlar o corpo. O salto hoje é só a pose parada subindo na vertical. |
+| Seer | Retrabalho simples, sem refazer tudo. |
+| Warden | É o pior. Refazer: monstro grande, bem gore, mistura de carne com metal, com uma arma no lugar de um dos braços. Quem joga vai mandar imagens de referência. Servem de ponto de partida, sem copiar. |
+| Onda do Warden | Vira uma onda de fogo com presença. Ela já não acerta quem está atrás de um objeto, mas o efeito atravessa o objeto e parece que vai acertar. O fogo precisa parar onde o dano para. |
+| Reação ao tiro | Os inimigos sangram mais e mostram que receberam o dano. Hoje parece tiro em parede de metal, sem impacto. |
+| Tiros | Brasa e sangue nos inimigos. Branco elétrico pálido na arma de raio, no lugar do azul. |
+| Gancho | Desligado por enquanto. |
+
+## Ordem combinada
+
+1. Gancho desligado e visor de celular novo.
+2. Sons e efeitos gerais: explosão, arma de raio, tiros, sangue, onda de fogo, chão rachando e Rapier nos estilhaços.
+3. Um inimigo por vez, do modelo à queda, com prévia no cenário escuro antes de publicar: Hound, Weaver, Seer, Warden e um acabamento no Reaper.
+
+Cada etapa vai para a `testes`. A `main` só recebe o que quem joga aprovar, uma coisa de cada vez.

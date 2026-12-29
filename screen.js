@@ -72,7 +72,8 @@ function woundedVisor(){
 }
 
 function visorPlate(row,z){
- const width=row?220:76,height=row?40:80;
+ // On touch the dash button carries its own gauge.
+ const width=row?(device.touch?158:220):76,height=row?40:80;
  const film=document.createElement('canvas');
  film.width=Math.ceil(width*z);film.height=Math.ceil(height*z);
  const ink=film.getContext('2d');
@@ -174,16 +175,18 @@ export function interfaceLayer(canvas,cam){
        c.fillStyle=low?'#ff7755':pickup?'#ffefb7':'#e0faff';c.fill(d,'evenodd');c.translate(11,0)
      }
      c.restore();
-     c.save();c.translate(row?88:15,row?17:41);
-     const ready=dash>=32?'#b3f6ff':'#839fae';
-     path([-5,-3.6,-1,0,-5,3.6],ready,1.6);path([0,-3.6,4,0,0,3.6],ready,1.6);
-     for(let i=0;i<2;i++){
-       const a=12+i*21,k=unit(dash/32-i);
-       path([a,2,a+1.5,-2,a+19,-2,a+17.5,2],'#93bdd857');
-       if(k>0)path([a,2,a+1.5,-2,a+1.5+17.5*k,-2,a+17.5*k,2],k===1?'#a6eaff':'#55b6d7')
+     if(!device.touch){
+       c.save();c.translate(row?88:15,row?17:41);
+       const ready=dash>=32?'#b3f6ff':'#839fae';
+       path([-5,-3.6,-1,0,-5,3.6],ready,1.6);path([0,-3.6,4,0,0,3.6],ready,1.6);
+       for(let i=0;i<2;i++){
+         const a=12+i*21,k=unit(dash/32-i);
+         path([a,2,a+1.5,-2,a+19,-2,a+17.5,2],'#93bdd857');
+         if(k>0)path([a,2,a+1.5,-2,a+1.5+17.5*k,-2,a+17.5*k,2],k===1?'#a6eaff':'#55b6d7')
+       }
+       c.restore()
      }
-     c.restore();
-     c.save();c.translate(row?158:15,row?16:57);
+     c.save();c.translate(row?(device.touch?96:158):15,row?16:57);
      symbol(1,0,0,armor?'#abd0ff':'#899aa6',.62);
      bar(12,-1.65,41,3.3,armor/150,'#91bfff',3);c.restore();
      c=main

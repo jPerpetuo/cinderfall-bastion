@@ -1,6 +1,6 @@
 # Cinderfall Bastion · mapa do projeto
 
-FPS original de campanha para um jogador na fundição Ares, em Marte. A campanha atual tem cinco encontros e cinco tipos de inimigo. O jogador usa armas, salto duplo, dash e gancho. Os ataques têm sinais visuais de antecipação. A silhueta do oponente, a cabeça e o núcleo visível precisam continuar legíveis em movimento.
+FPS original de campanha para um jogador na fundição Ares, em Marte. A campanha atual tem cinco encontros e cinco tipos de inimigo. O jogador usa armas, salto duplo e dash. O gancho continua no código, sem tecla nem botão. Os ataques têm sinais visuais de antecipação. A silhueta do oponente, a cabeça e o núcleo visível precisam continuar legíveis em movimento.
 
 ## Da cena ao jogo
 

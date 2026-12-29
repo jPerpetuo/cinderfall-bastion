@@ -120,20 +120,22 @@ async function main(){
      assert.equal(trace(bolt,uphill.clone().negate(),.08),null);
    }
  }
- s.p.set(25,.42,-29);s.yaw=Math.PI;s.pitch=0;g.press('KeyF');
+ s.p.set(25,.42,-29);s.yaw=Math.PI;s.pitch=0;g.press('Hook');
  assert(s.hook);near(s.hook.point.z,-30+s.hook.point.y/.42);
  console.log('Gallery routes, all ramps, locks, slides, overlaps, tanks, ceiling and floor sweeps passed');
+ // The hook stays in the game without a binding.
+ g.reset();g.press('KeyF');assert(!s.hook);
  for(const hz of [30,60,144]){
    const wait=seconds=>frames(Math.round(hz*seconds),1/hz);
-   g.reset();g.press('KeyF');assert(s.hook);wait(.43);
+   g.reset();g.press('Hook');assert(s.hook);wait(.43);
    assert(s.hook?.attached&&s.p.z<13&&s.v.z< -12);
    g.press('Space');assert(!s.hook&&s.v.y>9);wait(.07);
    assert(s.v.z< -10&&s.p.y>0);
-   g.reset();g.press('KeyF');wait(.32);g.press('KeyF');assert(!s.hook);
-   g.reset();s.pitch=1.45;g.press('KeyF');assert(!s.hook);
+   g.reset();g.press('Hook');wait(.32);g.press('Hook');assert(!s.hook);
+   g.reset();s.pitch=1.45;g.press('Hook');assert(!s.hook);
    g.reset();g.press('Space');wait(.26);g.press('Space');wait(.24);
    assert(s.p.y>3.41);g.press('ShiftLeft');wait(.13);assert(s.dashes<2&&s.p.z<12);
-   g.reset();g.press('KeyF');wait(.41);g.press('ShiftLeft');assert(!s.hook&&s.dash>0);
+   g.reset();g.press('Hook');wait(.41);g.press('ShiftLeft');assert(!s.hook&&s.dash>0);
    g.reset();g.press('Digit2');g.trigger(true);wait(.5);assert(s.charge<98);
    g.reset();s.p.set(5,0,-15);s.ammo=12;s.charge=65;
    const a=g.supplies.find(o=>o.type==='ammo'&&o.home.x===9);
