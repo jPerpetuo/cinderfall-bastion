@@ -56,6 +56,22 @@ const {readFileSync}=require('node:fs'),vm=require('node:vm');
    assert.equal(enabled(),0);assert(hull.visible);
    sim.reset();intact();
    assert(parts.every((p,i)=>p.body===bodies[i]));
+   // Loose shards, rubble and meat run in the same world, capped and reused.
+   const heap=['metal','stone','flesh'].map(k=>scene.getObjectByName('Debris / '+k)),cap=heap.reduce((n,o)=>n+o.count,0);
+   const mx=new T.Matrix4(),at=new T.Vector3(),turn=new T.Quaternion(),size=new T.Vector3(),spot=new T.Vector3(0,1.1,12);
+   const flying=()=>{
+     const list=[];
+     for(const o of heap)for(let i=0;i<o.count;i++){o.getMatrixAt(i,mx);mx.decompose(at,turn,size);if(size.x>1e-5)list.push(at.clone())}
+     return list
+   };
+   for(let round=0;round<3;round++){for(const kind of ['metal','stone','flesh'])sim.scatter(spot,kind,400,dir);sim.breakTank(sim.targets[2],dir);tick(9)}
+   assert.equal(flying().length,cap);
+   tick(260);const rest=flying();
+   assert(rest.every(p=>Number.isFinite(p.lengthSq())&&p.y>-.1&&p.y<4),'loose debris left the arena');
+   const settled=rest.filter(p=>p.y<.4).length;assert(settled>cap*.8,settled+' of '+cap+' landed');
+   tick(900);assert.equal(flying().length,0);assert(heap.every(o=>!o.visible));assert(hull.visible);
+   sim.scatter(spot,'metal',8);tick(5);sim.reset();assert.equal(flying().length,0);intact();
+   console.log('Rapier loose debris passed:',cap,'pieces,',settled,'at rest after two seconds');
    console.log('Rapier',M.rapier.version(),'passed: launch, midair reset, expiry, 100 reused bodies, height range',low,high)
  }finally{sim.dispose()}
 })().catch(e=>{console.error(e.stack?.slice(-1300));process.exitCode=1})

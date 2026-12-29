@@ -68,7 +68,7 @@ Red pressure vessels appear in all three arenas. Fire at one from a safe distanc
 | Seer | 480 | Forked salvos, delayed aimed bolt and a burning ground circle | Break line of sight with machinery, then move off the burning floor. |
 | Hound | 535 | Fast quadruped with a low charge, pounce and paired slashes | Wait for the pounce to commit, dash sideways and punish the landing. |
 | Weaver | 755 | Eight-legged flanker with violet salvos, floor traps and a close guard | Move out of the marked area and use plasma to break its guard. |
-| Warden | 3,320 | Wide volleys, heavy charges, leaps and a raised-arm slam | Jump the expanding shock front. Use the elevated side decks and fire into the core during recovery. |
+| Warden | 3,320 | Wide volleys, heavy charges, leaps and a raised-arm slam | Jump the wall of fire or stand behind cover, where it dies. Use the elevated side decks and fire into the core during recovery. |
 
 Recruit, Veteran and Inferno change health, speed and incoming damage. Death offers a checkpoint restart at the beginning of the current encounter. Progress lasts for the current session. Preferences persist when browser storage is available.
 
@@ -152,8 +152,8 @@ The Hound and Weaver are built from joint-weighted muscle, tendon, chitin and or
 | blight.py, blight.js, storm.js | Environmental damage, instanced precipitation, splash crowns, ripples, lightning and ash |
 | webgpu-visibility.js, clarity.js, temporal-gl.js, smaa.js | Multisampled visibility, motion, temporal reconstruction and contrast-adaptive sharpening |
 | graphics.js, compression.js | WGSL compute texture synthesis, PBR materials and environment, shadow maps, GLSL lighting passes, deck reflections, atmospheric scattering, bloom and tone mapping |
-| effects.js, equipment.js, sound.js | Pooled impact geometry, embers, projectiles, stains, pickups, Web Audio synthesis, spatial panning and room response |
-| vessel.py, vessel.json, breakage.js | Fractured pressure-vessel mesh, instance batches, ray contacts, detonation and spinning debris |
+| effects.js, equipment.js, sound.js | Pooled impact geometry, blood, fire wave, embers, projectiles, stains, pickups, Web Audio synthesis, spatial panning and room response |
+| vessel.py, vessel.json, breakage.js | Fractured pressure-vessel mesh, instance batches, ray contacts, detonation, loose shards, rubble and flesh |
 
 Three.js shades the arena and the viewmodel with WebGL 2. The renderer requests 4x MSAA on the color targets only for Hybrid and MSAA modes. Mipmapped PBR textures use up to 16x anisotropy, with separate sampling bias for base color, normals and material response. Cutout materials use alpha-to-coverage on multisampled targets. The arena uses one texel-stabilized PCF shadow map at 512, 1024 or 2048 pixels and adds a separate 1024 map for gun self-shadows only on the highest shadow setting. Sector culling skips sealed rooms. The camera transform is shared across immutable batches. Steel roughness and metallic response share mipmapped BC1 blocks on supported drivers. Uncompressed fallback textures retain the same channels. The custom SMAA path uses luminance edge detection, line-end searches, analytical coverage estimates and a neighborhood blend.
 

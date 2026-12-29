@@ -4,20 +4,74 @@ const assert = require('node:assert/strict');
 const {runInThisContext} = require('node:vm');
 let seed=6123;
 Math.random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+// Loose debris stays above the deck, is reused at its cap, expires and resets.
+function looseTest(M,scene,vessels){
+ const V=M.three.Vector3,at=new V(),meshes=['metal','stone','flesh'].map(k=>scene.getObjectByName('Debris / '+k));
+ const matrix=new M.three.Matrix4(),pos=new V(),size=new V(),turn=new M.three.Quaternion();
+ const out=mesh=>{
+   let n=0;
+   for(let i=0;i<mesh.count;i++){
+     mesh.getMatrixAt(i,matrix);matrix.decompose(pos,turn,size);
+     if(size.x<1e-5)continue;
+     n++;assert(Number.isFinite(pos.lengthSq())&&pos.y>-.12&&pos.y<16,mesh.name+' at '+pos.y)
+   }
+   return n
+ };
+ vessels.reset();assert(meshes.every(o=>!o.visible));
+ vessels.scatter(at.set(0,1.1,12),'metal',9);vessels.scatter(at,'flesh',500);vessels.tick(1/120);
+ assert(meshes[0].visible&&!meshes[1].visible);assert.equal(out(meshes[0]),9);assert.equal(out(meshes[2]),meshes[2].count);
+ for(let i=0;i<240;i++){vessels.tick(1/120);meshes.forEach(out)}
+ for(const mesh of meshes)for(let i=0;i<mesh.count;i++){
+   mesh.getMatrixAt(i,matrix);matrix.decompose(pos,turn,size);if(size.x<1e-5)continue;
+   assert(pos.y<1.2,'debris still in the air after two seconds')
+ }
+ for(let i=0;i<700;i++)vessels.tick(1/120);
+ assert(meshes.every(o=>!o.visible&&out(o)===0));
+ vessels.scatter(at,'stone',6);vessels.tick(1/120);vessels.reset();assert(meshes.every(o=>!o.visible&&out(o)===0));
+ console.log('Loose debris thrown, landed, reused, expired and reset')
+}
+// Fire is drawn where the wave can hurt and nowhere else. Only rays that graze a corner
+// may disagree, because both sides sample the line. The fight asks for both, so such a ray never hurts.
+function waveTest(M,scene,m,cam){
+ const V=M.three.Vector3,{sight}=M.tactics,fx=M.effects.makeEffects(new M.three.Scene(),m,cam);
+ let shown=0,hidden=0,behind=0,missing=0;
+ for(let [x,z,lock] of [[0,2,0],[6,-13,0],[-14,8,0],[58,3,62],[-61,-5,-62]]){
+   // The slam starts under a Warden, so move the sample to where one can stand.
+   const free=()=>{for(let k=0;k<16;k++)if(M.collision.solid(x+1.1*Math.cos(k*.3927),.3,z+1.1*Math.sin(k*.3927),lock))return false;return true};
+   while(!free())z+=.5;
+   const from=new V(x,.12,z);fx.wave.start(from);
+   for(let r=.5;r<29;r+=.1)fx.wave.reach(r,lock);
+   for(let k=0;k<224;k++){
+     const a=k/224*Math.PI*2,end=fx.wave.limit(a);
+     for(let r=1.5;r<28.5;r+=.9){
+       if(Math.abs(r-end)<.75)continue;
+       const p={x:x+Math.cos(a)*r,y:.12,z:z+Math.sin(a)*r},clear=sight(from,p,lock,.18,.34);
+       if(end>r){shown++;if(!clear)behind++}
+       else if(M.collision.floor(p.x,p.z,.4)<.6&&!M.collision.solid(p.x,.4,p.z,lock)){hidden++;if(clear)missing++}
+     }
+   }
+ }
+ fx.wave.stop();console.log({shown,behind,hidden,missing});
+ assert(shown>9000&&hidden>1500&&behind<shown*.004&&missing<hidden*.05);
+ console.log('Fire wave matches the damage line:',shown,'burning and',hidden,'sheltered samples')
+}
 async function main(){
  const name=process.argv.includes('--rapier')?'Rapier':'Bastion';
  const html=fs.readFileSync('outputs/Cinderfall-'+name+'.html','utf8');
  const start=html.indexOf('(async function launchCinderfall()');
  assert(start>0);
  const code=html.slice(start,html.indexOf('// Game entry',start))+'return __bundle;})()';
- // Core creates random UUIDs for meshes, textures and materials. Keep those
- // on a separate deterministic stream so batching cannot alter combat rolls.
- const core='__bundle["core"]=(()=>{';
- assert(code.includes(core));
- const isolated=code.replace(core,core+`
-   const Math=Object.create(globalThis.Math);let uuidSeed=1;
-   Math.random=()=>((uuidSeed=Math.imul(1664525,uuidSeed)+1013904223>>>0)/4294967296);
- `);
+ // Core creates random UUIDs for meshes, textures and materials. Effects and loose
+ // debris only change what is seen. Keep all three on separate deterministic streams
+ // so that neither batching nor a new particle can alter combat rolls.
+ const isolated=['core','effects','breakage'].reduce((text,name)=>{
+   const head='__bundle["'+name+'"]=(()=>{';
+   assert(text.includes(head),name);
+   return text.replace(head,()=>head+`
+   const Math=Object.create(globalThis.Math);let ownSeed=1;
+   Math.random=()=>((ownSeed=Math.imul(1664525,ownSeed)+1013904223>>>0)/4294967296);
+ `)
+ },code);
  const M=await runInThisContext(isolated), T=M.three,V=T.Vector3;
  const {move,vertical,trace,solid}=M.collision;
  const mock=new Proxy({getImageData(x,y,w,h){return {data:new Uint8ClampedArray(4*w*h)}},
@@ -236,6 +290,7 @@ async function main(){
  hull.getMatrixAt(0,tx);assert(hull.visible&&!panel.batch.visible&&tx.determinant()===0);
  g.vessels.reset();hull.getMatrixAt(0,tx);assert.equal(tx.determinant(),1);
  console.log('Grouped pickups, vessel fracture, settling and reset passed');
+ looseTest(M,scene,g.vessels);waveTest(M,scene,m,cam);
  let fails=0;
  for(const [rad,height] of [[.396,1.82],[.87,1.78],[1.03,2.08],[1.15,4.73]]){
   const p=new V();

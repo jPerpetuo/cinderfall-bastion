@@ -61,9 +61,19 @@ export function createFragmentPhysics(parts,targets){
      bodies.push(body)
    }
  }
+ // Loose shards, rubble and meat meet the arena and the tank panels, never each other.
+ function adopt(pieces){
+   for(const o of pieces){
+     const body=world.createRigidBody(desc);
+     world.createCollider(R.ColliderDesc.cuboid(o.size.x,o.size.y,o.size.z)
+       .setRestitution(.31).setFriction(.72).setCollisionGroups(0x00020001),body);
+     body.setEnabled(false);o.body=body;bodies.push(body)
+   }
+ }
  let active=0;
  function launch(a){
    const b=a.body;
+   if(b.isEnabled())active--;
    b.setEnabled(true);
    b.setTranslation(a.p,true);b.setRotation(a.q,true);
    b.setLinvel(a.v,true);b.setAngvel(a.spin,true);
@@ -76,7 +86,7 @@ export function createFragmentPhysics(parts,targets){
  }
  function read(a,expired){
    const b=a.body;
-   if(expired){b.setEnabled(false);active--;return}
+   if(expired){if(b.isEnabled()){b.setEnabled(false);active--}return}
    // A sleeping panel may be woken by another panel.
    const sleeping=b.isSleeping();
    if(!sleeping||!a.done){
@@ -89,5 +99,5 @@ export function createFragmentPhysics(parts,targets){
    if(active)for(const b of bodies)if(b.isEnabled())b.setEnabled(false);
    active=0
  }
- return {launch,step,read,reset,dispose(){world.free()}}
+ return {adopt,launch,step,read,reset,dispose(){world.free()}}
 }

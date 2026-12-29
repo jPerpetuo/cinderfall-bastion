@@ -4,7 +4,7 @@ import {createFragmentPhysics} from 'fragment-physics';
 import {floor,solid} from 'terrain';
 import {device,packer} from 'device';
 const V=T.Vector3,random=Math.random,{abs,min,max,hypot}=Math;
-export function makeBreakage(scene,mat){
+export function makeBreakage(scene,mat,stain=null){
  const origin=new V(),axis=new V(),face=new V(),A=new V(),B=new V(),C=new V();
  const tankMat=mat.steel.clone();tankMat.color.set(0xffffff);
  tankMat.vertexColors=true;tankMat.metalness=1;tankMat.roughness=1;
@@ -143,9 +143,73 @@ export function makeBreakage(scene,mat){
    matrix.compose(part.p,part.q,size.setScalar(scale));part.batch.setMatrixAt(part.i,matrix);part.batch.instanceMatrix.needsUpdate=true
  }
  function reset(){
-   unpack();physics?.reset();
+   unpack();physics?.reset();sweep();
    for(let o of targets){o.hp=1;o.age=0;for(let part of o.parts){part.p.copy(o.p).add(part.mid);part.done=false;part.q.identity();sync(part)}}
    showFragments(false)
+ }
+ // Loose debris: torn steel, rubble and meat. A piece keeps one size for good, so its
+ // Rapier box never changes. The oldest piece of a kind is thrown again when all are out.
+ const LOTS={metal:[0,device.handheld?14:26],stone:[0,device.handheld?14:26],flesh:[0,device.handheld?10:20]};
+ const shard=new T.DodecahedronGeometry(1,0),grit=shard.attributes.position;
+ for(let i=0;i<grit.count;i++){
+   // Shared corners move together, so the shard stays closed.
+   const x=grit.getX(i),y=grit.getY(i),z=grit.getZ(i),w=.86+.3*Math.sin(9.1*x+5.3*y)*Math.cos(7.7*z-3.1*x);
+   grit.setXYZ(i,x*w,y*w,z*w)
+ }
+ shard.computeVertexNormals();
+ const rubble=mat.steel.clone();rubble.color.set(0xffffff);rubble.metalness=.42;rubble.roughness=.86;
+ const meat=new T.MeshStandardMaterial({color:0x8f1512,emissive:0x1c0101,roughness:.24,metalness:.04,map:mat.rust?.map||null,normalMap:mat.rust?.normalMap||null});
+ const scrap=[],litter=[];
+ for(const [kind,lot] of Object.entries(LOTS)){
+   const mesh=new T.InstancedMesh(shard,kind==='flesh'?meat:rubble,lot[1]),tint=new T.Color();
+   mesh.name='Debris / '+kind;mesh.frustumCulled=mesh.visible=false;mesh.receiveShadow=true;
+   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);litter.push(mesh);lot.push(scrap.length);scene.add(mesh);
+   for(let i=0;i<lot[1];i++){
+     // A fixed sequence, not random(): both builds and every run get the same shards.
+     const a=(i*.618)%1,b=(i*.377+.21)%1,c=(i*.831+.47)%1;
+     const size=kind==='metal'?new V(.045+.085*a*a,.009+.014*b,.035+.06*c):
+       kind==='stone'?new V(.03+.075*a*a,.024+.05*a*b,.03+.06*a*c):new V(.045+.07*a,.035+.035*b,.045+.06*c);
+     const v=kind==='metal'?.16+.34*b:.14+.2*b;
+     if(kind!=='flesh')mesh.setColorAt(i,kind==='metal'?tint.setRGB(v,v*.96,v*.93):tint.setRGB(v,v*.86,v*.75));
+     mesh.setMatrixAt(i,matrix.makeScale(0,0,0));
+     const samples=[];
+     for(const u of [-1,1])for(const w of [-1,1])samples.push(new V(u*size.x,-size.y,w*size.z),new V(u*size.x,size.y,w*size.z));
+     scrap.push({mesh,i,size,samples,p:new V(),v:new V(),spin:new V(),q:new T.Quaternion(),age:9,life:8,done:true,live:false,wet:false})
+   }
+ }
+ physics?.adopt(scrap);
+ let loose=0;
+ function scatter(p,kind,num,dir=null,force=1){
+   const lot=LOTS[kind];num=Math.min(lot[1],Math.ceil(num*(scene.userData?.fxDensity??1)));
+   for(let k=0;k<num;k++){
+     const o=scrap[lot[2]+lot[0]++%lot[1]];
+     if(!o.live)loose++;
+     o.live=true;o.done=false;o.age=0;o.life=4.6+2.6*random();o.wet=kind==='flesh';
+     o.p.set(random()-.5,random()*.7,random()-.5).multiplyScalar(.42).add(p);
+     if(solid(o.p.x,o.p.y,o.p.z))o.p.copy(p);
+     o.v.set(random()-.5,.28+random()*.72,random()-.5).normalize().multiplyScalar(force*(3.2+7.4*random()));
+     if(dir)o.v.addScaledVector(dir,force*(1+5*random()));
+     o.q.set(random()-.5,random()-.5,random()-.5,random()-.5).normalize();
+     o.spin.set(random()-.5,random()-.5,random()-.5).multiplyScalar(34);
+     o.mesh.visible=true;physics?.launch(o)
+   }
+ }
+ function settle(dt){
+   for(const o of scrap){
+     if(!o.live)continue;
+     o.age+=dt;const over=o.age>=o.life;
+     if(physics)physics.read(o,over);else if(!over&&!o.done)tumble(o,dt);
+     if(over){o.live=false;loose--;o.mesh.setMatrixAt(o.i,matrix.makeScale(0,0,0));o.mesh.instanceMatrix.needsUpdate=true;continue}
+     if(o.wet&&o.p.y-floor(o.p.x,o.p.z,o.p.y)<.13){o.wet=false;stain?.(o.p)}
+     if(o.done&&o.age<o.life-.5)continue;
+     matrix.compose(o.p,o.q,size.copy(o.size).multiplyScalar(min(1,(o.life-o.age)*2.6)));
+     o.mesh.setMatrixAt(o.i,matrix);o.mesh.instanceMatrix.needsUpdate=true
+   }
+   if(!loose)for(const mesh of litter)mesh.visible=false
+ }
+ function sweep(){
+   for(const o of scrap)if(o.live){o.live=false;o.mesh.setMatrixAt(o.i,matrix.makeScale(0,0,0));o.mesh.instanceMatrix.needsUpdate=true}
+   loose=0;for(const mesh of litter)mesh.visible=false
  }
  reset();
  function probe(ray,maxD){
@@ -177,10 +241,38 @@ export function makeBreakage(scene,mat){
     physics?.launch(a)
    }
  }
+ // Ballistic step used where the build has no Rapier.
  const temp=new V(),offset=new V();
+ function tumble(a,dt){
+   let p=a.p,v=a.v,w=a.spin;
+   v.y-=22.6*dt;
+   for(let k of ['x','z']){
+     let prev=p[k];p[k]+=v[k]*dt;
+     if(solid(p.x,p.y+.24,p.z)){p[k]=prev;v[k]*=-.39;w.multiplyScalar(.64)}
+   }
+   p.y+=v.y*dt;
+   const speed=w.length();
+   if(speed>1e-4)a.q.premultiply(dq.setFromAxisAngle(axis.copy(w).divideScalar(speed),speed*dt)).normalize();
+   let low=0;
+   for(let pt of a.samples){
+     temp.copy(pt).applyQuaternion(a.q);
+     if(temp.y<low){low=temp.y;offset.copy(temp)}
+   }
+   const ground=floor(p.x,p.z,p.y)+.011;
+   if(p.y+low<ground){
+     p.y=ground-low;
+     const impulse=max(0,-v.y);
+     v.y=impulse*.235;
+     v.x*=.79;v.z*=.79;
+     w.x-=offset.z*impulse*1.8;w.z+=offset.x*impulse*1.8;w.multiplyScalar(.69);
+     if(v.lengthSq()<.036&&w.lengthSq()<.08)a.done=true
+   }
+ }
  function tick(dt){
-   if(shell.visible)return;
+   if(shell.visible&&!loose)return;
    physics?.step(dt);
+   if(loose)settle(dt);
+   if(shell.visible)return;
    let moving=false;
    for(let o of targets){
      if(o.hp||o.age>=8)continue;
@@ -190,31 +282,7 @@ export function makeBreakage(scene,mat){
      if(a.foot)continue;
      if(physics)physics.read(a,o.age>=8);
      if(a.done&&o.age<7.6)continue;
-     if(!physics&&!a.done){
-       let p=a.p,v=a.v,w=a.spin;
-       v.y-=22.6*dt;
-       for(let k of ['x','z']){
-         let prev=p[k];p[k]+=v[k]*dt;
-         if(solid(p.x,p.y+.24,p.z)){p[k]=prev;v[k]*=-.39;w.multiplyScalar(.64)}
-       }
-       p.y+=v.y*dt;
-       const speed=w.length();
-       if(speed>1e-4)a.q.premultiply(dq.setFromAxisAngle(axis.copy(w).divideScalar(speed),speed*dt)).normalize();
-       let low=0;
-       for(let pt of a.samples){
-         temp.copy(pt).applyQuaternion(a.q);
-         if(temp.y<low){low=temp.y;offset.copy(temp)}
-       }
-       const ground=floor(p.x,p.z,p.y)+.011;
-       if(p.y+low<ground){
-         p.y=ground-low;
-         const impulse=max(0,-v.y);
-         v.y=impulse*.235;
-         v.x*=.79;v.z*=.79;
-         w.x-=offset.z*impulse*1.8;w.z+=offset.x*impulse*1.8;w.multiplyScalar(.69);
-         if(v.lengthSq()<.036&&w.lengthSq()<.08)a.done=true
-       }
-     }
+     if(!physics&&!a.done)tumble(a,dt);
      sync(a,min(1,max(0,(8-o.age)*2.5)))
     }
    }
@@ -229,5 +297,5 @@ export function makeBreakage(scene,mat){
       p.x+=x*push;p.z+=z*push
    }
  }
- return {targets,batches,probe,cull,tick,reset,breakTank,collide,dispose(){physics?.dispose()}}
+ return {targets,batches,probe,cull,tick,reset,breakTank,scatter,collide,dispose(){physics?.dispose()}}
 }

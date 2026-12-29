@@ -1,6 +1,6 @@
 # Inimigos · próxima rodada
 
-Feedback de quem joga, registrado em 29/12/2026 sobre a versão `fedadda` da branch `testes`. Nada aqui foi aplicado. O ambiente escuro foi aprovado na mesma conversa ("está impecável") e serve de régua: os inimigos precisam parecer do mesmo jogo que o cenário.
+Feedback de quem joga, registrado em 29/12/2026 sobre a versão `fedadda` da branch `testes`. A coluna "Onde fica hoje" descreve aquela versão. O que já mudou está em [Estado](#estado). O ambiente escuro foi aprovado na mesma conversa ("está impecável") e serve de régua: os inimigos precisam parecer do mesmo jogo que o cenário.
 
 ## O que foi dito
 
@@ -32,6 +32,22 @@ Feedback de quem joga, registrado em 29/12/2026 sobre a versão `fedadda` da bra
 | Reação ao tiro | Os inimigos sangram mais e mostram que receberam o dano. Hoje parece tiro em parede de metal, sem impacto. |
 | Tiros | Brasa e sangue nos inimigos. Branco elétrico pálido na arma de raio, no lugar do azul. |
 | Gancho | Desligado por enquanto. |
+
+## Estado
+
+| Etapa | Situação |
+| --- | --- |
+| 1. Gancho e visor de celular | Na `testes` desde `a3cceb4`. |
+| 2. Sons e efeitos gerais | Pronta para teste de quem joga. |
+| 3. Inimigos, um por vez | A fazer. Cada um passa por prévia antes de publicar. |
+
+O que a etapa 2 deixou pronto para os próximos inimigos:
+
+- `fx.bleed` recebe ponto, direção e dano. O sangue sai por trás do alvo, respinga de volta e `spatter` mancha o que estiver atrás.
+- `rock` e `sway`, em `battle.js`, inclinam o corpo inteiro em volta dos pés a cada acerto. Um modelo novo ganha isso sem trabalho extra, desde que o pivô continue no chão.
+- `vessels.scatter(ponto, 'metal' | 'stone' | 'flesh', quantidade, direção, força)` joga destroços soltos. No build com Rapier eles são corpos rígidos. No build comum usam um passo balístico simples.
+- `fx.wave` desenha a onda de fogo do Warden. O dano exige fogo aceso naquele ponto e linha livre até quem joga.
+- Efeitos sorteiam com `fx.roll()`. Assim uma partícula nova não muda o resultado de uma luta nos testes.
 
 ## Ordem combinada
 

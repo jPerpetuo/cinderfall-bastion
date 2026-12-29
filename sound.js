@@ -118,21 +118,24 @@ export function makeSound(cover=[],baking=false){
         }
       }
     });
-    for(let i=0;i<3;i++)synth(i?'plasma'+i:'plasma',.36,.68,({ring,burst,thud,layer})=>{
-      const offset=1+.068*i;
-      burst(0,.04,1850,13900,1.67,6,.00009);
-      ring(.001,.143,3540*offset,437,.78,6,4,2.4);
-      ring(.003,.178,2170*offset,336,.63,5,5,1.5);
-      ring(.014,.181,593,1480*offset,.32,2.5,6,2.1);
-      thud(0,.56,1.46);burst(.012,.196,492,5860,.56,6,.003,.9);
-      ring(.006,.237,151,51,.57,18,6,.6);
-      let phase=0,charge=0;
-      layer(.012,.099,(t,p)=>{
-        phase+=tau*(1730*offset*(1-p)+290+white()*71)/rate;
-        charge+=.25*(white()-charge);
-        return Math.exp(-p*2.9)*(.31*sin(phase+2.74*sin(phase*1.364))+charge*.48)
+    // A discharge, not a struck bar: whole-number partials, a low kick and an arc that tears the air.
+    for(let i=0;i<3;i++)synth(i?'plasma'+i:'plasma',.46,.74,({ring,burst,layer})=>{
+      const k=1+.05*(i-1);
+      layer(0,.012,x=>{const u=x/.0011;return 2.6*(1-u)*Math.exp(-u)});
+      burst(0,.03,1300,7200,1.5,5,.0002,.6);
+      ring(.001,.2,265*k,66,1.5,17,5,1.5,1);
+      ring(.002,.17,720*k,118,1.05,13,5,2.4,1);
+      ring(.004,.12,1180*k,240,.42,11,6,1.7,2);
+      let gate=0,edge=0,air=0,arc=0;
+      layer(.003,.4,(t,p)=>{
+        // Irregular re-strikes, faster at the start of the discharge.
+        if(t>=edge){gate=.35+rand();edge=t+.0016+rand()*(.003+.016*p)}
+        gate*=.9965;
+        const n=white();air+=.42*(n-air);arc+=.06*(air-arc);
+        return (air-arc)*gate*4*Math.exp(-p*4.4)
       });
-      for(let j=0;j<11;j++)burst(.006+rand()**2*.094,.013,2200,14250,.62,6,.00018);
+      burst(.006,.38,120,1500,1.7,4.6,.006,.8);
+      burst(.02,.42,60,420,1.5,4,.02,.6);
     });
   }
   function bank(){
@@ -200,13 +203,27 @@ export function makeSound(cover=[],baking=false){
       burst(.037,.45,38,770,3.4,6,.014,.78);
       burst(.065,.28,1900,12700,.69,6,.038,.96);
     });
-    synth('hit',.17,.35,({burst,thud})=>{
-      thud(0,.74,1.84);burst(0,.09,670,9000,1.61,7,.0002);
-      burst(.011,.11,210,3600,.99);
+    // Lead into meat: a slap, a dull knock and a wet pull.
+    synth('hit',.27,.56,({burst,ring})=>{
+      burst(0,.034,900,7000,3.4,5,.0002);
+      ring(0,.15,230,74,.95,16,5,1.4,1);
+      burst(.001,.1,110,1500,2.6,5,.001,.6);
+      for(let j=0;j<5;j++){
+        const t=.022+j*.017+rand()*.014;
+        burst(t,.055,360+rand()*340,1500+rand()*2000,2.5-j*.34,5,.003,.6)
+      }
     });
-    synth('crit',.28,.52,({burst,ring,latch})=>{
-      burst(0,.17,500,11500,1.22);latch(.004,.9,1.19);
-      ring(0,.23,1890,1700,.48,10,6,.4);ring(.01,.25,3250,2980,.24);
+    // Bone gives way under the same hit.
+    synth('crit',.4,.72,({burst,ring})=>{
+      ring(0,.2,260,64,1.2,15,5,1.5,1);
+      burst(0,.12,120,2100,2.8,5,.0008,.6);
+      for(const [t,v] of [[0,1],[.011,.8],[.027,.92],[.052,.5],[.071,.36]]){
+        burst(t,.016,900,8200,4.2*v,5,.00012,.5);ring(t,.034,860-t*3400,310,.9*v,9,6,1.4,1)
+      }
+      for(let j=0;j<8;j++){
+        const t=.05+j*.028+rand()*.02;
+        burst(t,.07,320+rand()*320,1300+rand()*1900,1.9-j*.18,5,.004,.6)
+      }
     });
     synth('gib',.68,.61,({burst,ring,thud})=>{
       thud(0,1.35,.78);burst(0,.27,86,4120,2.1,6,.00031,.83);
@@ -226,13 +243,15 @@ export function makeSound(cover=[],baking=false){
       latch(.02,.6,.55);thud(.11,.44,1.24);latch(.138,.36,.79);
       burst(.143,.361,140,4700,.69,6,.033,.88);latch(.272,.17,.7);
     });
-    synth('break',1.15,.76,({ring,burst,latch,thud})=>{
-      thud(0,.83,1.51);latch(.003,1,.8);
-      burst(.001,.21,280,11500,2.2,5,.00031,.5);
-      for(let i=0;i<55;i++){
-        const t=.007+rand()**2*.91,f=940+rand()*8700,k=(1-t)*(.47+rand()*.56);
-        ring(t,.194,f*1.02,f,k*.16,17,6,.44);burst(t,.031,1400,12600,k*.78,6,.0002);
-        if(i<15)ring(t+.096,.122,f*.67,f*.67,k*.094,1,5);
+    // The shell tears first. Plates and bolts land later, scattered.
+    synth('break',1.9,.5,({ring,burst,thud})=>{
+      burst(0,.24,220,4600,2.3,5,.0004,.7);
+      ring(.002,.3,410,128,.9,9,5,2.6,1.41);
+      for(let i=0;i<26;i++){
+        const t=.32+rand()**1.4*1.45,v=(1.9-t)*(.25+rand()*.5),f=280+rand()**2*2300;
+        burst(t,.04,300,5200,v*1.1,6,.0003,.5);
+        ring(t,.11+rand()*.1,f*1.03,f,v*.2,14,7,.5);
+        if(i<5)thud(t,.4*v,1.5)
       }
     });
     synth('bolt',.54,.46,({ring,burst})=>{
@@ -240,12 +259,46 @@ export function makeSound(cover=[],baking=false){
       burst(.01,.49,220,4810,1.47,5,.026,.94);
       ring(.01,.29,90,269,.34,2,5,3);
     });
-    synth('boom',1.12,.86,({thud,ring,burst})=>{
-      thud(0,1.12,.86);
-      burst(0,.57,90,6270,2.6,7,.00042,.91);
-      burst(.005,1.06,39,720,4.2,5,.01,.72);
-      ring(.007,.82,136,32,1.14,13,6,1.74);
-      for(let j=0;j<10;j++)burst(.035+rand()*.49,.18,200,7520,rand()*.52);
+    // Ground hits and boss blows. The low end keeps partials that a phone speaker can carry.
+    synth('boom',1.9,.9,({layer,ring,burst})=>{
+      layer(0,.016,x=>{const u=x/.0016;return 3.4*(1-u)*Math.exp(-u)});
+      burst(0,.08,500,6400,1.6,6,.0002,.7);
+      ring(.001,.5,176,41,2.3,15,5,1.3,1);ring(.003,.34,300,84,1.2,14,5,1.6,2);
+      burst(.001,.4,80,1500,4.4,5,.001,.75);
+      burst(.01,1.8,34,620,4.6,4.4,.02,.8);
+      for(let j=0;j<16;j++)burst(.05+rand()**1.5*1.3,.09,180,3600,.2+rand()*.5,6,.002,.7)
+    });
+    // A pressure vessel: crack, fireball, then a long uneven rumble.
+    synth('blast',3.3,.97,({layer,ring,burst})=>{
+      layer(0,.03,x=>{const u=x/.0024;return 6.5*(1-u)*Math.exp(-u)});
+      burst(0,.07,700,9800,3.4,5,.0001,.6);
+      ring(.001,.62,215,38,3.3,15,4.6,1.5,1);
+      ring(.003,.46,390,86,2.2,13,5,2,2);
+      burst(.001,.46,80,1900,6.4,4.2,.001,.7);
+      burst(.02,1.25,150,3300,3.7,4.2,.03,.9);
+      let low=0,mid=0,swell=1,goal=1,next=0;
+      layer(.03,3.25,(t,p)=>{
+        if(t>=next){goal=.45+rand()*1.1;next=t+.045+rand()*.15}
+        swell+=.0011*(goal-swell);
+        const n=white();mid+=(.24*(1-p)**2+.02)*(n-mid);low+=.021*(mid-low);
+        return (low*7.5+(mid-low)*1.5)*swell*Math.min(1,t/.05)*(1-p)**1.7*Math.exp(-p*1.1)
+      });
+      for(let j=0;j<34;j++){
+        const t=.12+rand()**1.5*2.1;
+        burst(t,.03+rand()*.07,260,4800,(2.6-t)*.36*rand(),6,.0006,.7)
+      }
+    });
+    // A wall of fire travelling along the floor.
+    synth('firewave',2.7,.72,({layer,burst})=>{
+      burst(0,.6,70,1300,3,4,.02,.6);
+      let a=0,b=0,c=0,swell=.6,goal=1,next=0;
+      layer(0,2.7,(t,p)=>{
+        if(t>=next){goal=.35+rand();next=t+.018+rand()*.06}
+        swell+=.004*(goal-swell);
+        const n=white();a+=.3*(n-a);b+=.09*(a-b);c+=.012*(b-c);
+        return ((a-b)*.5+(b-c)*2.4+c*2)*swell*Math.min(1,t/.14)*(1-p)**1.25
+      });
+      for(let j=0;j<46;j++)burst(.05+rand()*2.2,.012+rand()*.02,900,7600,.25+rand()*.7,5,.0002)
     });
     synth('hurt',.48,.54,({thud,ring,burst})=>{
       thud(0,.92);burst(0,.2,130,8350,.97,7,.00031);
@@ -917,7 +970,7 @@ export function makeSound(cover=[],baking=false){
   // A BufferSource is single-use. Reuse its buffer, and reject excess layers
  // before allocating a graph. Preserve eight slots for first-person feedback.
  const spatialCap=48,totalCap=56;
- const minimumGap={hit:.037,crit:.038,gib:.043,break:.05,thud:.062,bolt:.026,rupture:.07};
+ const minimumGap={hit:.037,crit:.038,gib:.043,break:.05,blast:.05,thud:.062,bolt:.026,rupture:.07};
  function voice(id,p,volume=1,pan=0,delay=0,variation=.057,options=null){
    if(active.size>=(p?spatialCap:totalCap))return null;
     const node=ctx.createBufferSource();node.buffer=clips.get(id);
@@ -1034,7 +1087,7 @@ export function makeSound(cover=[],baking=false){
     }else{
       voice(id,position,1,0,0,.061)
     }
-    if(fxLevel>0&&(id==='shotgun'||id==='boom'||id==='plasma')){
+    if(fxLevel>0&&(id==='shotgun'||id==='boom'||id==='blast'||id==='plasma')){
       background.gain.cancelScheduledValues(now);
       background.gain.setTargetAtTime(id==='plasma'?.56:.28,now,.013);
       background.gain.setTargetAtTime(.83,now+.104,.27)

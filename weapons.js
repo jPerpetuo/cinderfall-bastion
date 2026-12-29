@@ -13,7 +13,7 @@ export function makeWeapons(scene, camera) {
   const metal=0, rubber=1, light=2, paint=3;
   const steel=0x667380,gun=0x3d4955,black=0x17202b,shadow=0x0b0d11,ring=0x85949a,
     bronze=0xae733d,gold=0xe9b36a,red=0xa6341e,green=0x505944,ash=0xb0afa2,
-    fire=new T.Color(5,0.12,0.003),hot=new T.Color(8,.7,0.02),ice=new T.Color(.003,1.2,3.6),white=new T.Color(.2,4,8);
+    fire=new T.Color(5,0.12,0.003),hot=new T.Color(8,.7,0.02),ice=new T.Color(.72,.88,1.06),white=new T.Color(3.6,4.7,5.9);
   // Correlated grain, oil stains, polishing marks and directional scratches.
   const n=512, field=new Float32Array(n*n), cuts=new Float32Array(n*n);
   function noise(step,k){
@@ -173,7 +173,7 @@ export function makeWeapons(scene, camera) {
           vec3 fromCore=vec3(vBind.xy-vec2(0.,6.2),max(abs(vBind.z+20.)-9.,0.));
           float thermal=radiance.x/(1.+dot(fromBarrel,fromBarrel));
           float electric=radiance.y/(1.+.34*dot(fromCore,fromCore));
-          vec3 source=vec3(.47,.064,.005)*thermal+vec3(.011,.43,.98)*electric;
+          vec3 source=vec3(.47,.064,.005)*thermal+vec3(.27,.36,.5)*electric;
           totalEmissiveRadiance+=source*(.11+diffuseColor.rgb*1.9)*vOcclusion;
         `)
         .replace('#include <aomap_fragment>',`#include <aomap_fragment>
@@ -975,8 +975,8 @@ export function makeWeapons(scene, camera) {
           float ember=texture2D(spark,rot*q*.5+.5).a;
           float life=1.-smoothstep(.09,.98,phase);
           float pulse=exp2(-abs(radius-.48+f*.09)*37.)*ion;
-          vec3 tint=mix(vec3(1.,.108,.007),vec3(.002,.39,1.),ion);
-          vec3 white=mix(vec3(1.,.73,.26),vec3(.41,.95,1.),ion);
+          vec3 tint=mix(vec3(1.,.108,.007),vec3(.43,.6,.92),ion);
+          vec3 white=mix(vec3(1.,.73,.26),vec3(.86,.94,1.),ion);
           vec3 c=tint*(heat*4.7+pulse+glare*.32)+white*(pow(heat,3.)*66.+ember*3.3);
           gl_FragColor=vec4(c,life);
           #include <tonemapping_fragment>

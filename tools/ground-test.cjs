@@ -35,7 +35,10 @@ module.exports=function groundTest(M,m,g){
     zones.tick(s,.25);assert.equal(s.danger>0,hit);assert.equal(hits,0);
     zones.tick(s,.26);assert.equal(hits,hit?13:0);
     zones.tick(s,.47);assert.equal(hits,hit?26:0);
-    zones.tick(s,3);assert(!mesh.parent);
+    zones.tick(s,3);const total=hits;
+    // A spent zone stays only as cold cracks. It must not hurt, then it goes away.
+    zones.tick(s,.4);assert.equal(s.danger,0);assert.equal(hits,total);assert(mesh.parent);
+    zones.tick(s,3);assert(!mesh.parent);assert.equal(hits,total);
     return patch
   }
   const supply=M.equipment.fieldKits(scene,m),cells=scene.getObjectByName('Ammunition / flux cells');
