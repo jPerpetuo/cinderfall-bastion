@@ -85,8 +85,12 @@ export function flay(shader,rest,matter=quarters){
    float buried=smoothstep(.0,.05,dot(vColor.rgb,vec3(.333)))*mix(1.,.34,hollow);
    reflectedLight.indirectSpecular*=buried;reflectedLight.directSpecular*=mix(.45,1.,buried);
    // Haze behind the body separates its outline from a dark hall.
-   float outline=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.5);
-   reflectedLight.indirectDiffuse+=vec3(.030,.036,.044)*outline*(.4+.6*max(0.,normal.y));
+   // It widens and firms up with distance where no lamp reaches: a threat across the arena must read before it closes in.
+   float away=smoothstep(5.,14.,length(vViewPosition))*step(.5,soak)
+     *(1.-smoothstep(.004,.045,dot(reflectedLight.directDiffuse+reflectedLight.indirectDiffuse,vec3(.333))));
+   float outline=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),mix(3.5,1.7,away));
+   reflectedLight.indirectDiffuse+=vec3(.030,.036,.044)*outline*(.4+.6*max(0.,normal.y))*(1.+5.*away)
+     +(diffuseColor.rgb+.035)*vec3(.150,.166,.190)*away;
   `)
 }
 // Organs burn beneath a wet membrane: strands cross the light and the rim closes over it.
