@@ -62,12 +62,34 @@ module.exports=async function checkSeer(M,g){
     g.s.p.set(o.x,o.y,o.z);g.s.v.set(0,0,0);const before=g.s.hp;tick(4);assert.ok(before-g.s.hp>0&&before-g.s.hp<12,'molten metal burns');
     g.s.p.x+=5;for(let i=0;i<330;i++){e.delay=9;alone(e);tick(1)}assert.equal(g.zones.seams.length,0,'seam cools')
   }
+  // The heavy gaze: a long breath in the air, one line across the player, then the line bursts upward.
+  {
+    let e=setup('sunder');const at=e.pos.clone();let fired=0,first=0,burst=0,far=0;
+    for(let i=1;i<420&&!burst;i++){
+      alone(e);if(!e.action)e.delay=9;g.s.hp=100;g.s.inv=0;tick(1);
+      if(!fired&&e.stare?.burning)fired=i;if(!fired)far=Math.max(far,Math.hypot(e.pos.x-at.x,e.pos.z-at.z));
+      const f=g.zones.faults[0];if(f?.marks.length&&!first)first=i;if(f?.marks.some(o=>o.blown))burst=i
+    }
+    assert.ok(fired/120>1.4,'warned for '+fired/120);assert.ok(far<.5,'stayed put '+far);
+    assert.ok((burst-first)/120>.7&&(burst-first)/120<1.05,'fuse '+(burst-first)/120);
+    // Standing still costs one burst, and nothing before it. The curtain is as tall as it looks.
+    e=setup('sunder');let r=play(e,()=>{},480);assert.equal(r.hits.length,1,'stood '+r.hits);assert.ok(r.hits[0]>30,'stood '+r.hits);
+    assert.equal(g.zones.faults.length,0,'burnt out');
+    // The line crosses the way in, so walking back or forward leaves it.
+    for(const key of ['KeyS','KeyW']){e=setup('sunder');r=play(e,i=>{if(!i){g.s.p.z=6;e.pos.z=-4}g.keys[key]=i>172&&i<235;g.s.yaw=0},480);assert.equal(r.hits.length,0,'left with '+key+' '+r.hits)}
+    e=setup('sunder');let jumped=0;r=play(e,i=>{const f=g.zones.faults[0];if(f&&!jumped&&f.marks.some(o=>o.age>.8)){g.press('Space');jumped=1}},480);
+    assert.ok(jumped&&r.hits.length===1,'a jump does not clear it '+r.hits);
+    // Broken before the light, it leaves nothing behind.
+    e=setup('sunder');for(let i=0;i<150;i++){alone(e);tick(1)}assert.ok(e.stare.on&&!e.stare.burning);
+    e.stagger=e.stun=.9;e.attack=0;e.action='';e.delay=9;const hp=g.s.hp;for(let i=0;i<300;i++){alone(e);e.delay=9;tick(1)}
+    assert.ok(!e.stare.on&&!g.zones.faults.some(f=>f.marks.length)&&g.s.hp===hp,'interrupted')
+  }
   // A broken gaze goes out at once, and so does a dead one.
   for(const end of ['stagger','death']){
     const e=setup('volley');for(let i=0;i<200&&!e.stare?.burning;i++)tick(1);assert.ok(e.stare.burning);
     if(end==='stagger'){e.stagger=e.stun=.9;e.attack=0;e.action='';e.delay=9}else Object.assign(e,{dead:.00001,deathTime:0,impulse:new V(0,0,-1),groundY:0,fallDelay:.5});
     g.s.hp=100;g.s.inv=0;tick(2);assert.ok(!e.stare.burning&&!e.stare.on,end);const hp=g.s.hp;for(let i=0;i<60;i++){alone(e);tick(1)}assert.equal(g.s.hp,hp,end)
   }
-  g.cleanup();g.reset();assert.equal(g.zones.seams.length,0);
-  console.log('Seer eye, gaze, outrun, rake, seam, stagger and death passed')
+  g.cleanup();g.reset();assert.equal(g.zones.seams.length+g.zones.faults.length,0);
+  console.log('Seer eye, gaze, outrun, rake, seam, heavy gaze, stagger and death passed')
 };

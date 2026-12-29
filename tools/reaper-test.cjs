@@ -160,7 +160,7 @@ module.exports=async function checkReaper(M,g,snd){
       if(!salvo&&g.bolts.length){salvo=g.bolts[0];assert.equal(salvo.quills.length,6);if(evade){g.s.p.x+=3.2;g.s.v.set(0,0,0)}}
       if(g.s.hp<was)lost.push(was-g.s.hp)
     }
-    if(evade)assert.deepEqual(lost,[]);else assert.ok(lost.length===1&&(lost[0]===18||lost[0]===9),'salvo '+lost);
+    if(evade)assert.deepEqual(lost,[]);else assert.ok(lost.length===1&&(lost[0]===21||lost[0]===10),'salvo '+lost);
     assert.ok(!g.bolts.includes(salvo),'salvo ends')
   }
   const victim=setup(1),sounds=[],playSound=snd.play;

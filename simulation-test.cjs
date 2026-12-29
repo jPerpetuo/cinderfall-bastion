@@ -217,11 +217,46 @@ async function main(){
  }
  console.log('F attach, kick, cancel, dash, double jump, discharge and magnetic ammo passed at 30 / 60 / 144 Hz');
  g.reset();s.armor=0;let i=0;
- while(s.hp===100&&i++<720)frames(1);
- assert(s.hp>0&&s.hp<100&&s.regen>3.5);
- const low=s.hp;s.inv=16;frames(201);assert.equal(s.hp,low);frames(230);assert.equal(s.hp,100);
+ while(s.hp===s.full&&i++<720)frames(1);
+ assert(s.hp>0&&s.hp<s.full&&s.regen>3.5);
+ const low=s.hp;s.inv=16;frames(201);assert.equal(s.hp,low);frames(230);assert.equal(s.hp,s.full);
  g.reset();frames(2400);assert.equal(result.pop(),false);assert.equal(s.hp,0);
- g.reset(true);assert.equal(s.hp,100);assert.equal(s.stage,0);
+ g.reset(true);assert.equal(s.hp,s.full);assert.equal(s.stage,0);
+ // Blows are felt: harder and closer ones more, thrown away from their source, gone within a second,
+ // and never enough to carry the crosshair off a target.
+ {
+   g.reset();const feel=g.weight,start=new V(0,0,15),still=()=>{g.cleanup();s.p.copy(start);s.v.set(0,0,0);s.yaw=0;s.pitch=0;s.inv=0;s.hp=s.full;s.dash=0;feel.clear()};
+   const swing=(from,power)=>{
+     still();feel.struck(from,power);let roll=0,travel=0,turn=0,calm=0;
+     for(let k=1;k<=160;k++){
+       s.spawn=9;for(const e of g.enemies)e.delay=9;s.inv=1;g.advance(1/120);
+       if(Math.abs(cam.rotation.z)>Math.abs(roll))roll=cam.rotation.z;
+       travel=Math.max(travel,Math.hypot(cam.position.x-s.p.x,cam.position.z-s.p.z));turn=Math.max(turn,Math.abs(cam.rotation.x)+Math.abs(cam.rotation.y));
+       if(Math.abs(cam.rotation.z)>.004)calm=k
+     }
+     return {roll,travel,turn,calm}
+   };
+   const left=swing(new V(-3,0,15),38),right=swing(new V(3,0,15),38),light=swing(new V(-3,0,15),9);
+   assert(left.roll<-.04&&right.roll>.04,'thrown away '+left.roll+' '+right.roll);
+   assert(Math.abs(light.roll)<Math.abs(left.roll)*.75,'light blow '+light.roll);
+   assert(left.travel>.05&&left.travel<.22,'travel '+left.travel);assert(left.turn<.05,'crosshair '+left.turn);
+   assert(left.calm<125,'settles '+left.calm);
+   still();feel.thump(new V(2,0,15),.8,12);const close=feel.level;still();feel.thump(new V(9,0,15),.8,12);const distant=feel.level;still();feel.thump(new V(20,0,15),.8,12);
+   assert(close>distant&&distant>0&&feel.level===0,'distance');
+   for(let k=0;k<60;k++)feel.jar(1);assert(feel.level<=1);
+   feel.scale=0;const off=swing(new V(-3,0,15),38);assert(Math.abs(off.roll)<.004&&off.travel<.002,'turned off');feel.scale=1;still();g.reset();
+   console.log('Impact direction, strength, distance, settling and setting passed')
+ }
+ // Harder settings leave less health and make the same blow cost more. Nothing kills a fresh marine at once.
+ {
+   const toll=[0,1,2].map(level=>{
+     g.reset(false,level);const full=s.full;s.armor=0;s.inv=0;assert.equal(s.hp,full);
+     const f=g.zones.fault();g.zones.strain(f,s.p);for(let k=0;k<150&&s.hp===full;k++){s.inv=0;g.zones.tick(s,1/120)}
+     g.zones.clear();return [full,full-s.hp]
+   });
+   for(const k of [1,2]){assert(toll[k][0]<toll[k-1][0],'health '+toll);assert(toll[k][1]>toll[k-1][1],'damage '+toll)}
+   assert(toll.every(([full,lost])=>lost>0&&lost<full*.75),'survivable '+toll);g.reset();
+ }
  console.log('Damage cooldown, healing, death and checkpoint reset passed');
  const roster=new Set(),moves=new Set();let transitions=0;
  g.reset();

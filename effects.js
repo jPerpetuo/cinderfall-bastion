@@ -1,4 +1,5 @@
 import {makeStare} from 'stare';
+import {makeRift} from 'rift';
 import {makeQuills} from 'quills';
 import * as T from 'three';
 import {bow,sections,width} from 'reaper';
@@ -803,6 +804,7 @@ export function makeEffects(scene,m,camera){
  }
  const stare=makeStare(scene,m,clock,{roll:R,fling,puff,coals,burst,density:()=>scene.userData.fxDensity??1});
  const quills=makeQuills(scene,m,clock,{roll:R,fling,mist,plume,puff,density:()=>scene.userData.fxDensity??1});
+ const rift=makeRift(scene,m,clock,{roll:R,fling,coals,plume,burst,density:()=>scene.userData.fxDensity??1});
  let litBolt=null;
  function volley(t,bolts){
    const eye=scene.userData.flash?.position;
@@ -829,7 +831,13 @@ export function makeEffects(scene,m,camera){
    stare.settle();const eyeful=stare.light;
    if(eyeful.power){
      projectile.position.copy(eyeful.point);projectile.color.setRGB(1.25,.10+.10*eyeful.power,.02);
-     projectile.intensity=eyeful.power<.5?60*eyeful.power:92+26*Math.sin(t*53)*Math.sin(t*31)
+     projectile.intensity=eyeful.power<.5?60*eyeful.power+70*eyeful.mass**2:(92+26*Math.sin(t*53)*Math.sin(t*31))*(1+.8*eyeful.mass)
+   }
+   // The curtain is the brightest thing in the room while it climbs.
+   rift.settle();
+   if(rift.light.power>.02){
+     projectile.position.copy(rift.light.point);projectile.position.y+=1.5;projectile.color.setRGB(1.25,.17,.025);
+     projectile.intensity=105*rift.light.power
    }
  }
  // A pooled, ink-black fissure opens through a pair of rolling ember
@@ -970,11 +978,11 @@ export function makeEffects(scene,m,camera){
    while(particles.length)freeParticles.push(particles.pop());
    fires.length=veins.length=0;from.array.fill(-99);from.clearUpdateRanges();from.needsUpdate=true;
    for(const mesh of [poolsOfBlood,charring,pits])mesh.userData.next=mesh.count=0;
-   hot=0;wave.stop();stare.clear();quills.clear();
+   hot=0;wave.stop();stare.clear();rift.clear();quills.clear();
    for(const e of portals){e.mesh.visible=false;e.hit=false;e.age=2}
    for(const mesh of pools)mesh.count=0;
    gazes.length=0;streaks.setDrawRange(0,0);
    litBolt=null;cloud.count=illumination.intensity=projectile.intensity=0;
  }
- return {roll:R,aim:p=>bore.copy(p),burst,muzzle,bleed,gush,glance,coals,fork,trace,plume,explode,splat,mark,wave,update,quills,shell,glob,spill,blaze:blaze_,gaze,ray:stare.ray,arc,supply,collect,arrive,impact,clear}
+ return {roll:R,aim:p=>bore.copy(p),burst,muzzle,bleed,gush,glance,coals,fork,trace,plume,explode,splat,mark,wave,update,quills,shell,glob,spill,blaze:blaze_,gaze,ray:stare.ray,rise:rift.rise,arc,supply,collect,arrive,impact,clear}
 }

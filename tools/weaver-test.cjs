@@ -51,11 +51,11 @@ module.exports=async function checkWeaver(M,g){
     setup('volley');let hit=0,first=0,drained=0,beats=0,peak=0;
     for(let i=0;i<900;i++){
       const before=g.s.hp;tick(1);const lost=before-g.s.hp;
-      if(lost>0){if(!hit){hit=i;first=lost}else if(lost<=3){beats++;drained+=lost}}
+      if(lost>0){if(!hit){hit=i;first=lost}else if(lost<=4){beats++;drained+=lost}}
       peak=Math.max(peak,g.s.venom);
-      if(hit){const e=g.enemies[0];e.delay=9;if(!e.action)e.attack=0}
+      if(hit){const e=g.enemies[0];if(!e.action)e.attack=0}g.enemies.forEach(o=>{if(hit||!o.weaver)o.delay=9})
     }
-    assert.ok(hit&&first===12,'splash '+first);assert.ok(peak>3.5&&peak<=4);
+    assert.ok(hit&&first===14,'splash '+first);assert.ok(peak>3.5&&peak<=4);
     assert.ok(beats>=7&&beats<=22,'venom beats '+beats);assert.equal(g.s.venom,0);assert.ok(g.s.alive)
   }
   // A dash out of the line leaves the venom on the deck. The pool burns whoever steps in and then dries.

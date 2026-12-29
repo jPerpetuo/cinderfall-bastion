@@ -10,7 +10,7 @@ const wrap=x=>atan2(sin(x),cos(x));
 // Centre and radius of the eye in the bind pose, in metres. ORB in bestiary.py holds the same numbers.
 export const ORB=[0,2.700,.398,.088];
 // When the eye burns, as fractions of each attack. The beam in battle.js reads the same table.
-export const BURN={volley:[.55,.93],hex:[.55,.90]};
+export const BURN={volley:[.55,.93],hex:[.55,.90],sunder:[.56,.77]};
 
 export function makeHover(rig,root){
  const {hips,chest,skull,jaw,heart,viscera,spine,tail}=rig;
@@ -20,7 +20,7 @@ export function makeHover(rig,root){
  const S={};
  for(const [k,w,z] of [['lean',7,.62],['bank',7,.6],['lift',9,.55],['push',12,.5],['curl',5.2,.26],['sway',4.8,.24],['tailX',6.4,.2],['tailZ',6,.2],
    ['armX1',8,.32],['armX-1',7.2,.3],['armZ1',8.4,.4],['armZ-1',7.6,.4],['flopX',11,.42],['flopZ',10,.4]])S[k]={x:0,v:0,w,z};
- let phase=0,rate=.7,cast=0,lob=0,burn=0,spent=0,stun=0,open=0,fold=0,glare=0,blind=0,aimed=0,nodX=0,nodY=0,last='',gone=0,first=true;
+ let phase=0,rate=.7,cast=0,lob=0,brood=0,burn=0,spent=0,stun=0,open=0,fold=0,glare=0,blind=0,aimed=0,nodX=0,nodY=0,last='',gone=0,first=true;
  const body=new Q(),part=new Q(),eye=new V(),dir=new V(),muzzle=new V(),look=new V(0,0,1),want=new V(),pulled=new V(),old=new V();
  // One wing stroke: a third of the time beating down, the rest gathering air again.
  const stroke=u=>u<.34?1-ease(u/.34):ease((u-.34)/.66);
@@ -33,8 +33,10 @@ export function makeHover(rig,root){
   const {t,pos,yaw,velocity,spin,twist,backlash,hitBias}=m,reset=m.reset||first,{attack:a=0,action='',hurt=0}=state;
   const to=(x,k,goal)=>x+(goal-x)*(1-exp(-k*(reset?max(dt,.2):dt)));
   const c=cos(yaw),n=sin(yaw),side=velocity.x*c-velocity.z*n,ahead=velocity.z*c+velocity.x*n,step=min(dt,1/60);
-  const ray=action==='volley',rake=action==='hex',on=BURN[action];
-  cast=to(cast,14,ray?span(a,0,.34,.50,.555):0);lob=to(lob,11,rake?span(a,0,.36,.50,.56):0);
+  const ray=action==='volley',rake=action==='hex',doom=action==='sunder',on=BURN[action];
+  cast=to(cast,14,ray?span(a,0,.34,.50,.555):doom?.8*span(a,0,.16,.50,.565):0);lob=to(lob,11,rake?span(a,0,.36,.50,.56):doom?.72*span(a,0,.22,.50,.565):0);
+  // The heavy gaze: it stops in the air, climbs and gathers for a second and a half.
+  brood=to(brood,12,doom?span(a,.02,on[0]-.04,on[0]-.012,on[0]+.012):0);
   burn=to(burn,42,on?span(a,on[0]-.012,on[0]+.012,on[1]-.03,on[1]):0);
   // The eye is burnt out for a moment. The head hangs until the next breath.
   if(last&&!action||on&&a>on[1])spent=max(spent,burn>.4||last?1:spent);
@@ -49,7 +51,7 @@ export function makeHover(rig,root){
   const u=phase-floor(phase),up=stroke(u),down=u<.34?sin(PI*u/.34):0,free=1-tense;
   const breath=sin(t*2.35+.5*sin(t*.83));
   // Each stroke throws the body up. It sinks while the wings gather air.
-  const lift=pull('lift',free*(.105*sin(2*PI*(u-.17))+.02*breath)+.11*draw-.05*burn-.13*spent-.24*stun,step,reset);
+  const lift=pull('lift',free*(.105*sin(2*PI*(u-.17))+.02*breath)+.11*draw+.20*brood-.05*burn-.13*spent-.24*stun,step,reset);
   const lean=pull('lean',lim(ahead*.052,.34)-.05*down*free,step,reset),bank=pull('bank',-lim(side*.060,.36)-lim(spin*.05,.18),step,reset);
   const push=pull('push',-.13*burn+.05*cast-.06*backlash,step,reset);
   const drift=.021*sin(t*1.13+1)+.013*sin(t*2.71);
@@ -59,7 +61,7 @@ export function makeHover(rig,root){
   // The rib cage opens while the light gathers, then folds over it.
   chest.scale.set(1+.021*breath+.03*draw,1,1+.036*breath+.05*draw);
   chest.position.z=.022+.014*breath;
-  const shiver=burn*(.5*sin(t*173)+.5*sin(t*241+1))*.011+draw*draw*sin(t*131)*.006;
+  const shiver=burn*(.5*sin(t*173)+.5*sin(t*241+1))*.011+draw*draw*sin(t*131)*.006+brood*brood*(.6*sin(t*97)+.4*sin(t*151+2))*.020;
   chest.rotation.set(.12+.045*breath-.13*up*free-.36*cast-.20*lob+.24*burn+.52*stun+.24*spent-.27*hurt-.168*backlash+.61*hitBias.z+shiver,
     .41*twist+.34*hitBias.y+.05*sin(t*.93+.6)*free+shiver,-.55*bank+.17*twist+.024*sin(t*1.7)+.05*stun*sin(11*t));
 
@@ -90,7 +92,7 @@ export function makeHover(rig,root){
       s*(free*(-.34+.72*ul)+.50*cast+.66*lob-.02*burn+.10*burn*sin(t*23+s)-.34*spent-.42*stun+.23*backlash)+.2*bank+.012*tense*sin(t*89+s*2));
     // At rest the scythes hang and swing. They open like a mantis before the light comes.
     const ax=pull('armX'+k,.055*ahead+.12*sin(t*.89+s)-.10*down*free,step,reset),az=pull('armZ'+k,-.045*side+.05*sin(t*1.07+2*s),step,reset);
-    arm.rotation.set(-.24+ax+.52*cast-1.95*lob+1.02*burn*(ray?1:.55)+.35*spent-.9*stun*(s>0?1:.4)+max(0,s*hitBias.y),
+    arm.rotation.set(-.24+ax+.52*cast-1.95*lob+1.02*burn*(rake?.55:1)+.35*spent-.9*stun*(s>0?1:.4)+max(0,s*hitBias.y),
       s*(-.10*cast-.25*lob+.22*burn),s*(.20+az*s+.96*cast+.34*lob+.52*burn-.10*spent+.62*stun+.14*backlash)+.4*bank);
     elbow.rotation.set(-.30-.10*sin(t*1.2+2.2*s)-.62*cast-.30*lob+.46*burn+.25*spent-.3*stun,s*(.10-.35*burn),s*(.07+.16*draw+.07*sin(t*1.1)));
     hand.rotation.set(.16*sin(1.7*t+s)-.42*draw+.30*burn+.4*spent-.47*stun,s*.08*cos(t*1.3+s),s*(.11-.15*draw));
@@ -102,7 +104,7 @@ export function makeHover(rig,root){
   viscera.rotation.set(.30*curl+.10*sin(t*1.9)+.19*backlash-.62*hitBias.z-.2*burn,.071*sin(1.17*t),.30*sway+.114*twist+.05*sin(1.9*t));
 
   // The light climbs from the heart to the eye.
-  glare=to(glare,burn>.5?46:8,on?(a<on[0]?.10+.90*ease((a-.06)/(on[0]-.06))**2:a<on[1]?2.1+.25*sin(t*61)*sin(t*37):.35):.13+.03*pulse);
+  glare=to(glare,burn>.5?46:8,on?(a<on[0]?.10+(doom?1.75*ease(a/on[0])**1.7*(1+.16*sin(t*43)*sin(t*29)*brood):.90*ease((a-.06)/(on[0]-.06))**2):a<on[1]?(doom?2.9:2.1)+.25*sin(t*61)*sin(t*37):.35):.13+.03*pulse);
   if(state.stagger>0||action==='stagger')glare*=exp(-20*dt);
   blind=to(blind,30,burn);
   body.copy(hips.quaternion).multiply(chest.quaternion).multiply(skull.quaternion);

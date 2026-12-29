@@ -210,6 +210,7 @@ function loop(now){
       if(opts.assist)game.mouse(-h.yaw,-h.pitch)
     }
     let k=game.keys;game.mouse(((k.ArrowRight?1:0)-(k.ArrowLeft?1:0))*dt*2.26,((k.ArrowDown?1:0)-(k.ArrowUp?1:0))*dt*1.8);
+    game.weight.scale=opts.shake*.01;
     game.advance(dt);
     if(state==='play')ui.draw(s,game.enemies,opts.stats?fps:0,opts.visor);
     const want=opts.fovy+Math.min(s.dash*85,10);

@@ -2,6 +2,8 @@ import * as T from 'three';
 import {solid,floor,boxes} from 'terrain';
 import {footprint,groundBuffer} from 'ground';
 import {upheaval} from 'upheaval';
+import {RIFT} from 'rift';
+import {device} from 'device';
 const {abs,min,max,hypot}=Math;
 const V=T.Vector3;
 
@@ -80,7 +82,7 @@ export function route(from,to,out){
 // Then the deck breaks for real, and later closes again. Only an active burn and the
 // Reaper's thorns can hurt after the strike. A canceled cast leaves no damage.
 const at=new V();
-export function groundEffects(scene,mat,damage,fx,snd,throwDebris=null,envenom=null){
+export function groundEffects(scene,mat,damage,fx,snd,throwDebris=null,envenom=null,thump=null,drone=null){
  const list=[],free=[],cooling=[],ground=upheaval(scene,mat);
  // Looks here must not consume the dice that decide a fight.
  let own=5113;const chance=()=>((own=Math.imul(own,1664525)+1013904223>>>0)/4294967296);
@@ -238,6 +240,43 @@ export function groundEffects(scene,mat,damage,fx,snd,throwDebris=null,envenom=n
    if(near<1.5)s.danger=max(s.danger,.7);
    if(near<.46&&sting<=0){sting=.62;at.set(hit.x,hit.y+.3,hit.z);damage(8,at)}
  }
+ // The heavy gaze leaves a line that holds its heat, then bursts upward from one end to the other.
+ // Every mark keeps its own fuse, so the burst runs exactly as the beam did.
+ const faults=[],PLATES=device.handheld?7:4;
+ function fault(){const f={marks:[],struck:false,age:0};faults.push(f);return f}
+ function strain(f,p){
+   const last=f.marks[f.marks.length-1];
+   if(last&&hypot(last.x-p.x,last.z-p.z)<.5&&abs(last.y-p.y)<.4)return;
+   f.marks.push({x:p.x,y:p.y,z:p.z,age:0,blown:false})
+ }
+ function rupture(s,dt){
+   for(let i=faults.length-1;i>=0;i--){
+     const f=faults[i];f.age+=dt;let done=f.age>1;
+     for(let k=0;k<f.marks.length;k++){
+       const o=f.marks[k];o.age+=dt;
+       const far=hypot(o.x-s.p.x,o.z-s.p.z),level=s.p.y-o.y;
+       if(o.age<RIFT.swell){
+         done=false;
+         if(far<RIFT.reach+.4&&abs(level)<1.6)s.danger=max(s.danger,.35+.6*o.age/RIFT.swell);
+         continue
+       }
+       at.set(o.x,o.y,o.z);
+       if(!o.blown){
+         o.blown=true;fx.rise(at,k);
+         if(k%7===0)snd.play('geyser',at);
+         if(k%PLATES===1){ground.plates(footprint(o.x,o.z,o.y,1.2),1.15,1.2);throwDebris?.(at,'stone',3,null,.95)}
+         drone?.(at,.92,14)
+       }
+       if(o.age>=RIFT.swell+RIFT.stand)continue;
+       done=false;
+       // One burst hurts once. A dash through it is a clean escape.
+       if(!f.struck&&far<RIFT.reach&&level>-.4&&level<RIFT.rise-.5){
+         const was=s.hp+s.armor;at.y+=.3;damage(34,at);f.struck=s.hp+s.armor<was
+       }
+     }
+     if(done)faults.splice(i,1)
+   }
+ }
  // Thorns cut whoever walks into them, then give a moment to get out.
  let sting=0;
  function prick(s,dt){
@@ -282,7 +321,7 @@ export function groundEffects(scene,mat,damage,fx,snd,throwDebris=null,envenom=n
        if(v.next===v.duration){
          const thorns=v.kind==='spikes',cut=v.kind==='seam',small=v.kind==='pounce'||cut;
          // The beam does its own burning. It only lifts the plates it crosses.
-         if(!thorns&&!cut)fx.burst(p,'fire',small?9:23);if(!cut)snd.play(thorns?'spikes':'boom',p);throwDebris?.(p,'stone',cut?4:small?7:12,null,cut?.6:.85);
+         if(!thorns&&!cut)fx.burst(p,'fire',small?9:23);if(!cut)snd.play(thorns?'spikes':'boom',p);thump?.(p,cut?.22:thorns?.7:small?.45:.8,v.r+(cut?5:9));throwDebris?.(p,'stone',cut?4:small?7:12,null,cut?.6:.85);
          ground.plates(v.patch,v.r*(small?.62:.94),v.persist+(thorns?3.9:small?1.1:1.9));
          if(thorns)ground.thorns(v.patch,v.r*.93,3.6);
          for(let k=0;k<12;k++){
@@ -305,12 +344,12 @@ export function groundEffects(scene,mat,damage,fx,snd,throwDebris=null,envenom=n
        }
      }
    }
-   ground.tick(dt);prick(s,dt);brand(s,dt);simmer(s,dt)
+   ground.tick(dt);prick(s,dt);brand(s,dt);rupture(s,dt);simmer(s,dt)
  }
  // Plates broken by something that fell from the sky. Nothing to warn about any more.
  function crack(p,r){ground.plates(footprint(p.x,p.z,p.y,r),r,1.5)}
- return {add,crack,pool,pools,sear,seams,tick,ground,clear(){
-   seams.length=0;
+ return {add,crack,pool,pools,sear,seams,fault,strain,faults,tick,ground,clear(){
+   seams.length=faults.length=0;
    while(pools.length)drop(0);
    ground.clear();sting=0;
    while(list.length)remove(0);
