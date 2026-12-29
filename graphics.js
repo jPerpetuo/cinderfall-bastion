@@ -165,7 +165,7 @@ export function worldLights(renderer,scene,view,mat){
  const point=(sc,c,p,r,x,y,z)=>{const l=new T.PointLight(c,p,r,1.8);l.castShadow=false;l.position.set(x,y,z);sc.add(l);return l};
  const gate=point(scene,0xff7a34,900,48,0,7,-27);
  // The visor leaks a little light, enough to read what is within arm's reach.
- const carry=point(scene,0xcfd8dc,24,14,0,0,0);
+ const carry=point(scene,0xcfd8dc,32,16,0,0,0);
  const flash=point(scene,0xff8732,0,13,0,0,0),muzzle=point(view,0xffaf54,0,2,.02,.01,-.82);
  scene.userData.flash=flash;
  const sky=new T.Mesh(new T.SphereGeometry(138,40,22),new T.ShaderMaterial({
@@ -223,7 +223,9 @@ export function worldLights(renderer,scene,view,mat){
    scene.userData.field.rainUniform.value=open*opts.rain*.01;
    scene.fog.color.setRGB(.0065+bolt*.134*open,.0085+bolt*.225*open,.0115+bolt*.39*open)
  },capture(stops){baking=true;chambers=probes(renderer,scene,stops);baking=false},settle(pos){lamps.settle(pos)},update(t,pos,seal=0){
-  lamps.update(t,pos);carry.position.copy(pos);carry.position.y+=.35;
+  lamps.update(t,pos);
+  // The faint light around the player hangs behind the shoulders, so a wall at arm's length stays dark.
+  const yaw=scene.userData.heading||0;carry.position.set(pos.x+1.5*Math.sin(yaw),pos.y+.9,pos.z+1.5*Math.cos(yaw));
   // Keep the local shadow frustum on fixed world-space texel boundaries.
   const scale=key.shadow.mapSize.x/52;
   shadowCenter.set(pos.x,0,pos.z).applyQuaternion(lightInv);

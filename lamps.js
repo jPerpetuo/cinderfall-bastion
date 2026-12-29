@@ -22,6 +22,9 @@ export function practicals(scene){
  // A grazing normal can yield one invalid texel. Prefiltering a probe would smear it over the whole map.
  const chunk=T.ShaderChunk.opaque_fragment;
  if(!chunk.startsWith('outgoingLight=min'))T.ShaderChunk.opaque_fragment='outgoingLight=min(max(outgoingLight,vec3(0.)),vec3(64.));\n'+chunk;
+ // A lens or a tube has a size. Without it, plate a hand away from a bulkhead burns to plain white.
+ const near=T.ShaderChunk.lights_pars_begin,point='1.0 / max( pow( lightDistance, decayExponent ), 0.01 )';
+ T.ShaderChunk.lights_pars_begin=near.replace(point,'1.0 / ( pow( lightDistance, decayExponent ) + 0.24 )');
  const lamps=bastion.lamps.map(([x,y,z,hex,power,reach,fault,cone],i)=>({id:i,p:new T.Vector3(x,y,z),color:new T.Color('#'+hex),power,reach,fault,cone,seed:hash(i+3),level:1}));
  const slots=[];
  for(let i=0;i<SPOTS+POINTS;i++){

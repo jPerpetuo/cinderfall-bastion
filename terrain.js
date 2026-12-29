@@ -87,12 +87,14 @@ export function agedMetal(source,field,walk=false){
      vec2 sheet=vShopNormal.y>.67?local.xz:(vShopNormal.x>.7?local.zy:local.xy);
      float facing=1.-smoothstep(.4,.86,vShopNormal.y);
      vec2 feed=sheet+vec2(local.y+local.z*.29,local.x*.18)*.112;
-     vec3 pits=texture2D(patinaField,feed*.496).rgb;
+     // The broad field is centimetres per texel. Fine grain keeps its borders crisp at arm's length.
+     vec3 grit=texture2D(patinaField,sheet*1.43+vec2(.31,.67)).rgb;
+     vec3 pits=clamp(texture2D(patinaField,feed*.496).rgb+(grit-.5)*.42,0.,1.);
      vec3 exposure=texture2D(patinaField,feed*.079).rgb;
      float streaks=texture2D(patinaField,feed*mix(vec2(.6,.062),vec2(.92,.11),facing)+exposure.rb*.026).r;
-     float moisture=streaks*.42+exposure.b*.34+pits.g*.24;
+     float moisture=streaks*.42+exposure.b*.34+pits.g*.24+(grit.b-.5)*.05;
      float soot=smoothstep(.524,.675,moisture);
-     float scaleMetal=smoothstep(.563,.647,pits.r*.48+exposure.g*.52);
+     float scaleMetal=smoothstep(.572,.640,pits.r*.48+exposure.g*.52+(grit.r-.5)*.06);
      float foot=1.-smoothstep(-.11,.38,local.y);
      float undercut=smoothstep(.46,.615,streaks*.48+pits.b*.35+exposure.r*.17);
      vec2 toEdge=vec2(.5)-abs(vCorner);
@@ -108,7 +110,8 @@ export function agedMetal(source,field,walk=false){
      float oxidized=scaleMetal*mix(.65,1.,facing);
      float paint=clamp(exposure.r*1.83+.122,.65,1.32);
      diffuseColor.rgb*=paint*(1.-soot*.62)*(1.-foot*.64*facing);
-     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.107,.031,.011)*(.45+pits.b),oxidized*.88);
+     diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.5,.2))),diffuseColor.rgb,.66);
+     diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.030,.016,.011),vec3(.086,.036,.018),smoothstep(.36,.62,grit.g))*(.45+pits.b),oxidized*.88);
      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.352,.324,.258),edge*.77);
      ${walk?'float basin=sampledDiffuseColor.a;':''}
    `)
@@ -127,7 +130,7 @@ export function agedMetal(source,field,walk=false){
      roughnessFactor=clamp(roughnessFactor+.38*oxidized+.09*soot-edge*.205-.17*puddle+.087*scuff,.23,.975);
      roughnessFactor=mix(roughnessFactor,clamp(.681+.22*dust-.22*puddle+.081*scuff,.48,.962),tread*${walk?'.35':'.91'});
      ${walk?`// Standing water starts in the joints and low parts. The map alpha marks where it stays.
-     float pool=clamp(rainFilm*1.35,0.,1.)*smoothstep(.585,.655,moisture+(.5-basin)*.75)*tread;
+     float pool=clamp(rainFilm*1.35,0.,1.)*smoothstep(.585,.655,moisture+(.5-basin)*.75)*smoothstep(.95,.985,vShopNormal.y);
      diffuseColor.rgb*=1.-.5*pool;
      roughnessFactor=mix(roughnessFactor,.13,pool);`:''}
    `)
@@ -138,11 +141,11 @@ export function agedMetal(source,field,walk=false){
    `)
    .replace('#include <normal_fragment_maps>',`
      #include <normal_fragment_maps>
-     normal=reliefNormal(normal,-vViewPosition,(.0011*pits.g-.0019*oxidized-.0008*scaleMetal)*(1.-smoothstep(5.,17.,length(vViewPosition))),faceDirection);
+     normal=reliefNormal(normal,-vViewPosition,(.0008*pits.g+.0007*grit.g-.0017*oxidized-.0008*scaleMetal)*(1.-smoothstep(5.,17.,length(vViewPosition))),faceDirection);
      ${walk?'normal=normalize(mix(normal,nonPerturbedNormal,pool*.93));':''}
    `);
  };
- out.customProgramCacheKey=()=>'oxidized-plate-v6'+(walk?'-walk':'');
+ out.customProgramCacheKey=()=>'oxidized-plate-v7'+(walk?'-walk':'');
  return out
 }
 
@@ -266,12 +269,16 @@ export function terrain(scene,m){
      }
      // ramp from the outer cross aisle
      const a=Math.atan(.42);
-     add('dark',x,2.10-2.23*cos(a),t*(25-2.23*sin(a)),8.994,4.46,10.846,t*a);
+     add('dark',x,2.10-2.27*cos(a),t*(25-2.27*sin(a)),8.994,4.46,10.846,t*a);
      for(let j=0;j<20;j++){
        let z=20+(j+.5)*.5,y=(30-z)*.42;
-       add('steel',x,y-.048,z*t,8.988,.095,.535,t*a);
-       add('trim',x,y+.003,z*t,8.98,.012,.045,t*a);
-       for(const l of [-1,1])add('paint',x+l*4.21,y+.008,z*t,.171,.019,.54,t*a);
+       // Cleats stand proud of the tread plate and catch the lamps edge on.
+       for(const l of [-1,0,1])add(j%5===2?'rust':'steel',x+l*2.76,y+.006,z*t,2.56,.03,.056,t*a);
+       for(const l of [-1,1])add('paint',x+l*4.31,y+.015,z*t,.135,.052,.54,t*a);
+     }
+     for(let j=0;j<3;j++)for(let k=-1;k<=1;k++){
+       const z=20+(j+.5)*10/3;
+       add('deck',x+k*2.996,(30-z)*.42-.054,z*t,2.988,.1,3.606,t*a,0,0,cube,.62+.3*r());
      }
      // Welded stiffeners and a kerb close the open flank of the ramp.
      for(let j=0;j<7;j++){
@@ -284,12 +291,16 @@ export function terrain(scene,m){
      add('rust',s*20.93,.055,25*t,.11,.11,9.7);
      // The vault overlooks run across the ends of each chamber.
      const b=Math.atan(.345);
-     add('dark',s*(59-1.9*sin(b)),1.725-1.9*cos(b),16.5*t,10.58,3.8,6.99,0,0,s*b);
+     // Keep the body just under the tread plate, along the true normal of the slope.
+     add('dark',s*(59+1.94*sin(b)),1.725-1.94*cos(b),16.5*t,10.58,3.8,6.99,0,0,s*b);
      for(let j=0;j<20;j++){
        let k=(j+.5)*.5;
-       add('steel',s*(54+k),k*.345-.061,t*16.5,.526,.123,6.993,0,0,s*b);
-       add('trim',s*(54+k),k*.345+.003,t*16.5,.054,.014,6.994,0,0,s*b);
-       for(let u of [-1,1])add('paint',s*(54+k),k*.345+.012,t*16.5+u*3.19,.526,.019,.14,0,0,s*b)
+       for(const u of [-1,1])add(j%5===2?'rust':'steel',s*(54+k),k*.345+.006,t*16.5+u*1.58,.056,.03,3.02,0,0,s*b);
+       for(let u of [-1,1])add('paint',s*(54+k),k*.345+.015,t*16.5+u*3.3,.53,.052,.12,0,0,s*b)
+     }
+     for(let j=0;j<3;j++)for(const u of [-1,1]){
+       const k=(j+.5)*10/3;
+       add('deck',s*(54+k),k*.345-.065,t*16.5+u*1.748,3.516,.12,3.488,0,0,s*b,cube,.62+.3*r());
      }
 
      for(let j=0;j<7;j++){

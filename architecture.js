@@ -84,11 +84,12 @@ function steel(m){
        float access=mix(.26,1.,vFinish.x);
        float soilF=1.-smoothstep(-.013,.56,posF.y);
        diffuseColor.rgb*=clamp(.59+scaleF.r*1.35,.76,1.49)*(1.-.54*oilF)*(1.-.51*soilF)*access;
+       diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.5,.2))),diffuseColor.rgb,.74);
     `)
     .replace('#include <roughnessmap_fragment>',`
        #include <roughnessmap_fragment>
        float rustF=skinF*(.46+.52*vFinish.y);
-       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.109,.034,.012)*access*(.46+patinaF.g),rustF*.81);
+       diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.034,.018,.012),vec3(.088,.036,.018),smoothstep(.40,.60,patinaF.b))*access*(.46+patinaF.g),rustF*.81);
        roughnessFactor=clamp(roughnessFactor*vFinish.z+.19*rustF-.09*oilF-.39*wetF,.149,.95);
     `)
     .replace('#include <metalnessmap_fragment>',`
@@ -109,7 +110,7 @@ function steel(m){
        totalEmissiveRadiance+=diffuseColor.rgb*access*vec3(.030,.033,.037);
     `);
  };
- mat.customProgramCacheKey=()=>'forge-casting-v4';
+ mat.customProgramCacheKey=()=>'forge-casting-v5';
  return mat
 }
 
