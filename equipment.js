@@ -71,7 +71,7 @@ export function fieldKits(scene,m,clock={value:0},camera){
  const shade=new T.PlaneGeometry(1.44,1.44),gradient=spot();
  const black=0x1a2228,gun=0x4c5963,chrome=0xc3b7a7;
  const forms=new Map();
- function armor(paint){
+ function armor(paint,flux){
    const merged=[[],[]];
    const p=new T.Vector3(),n=new T.Vector3(),q=new T.Quaternion();
    function part(mesh,x,y,z,id,ax=0,ay=0,az=0){
@@ -139,10 +139,10 @@ export function fieldKits(scene,m,clock={value:0},camera){
  const lights=groundBuffer(true),pools=new T.Mesh(lights.geometry,new T.MeshBasicMaterial({
    map:gradient,vertexColors:true,depthWrite:false,transparent:true,blending:T.AdditiveBlending
  }));
- const gold=new T.Color(2.71,.71,.038).multiplyScalar(.16),blue=new T.Color(.03,2.58,6).multiplyScalar(.16);
+ const gold=new T.Color(2.71,.71,.038).multiplyScalar(.16),blue=new T.Color(.03,2.58,6);
  pools.name='Ammunition / floor';cells.count=0;
  for(const mesh of [cells,pools]){mesh.visible=false;mesh.frustumCulled=false;scene.add(mesh)}
- const shield=armor(0x1c6cac),active=[];
+ const shield=armor(0x1c6cac,blue),shieldLight=blue.clone().multiplyScalar(.16),active=[];
  let dirty=false;
  const byDepth=(a,b)=>a.userData.depth-b.userData.depth;
  forms.clear();
@@ -174,7 +174,7 @@ export function fieldKits(scene,m,clock={value:0},camera){
      pools.visible=count>0;lights.begin(count);
      for(const item of active){
        const {patch,cell}=item.userData;
-       if(patch)lights.write(patch,pools.position,.037,cell?gold:blue)
+       if(patch)lights.write(patch,pools.position,.037,cell?gold:shieldLight)
      }
      lights.finish();dirty=false
    }
