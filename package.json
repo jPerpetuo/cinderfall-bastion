@@ -8,9 +8,15 @@
     "test:pages": "node build.cjs --preview && node tools/check-pages.cjs work/site",
     "rig:check": "node tools/rig.mjs",
     "rig:export": "node tools/rig.mjs --export",
-    "test": "node animation/check.mjs && node build.cjs && node simulation-test.cjs && node pointer-test.cjs"
+    "test": "node animation/check.mjs && node build.cjs && node simulation-test.cjs && node pointer-test.cjs",
+    "build:rapier": "node build.cjs --rapier --preview && node tools/check-pages.cjs work/rapier",
+    "test:rapier": "npm run build:rapier && node simulation-test.cjs --rapier && node tools/test-fragments.cjs",
+    "bench:fragments": "node build.cjs && node build.cjs --rapier && node tools/bench-fragments.cjs --compare"
   },
   "dependencies": {
     "three": "0.180.0"
+  },
+  "devDependencies": {
+    "@dimforge/rapier3d-compat": "0.19.3"
   }
 }

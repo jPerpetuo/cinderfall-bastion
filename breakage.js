@@ -1,5 +1,6 @@
 import * as T from 'three';
 import vessel from 'vessel';
+import {createFragmentPhysics} from 'fragment-physics';
 import {floor,solid} from 'terrain';
 const V=T.Vector3,random=Math.random,{abs,min,max,hypot}=Math;
 export function makeBreakage(scene,mat){
@@ -45,6 +46,7 @@ export function makeBreakage(scene,mat){
    targets.forEach((o,i)=>o.parts.push({batch,i,mid,samples,p:new V(),v:new V(),spin:new V(),q:new T.Quaternion(),foot:part.name==='Foot',done:false}));
    return batch
  });
+ const physics=createFragmentPhysics(vessel.parts,targets);
  const matrix=new T.Matrix4(),size=new V(1,1,1),dq=new T.Quaternion();
  // The shell panels and dome share a material, shadow policy and rest pose.
  // Use one indexed mesh per intact tank batch. Preserve the original per-panel
@@ -81,6 +83,7 @@ export function makeBreakage(scene,mat){
    matrix.compose(part.p,part.q,size.setScalar(scale));part.batch.setMatrixAt(part.i,matrix);part.batch.instanceMatrix.needsUpdate=true
  }
  function reset(){
+   physics?.reset();
    for(let o of targets){o.hp=1;o.age=0;for(let part of o.parts){part.p.copy(o.p).add(part.mid);part.done=false;part.q.identity();sync(part)}}
    showFragments(false)
  }
@@ -110,11 +113,14 @@ export function makeBreakage(scene,mat){
     if(a.foot){a.done=true;continue}
     a.v.copy(a.mid);a.v.y=0;
     a.v.normalize().multiplyScalar(3+random()*7).addScaledVector(dir,1+random()*4);a.v.y+=4+random()*5;
-    a.spin.set(random()-.5,random()-.5,random()-.5).multiplyScalar(32)
+    a.spin.set(random()-.5,random()-.5,random()-.5).multiplyScalar(32);
+    physics?.launch(a)
    }
  }
  const temp=new V(),offset=new V();
  function tick(dt){
+   if(shell.visible)return;
+   physics?.step(dt);
    let moving=false;
    for(let o of targets){
      if(o.hp||o.age>=8)continue;
@@ -122,8 +128,9 @@ export function makeBreakage(scene,mat){
      moving=moving||o.age<8;
     for(let a of o.parts){
      if(a.foot)continue;
+     if(physics)physics.read(a,o.age>=8);
      if(a.done&&o.age<7.6)continue;
-     if(!a.done){
+     if(!physics&&!a.done){
        let p=a.p,v=a.v,w=a.spin;
        v.y-=22.6*dt;
        for(let k of ['x','z']){
@@ -162,5 +169,5 @@ export function makeBreakage(scene,mat){
       p.x+=x*push;p.z+=z*push
    }
  }
- return {targets,batches,probe,tick,reset,breakTank,collide}
+ return {targets,batches,probe,tick,reset,breakTank,collide,dispose(){physics?.dispose()}}
 }

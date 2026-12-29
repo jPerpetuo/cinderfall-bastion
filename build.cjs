@@ -2,6 +2,8 @@ const fs=require('node:fs');
 const {Script}=require('node:vm');
 const read=f=>fs.readFileSync(f,'utf8');
 const base='node_modules/three/';
+const rapier=process.argv.includes('--rapier');
+if(rapier&&process.argv.includes('--pages'))throw Error('Rapier is a preview only. Use --rapier --preview.');
 const modules=[];
 const declared=new Set();
 
@@ -59,6 +61,17 @@ link('blight',read('blight.js'));
 const assetEnd=modules.length;
 link('packed',read('packed.js'));
 for(const f of ['architecture','collision','terrain','tether','tactics','pointer','settings','storm','smaa','compression','reaper','fiends','beasts','weapons','foundry','webgpu-visibility','clarity','temporal-gl','graphics','sound','equipment','effects','breakage','battle','screen','game']){
+ if(f==='breakage'){
+   if(rapier){
+     // The compat package embeds its WASM. Keep both experimental builds
+     // self-contained and leave the normal distribution free of Rapier.
+     const physics=read(require.resolve('@dimforge/rapier3d-compat')).replace(/^\/\/# sourceMappingURL=.*$/gm,'');
+     modules.push('__bundle.rapier=(()=>{const module={exports:{}},exports=module.exports;\n'+
+       physics+'\nreturn module.exports;})();\nawait __bundle.rapier.init();\n');
+     declared.add('rapier');
+     link('fragment-physics',read('fragment-physics.js'))
+   }else link('fragment-physics','export function createFragmentPhysics(){return null}')
+ }
  link(f,read(f+'.js'))
 }
 const wrap=chunks=>'(async function launchCinderfall(){\n"use strict";\nconst __bundle=Object.create(null);\n'+chunks.join('\n')+
@@ -66,18 +79,20 @@ const wrap=chunks=>'(async function launchCinderfall(){\n"use strict";\nconst __
 const js=wrap(modules);
 new Script(js,{filename:'cinderfall-bundle.js'});
 if(/\bimport\s*\(|<\/script/i.test(js))throw Error('Unexpected runtime import or closing script tag');
-const license='<!-- Three.js\n'+read(base+'LICENSE')+'-->';
+let license='<!-- Three.js\n'+read(base+'LICENSE')+'-->';
+if(rapier)license+='\n<!-- Rapier 3D by Dimforge (Apache-2.0)\n'+
+ read('RAPIER-LICENSE.txt')+'-->';
 const html=read('shell.html').replace('/*GAME_BUNDLE*/',()=>js).replace('<!--LICENSE-->',license);
 if(!html.includes(js)||/type=["'](?:importmap|module)["']/.test(html))throw Error('Incorrect offline shell');
 fs.mkdirSync('outputs',{recursive:true});
-fs.writeFileSync('outputs/Cinderfall-Bastion.html',html);
+fs.writeFileSync(rapier?'outputs/Cinderfall-Rapier.html':'outputs/Cinderfall-Bastion.html',html);
 console.log('Built offline HTML, '+Buffer.byteLength(html)+' bytes');
 
 
 // Standalone downloads still work on file://. Pages caches the runtime and
 // the four immutable geometry packs independently, without a server build.
 if(process.argv.includes('--pages')||process.argv.includes('--preview')){
- const out=process.argv.includes('--preview')?'work/site':'docs';
+ const out=rapier?'work/rapier':process.argv.includes('--preview')?'work/site':'docs';
  const {createHash}=require('node:crypto'),{gzipSync}=require('node:zlib');
  fs.mkdirSync(out+'/assets',{recursive:true});
  const files=new Map();
