@@ -145,6 +145,8 @@ def armature(label,offset,bones):
     arm.display_type='STICK'
     return collection,rig
 
+# The Seer's eye in the finished bind pose: centre and radius in millimetres. seer.js aims it.
+ORB=(0,2700,398,88)
 def beast(kind,offset):
     ghost=kind=='seer'
     label='Oracle'
@@ -403,8 +405,9 @@ def beast(kind,offset):
         # Deep narrow sockets containing a luminous slit and a glassy lens.
         y=2642+S*3
         taper(black,[(24,y-8,407,9),(54,y-3,406,31,27),(87,y+4,395,28,26),(122,y+22,354,18,19),(134,y+39,321,4)],12,3)
-        taper(art,[(46,y-9,418,1),(57,y-4,430,6.4,9),(75,y+2,427,7.6,9),(93,y+9,409,1)],9,3)
-        taper(rgb(0xffb49c if ghost else 0xffdca0,4),[(54,y-6,431,1.5),(66,y-1,436,6,6),(80,y+4,430,1.5)],8,2)
+        if not ghost:
+            taper(art,[(46,y-9,418,1),(57,y-4,430,6.4,9),(75,y+2,427,7.6,9),(93,y+9,409,1)],9,3)
+            taper(rgb(0xffdca0,4),[(54,y-6,431,1.5),(66,y-1,436,6,6),(80,y+4,430,1.5)],8,2)
         for j in range(3):
             q=j*8
             taper([flesh,clot,cooked][j],[(19,y-23-q,408,4),(49,y-24-q,425,9,7),(88,y-17-q,414,9,9),
@@ -423,6 +426,8 @@ def beast(kind,offset):
             path=[(x-15,2669+j*4,411-11*j,11),(x,2711+j*12,419-12*j,21,29),
                 (x+17,2774+j*7,361-6*j,22,35),(x+7,2822,267,31,41),
                 (x-13,2842+26*R()-6*j,141,29,36),(x-2,2813+74*ghost,37,4)]
+            # Over the great eye the brow starts higher and hangs like a hood.
+            if ghost:path[:2]=[(x-15,2786+j*3,420-13*j,9),(x-2,2803+j*3,402-12*j,20,24)]
             taper(c,path,9,3,.071)
             vessel(blood if j%2 else clot,[(a+12,b,d+22) for a,b,d,*_ in path[:-1]],6,5,3)
         if S<0:
@@ -430,13 +435,9 @@ def beast(kind,offset):
                 x=54+8*j;h=2607+j*23;z=438-j*7
                 vessel(clot,[(x-29,h-16,z-29),(x,h,z),(x+19,h+18,z-11),(x+25,h+21,z-42)],7,5,2)
         if ghost:
-            plate(bone,[(7,2534,427,7,7),(31,2611,433,32,31),(62,2651,434,39,23),
-                 (94,2707,396,53,21),(102,2757,372,24,23),(121,2803,289,6,9)])
-            for j in range(3):
-                x=47+j*23;h=2724+j*24;z=457-j*24
-                taper(black,[(x,h,z-64,21),(x,h,z-8,21,31),(x,h,z+9,16,26),(x,h,z+19,2)],11)
-                taper(art,[(x,h-17,z+16,2),(x,h,z+19,9,6),(x,h+16,z+12,2)],9)
-                vessel(clot,[(x-17,h-16,z-12),(x-19,h+13,z-7),(x,h+23,z-3),(x+81,h+43,z-83)],7,5,3)
+            # Cheekbone and temple split around the socket of the great eye.
+            plate(bone,[(9,2534,431,7,7),(58,2566,431,28,24),(107,2612,400,27,24),
+                 (134,2690,362,29,24),(126,2766,336,25,23),(121,2812,275,6,9)])
         # Nose, teeth, gingiva and mucin. Inter-jaw bridges are skinned
         # to both bones using their insertion heights.
         taper(maw,[(14,2537,463,4),(17,2562,463,12,9),(16,2598,457,3)],9)
@@ -757,10 +758,28 @@ def beast(kind,offset):
             for a in (40,140,220,320):
                 r=radians(a);taper(brass,[(x+cos(r)*w*1.0,y+38,z+12+sin(r)*w*1.0,11),(x+cos(r)*w*1.3,y+38,z+12+sin(r)*w*1.26,9),(x+cos(r)*w*1.36,y+38,z+12+sin(r)*w*1.32,4)],7,1,0,0,anchor='spine')
         for j in (-1,1):taper((patina if j>0 else brass)+(1,),[(j*96,1240,-150,13),(j*104+16,1090,-196,17),(j*92+34,900,-250,17),(j*70+40,700,-318,15),(j*46+26,520,-372,11)],8,4,.05,0,anchor='spine')
-        for S in (-1,1):
-            for j in range(3):
-                x=47+j*23;h=2724+j*24;z=457-j*24
-                taper(rgb(0xffa08c,4),[(x,h-11,z+20,1),(x,h,z+25,5,3.4),(x,h+10,z+17,1)],6,1,0,0,anchor='skull')
+        # One eye is left and it may not close. A forged ring is bolted over the socket and its
+        # claws keep the lids apart. The ball is shaded in the engine, so here it is a clean sphere.
+        # `at` undoes the cranial stretch below: these points are where the parts end up.
+        S=1;E=ORB
+        def at(x,y,z):return (x/.88,2610+(y-2610)/1.16,z+max(0,y-2710)*.33)
+        def round_(r,z,a):return at(E[0]+r*cos(a),E[1]+r*sin(a),E[2]+z)
+        ball=[]
+        for i in range(17):
+            a=pi*i/16;p=at(E[0],E[1],E[2]-E[3]*cos(a));w=max(.4,E[3]*sin(a));ball.append((*p,w/.88,w/1.16,1))
+        taper(rgb(0xb9aca0)+(1,),ball,30,1,0,0,anchor='skull')
+        for r,z,w,c,wave in ((E[3]*1.07,E[3]*.28,14,flesh,.04),(E[3]*.95,E[3]*.50,9.5,stain,.09),(E[3]*1.25,E[3]*.04,19,hide,.03)):
+            # The lids are drawn out where the claws bite, so the opening has corners.
+            taper(c,[(*round_(r*(1+wave*cos(6*(a-.52))),z-w*.3*cos(6*(a-.52)),a),w) for a in [2*pi*i/36 for i in range(37)]],9,1,.03,.05,anchor='skull')
+        vessel(blood,[round_(E[3]*.865*(1+.09*cos(6*(a-.52))),E[3]*.60,a) for a in [2*pi*i/36 for i in range(37)]],4.5,5,1,anchor='skull')
+        for i in range(14):
+            a=.3+i*.449;l=.16+.12*R();vessel(garnet if i%3 else clot,[round_(E[3]*q,E[3]*z+3,a+.05*sin(9*q+i)) for q,z in ((.88,.62),(.98,.55),(1.08,.40),(1.14+l,.24))],3.4,5,2,anchor='skull')
+        hoop(dark,at(E[0],E[1],E[2]+34),(0,0,1),(E[3]*1.30)/.88,(E[3]*1.30)/1.16,'skull',8,11,(0,360),44)
+        for i in range(6):
+            a=.52+i*pi/3
+            taper(blade,[(*round_(E[3]*1.36,40,a),9,7),(*round_(E[3]*1.24,E[3]*.62,a),7,5.5),(*round_(E[3]*1.08,E[3]*.86,a),6,4.5),(*round_(E[3]*.91,E[3]*.84,a),5,4),(*round_(E[3]*.82,E[3]*.63,a),2,2)],8,2,0,.01,anchor='skull')
+            drum(iron,round_(E[3]*1.30,46,a),round_(E[3]*1.30,62,a),10,'skull',8,1.1)
+        for s in (-1,1):taper(iron,[(*at(s*E[3]*1.28,E[1]+22,E[2]+26),15,8),(*at(s*(E[3]*1.28+34),E[1]+44,E[2]-46),15,8),(*at(s*(E[3]*1.28+48),E[1]+70,E[2]-150),13,7)],8,3,0,.01,anchor='skull',square=.8)
     S=1
     # All sculpted components use one rig and pose space with continuous
     # two-joint deformation for muscles and rigid weights for bony projections.
@@ -847,6 +866,9 @@ def beast(kind,offset):
         dots=sin(243*x-89*z)*cos(183*y+81*z)
         damage=mottling*.56+erosion*.33+dots*.16
         intensity=np.where(face,.36,1.)
+        if ghost:
+            # The weathering below would dent the eyeball, which has to stay a true sphere.
+            intensity=np.where(np.linalg.norm(loc-np.array(blender(ORB[:3])),axis=1)<ORB[3]*.00102,0,intensity)
         loc[:,0]+=(.007*mottling+.005*erosion+.0017*dots)*intensity
         loc[:,1]+=(.006*erosion-.007*mottling+.0026*dots)*intensity
         loc[:,2]+=(.006*damage+.0019*dots)*intensity
@@ -972,6 +994,8 @@ def beast(kind,offset):
             near=[kd.find(v) for v in p.tolist()];gap=np.array([n[2] for n in near]);metal=hm[np.array([n[1] for n in near])]
             lump=fbm(p/.12,sd,2);field=fbm(p/.27,sd+4,3)+.32*perlin(p/.052,sd+9)
             bias=P['bias']+.20*ramp(y,1.35,1.5)*(1-ramp(y,1.75,2.0))*(z<0)-.16*ramp(y,2.5,2.6)+(.12 if g=='jaw' else 0)
+            # The lids were forced open. What is left of them is raw.
+            sore_=1-ramp(np.linalg.norm(p-np.array(blender(ORB[:3])),axis=1),ORB[3]*.00118,ORB[3]*.00165);bias=bias+.42*sore_
             torn=ramp(field+bias,.05,.15);lip=np.exp(-((field+bias-.045)/.045)**2)
             if g=='viscera':torn=np.ones(len(p));lip=np.zeros(len(p))
             fibre=1-2*np.abs(perlin(across/.021+along/.17,sd+2));fold=1-2*np.abs(perlin(along/.024+across/.13,sd+7));crease=perlin(p/.019,sd+6)
@@ -1022,8 +1046,8 @@ def beast(kind,offset):
     palette={
       'seer':dict(skin=(0x968f88,0x625c64,0x42364a),vein=0x2a2238,meat=(0x3d0b12,0x8a2a2a),fat=0x9c8c78,pus=0x9c965f,bone=(0xbfb196,0x7d6f5c),horn=(0x34303c,0x68616a),bias=-.10,gut=(0x8f6470,0x4e2440))}
     print(label,'before processing',len(solid.tris),len(emission.tris),flush=True)
-    # Eye centres after the craniometric deformation, in metres.
-    eye=[(.060,-.430,2.647),(.041,-.448,2.742),(.062,-.420,2.770),(.082,-.392,2.798)]
+    # Eye centres after the craniometric deformation, in metres. The flesh around them is sore.
+    eye=[(0,-(ORB[2]+ORB[3]*.55)/1000,ORB[1]/1000,1)]
     return bake(label,collection,rig,bones,mesh(solid,False),mesh(emission,True),eye,cold=ghost)
 
 def simplify(obj,count):

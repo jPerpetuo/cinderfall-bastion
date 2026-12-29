@@ -128,7 +128,7 @@ export function groundEffects(scene,mat,damage,fx,snd,throwDebris=null,envenom=n
    mesh.position.set(patch.x,patch.h+.04,patch.z);
    buffer.begin(patch.tiles.length);buffer.write(patch,mesh.position,.04);buffer.finish();
    scene.add(mesh);list.push({mesh,patch,e,r,age:0,duration,persist,kind,next:duration,puff:0});
-   if(kind!=='venom')snd.play('tremor',mesh.position);
+   if(kind!=='venom'&&kind!=='seam')snd.play('tremor',mesh.position);
    return patch
  }
  function remove(i){const m=list[i].mesh;scene.remove(m);free.push(m);list.splice(i,1)}
@@ -221,6 +221,23 @@ export function groundEffects(scene,mat,damage,fx,snd,throwDebris=null,envenom=n
    }
    if(soaked){s.danger=max(s.danger,.9);envenom?.()}
  }
+ // Metal cut by the Seer stays molten for a moment. It is a line to jump over, not a pool.
+ const seams=[];
+ function sear(p,life=1.9){
+   const last=seams[seams.length-1];if(last&&hypot(last.x-p.x,last.z-p.z)<.3&&last.left>life-.1)return;
+   if(seams.length>90)seams.shift();
+   seams.push({x:p.x,y:p.y,z:p.z,left:life})
+ }
+ function brand(s,dt){
+   let near=Infinity,hit=null;
+   for(let i=seams.length-1;i>=0;i--){
+     const o=seams[i];if((o.left-=dt)<=0){seams.splice(i,1);continue}
+     if(abs(o.y-s.p.y)>.3)continue;
+     const d=hypot(o.x-s.p.x,o.z-s.p.z);if(d<near){near=d;hit=o}
+   }
+   if(near<1.5)s.danger=max(s.danger,.7);
+   if(near<.46&&sting<=0){sting=.62;at.set(hit.x,hit.y+.3,hit.z);damage(8,at)}
+ }
  // Thorns cut whoever walks into them, then give a moment to get out.
  let sting=0;
  function prick(s,dt){
@@ -263,8 +280,9 @@ export function groundEffects(scene,mat,damage,fx,snd,throwDebris=null,envenom=n
      }
      if(v.age>=v.next){
        if(v.next===v.duration){
-         const thorns=v.kind==='spikes',small=v.kind==='pounce';
-         if(!thorns)fx.burst(p,'fire',small?9:23);snd.play(thorns?'spikes':'boom',p);throwDebris?.(p,'stone',small?7:12,null,.85);
+         const thorns=v.kind==='spikes',cut=v.kind==='seam',small=v.kind==='pounce'||cut;
+         // The beam does its own burning. It only lifts the plates it crosses.
+         if(!thorns&&!cut)fx.burst(p,'fire',small?9:23);if(!cut)snd.play(thorns?'spikes':'boom',p);throwDebris?.(p,'stone',cut?4:small?7:12,null,cut?.6:.85);
          ground.plates(v.patch,v.r*(small?.62:.94),v.persist+(thorns?3.9:small?1.1:1.9));
          if(thorns)ground.thorns(v.patch,v.r*.93,3.6);
          for(let k=0;k<12;k++){
@@ -275,7 +293,7 @@ export function groundEffects(scene,mat,damage,fx,snd,throwDebris=null,envenom=n
        v.next+=.47;
        // A single blow is judged by the creature that throws it. Only a burn ticks here.
        if(v.persist&&distance<v.r*.94&&gap<.84)damage(13,p);
-       fx.plume(p,'impact',.63)
+       if(v.kind!=='seam')fx.plume(p,'impact',.63)
      }
      if(v.persist&&v.age>v.duration){
        // Standing fire over the whole burning area, at a steady rate.
@@ -287,11 +305,12 @@ export function groundEffects(scene,mat,damage,fx,snd,throwDebris=null,envenom=n
        }
      }
    }
-   ground.tick(dt);prick(s,dt);simmer(s,dt)
+   ground.tick(dt);prick(s,dt);brand(s,dt);simmer(s,dt)
  }
  // Plates broken by something that fell from the sky. Nothing to warn about any more.
  function crack(p,r){ground.plates(footprint(p.x,p.z,p.y,r),r,1.5)}
- return {add,crack,pool,pools,tick,ground,clear(){
+ return {add,crack,pool,pools,sear,seams,tick,ground,clear(){
+   seams.length=0;
    while(pools.length)drop(0);
    ground.clear();sting=0;
    while(list.length)remove(0);

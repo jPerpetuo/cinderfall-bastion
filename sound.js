@@ -355,6 +355,30 @@ export function makeSound(cover=[],baking=false){
         return (a-b)*(.42+.75*crackle)*Math.min(1,t/.07)*(1-p)**1.7*.62
       })
     });
+    // A gland bursting: a wet crack, then bone whistling away. And bone stopping in steel.
+    synth('quill',.55,.66,({layer,ring,burst,latch})=>{
+      latch(0,.7,1.5);burst(0,.05,900,8200,2.5,6,.0004,.6);burst(.004,.17,130,1900,2.4,6,.002,.8);ring(0,.12,240,88,.7,12,5,1.2,.6);
+      for(let j=0;j<6;j++)burst(.012+.018*j+rand()*.02,.012,1500,7800,.7+.5*rand(),7,.0003,.4);
+      let a=0,b=0;layer(.03,.5,(t,p)=>{const n=white();a+=.7*(n-a);b+=.32*(a-b);return (a-b)*(.5+.5*Math.sin(t*210))*Math.min(1,t/.03)*(1-p)**2*.55})
+    });
+    synth('lodge',.34,.5,({ring,burst,thud})=>{
+      burst(0,.03,1200,9000,2.2,6,.0002,.5);ring(0,.09,1310,720,.55,9,3,1.8,.6);ring(.001,.14,415,300,.6,12,4,1.4,.8);thud(0,.22,.5);
+      for(let j=0;j<5;j++)burst(.02+rand()*.14,.01,1800,7600,.3+.3*rand(),6,.0003,.4)
+    });
+    // The eye burning: wet matter torn apart, a low throb under it and spatter on the deck.
+    for(const [id,hold] of [['beam',.46],['rake',.66]])synth(id,hold+.75,.7,({layer,ring,burst})=>{
+      burst(0,.07,240,5200,1.5,6,.001,.7);ring(0,.16,96,410,.7,9,4,1.3,.7);
+      let a=0,b=0,c=0,tear=1,goal=1,next=0,phase=0;
+      layer(0,hold+.75,(t,p)=>{
+        if(t>=next){goal=.25+1.1*rand();next=t+.006+.030*rand()}
+        tear+=.012*(goal-tear);
+        const body=Math.min(1,t/.012)*(t<hold?1:Math.exp(-(t-hold)*7)),n=white();
+        a+=.55*(n-a);b+=.13*(a-b);c+=.016*(b-c);phase+=tau*(61+9*Math.sin(t*83)+13*tear)/rate;
+        return ((a-b)*.62*tear+(b-c)*2.1*tear+.42*Math.sin(phase+1.7*Math.sin(phase*.5)))*body
+      });
+      for(let j=0;j<26;j++){const t=.04+rand()*(hold+.35);burst(t,.014+.03*rand(),700,7400,(.2+.5*rand())*(t<hold?1:.5),6,.0004,.4)}
+      burst(hold,.6,420,3400,.34,3.4,.03,.6)
+    });
     // Venom at work under the skin.
     synth('sear',.34,.2,({layer,burst})=>{
       let a=0,b=0;

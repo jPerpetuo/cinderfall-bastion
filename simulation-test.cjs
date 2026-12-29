@@ -347,6 +347,7 @@ async function main(){
  await require('./tools/reaper-test.cjs')(M,g,snd);
  await require('./tools/warden-test.cjs')(M,g,fx);
  await require('./tools/weaver-test.cjs')(M,g);
+ await require('./tools/seer-test.cjs')(M,g);
  require('./tools/ground-test.cjs')(M,m,g);
  console.log(audio.length+' synthesized sources / '+count+' valid samples');
 
