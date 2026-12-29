@@ -63,6 +63,19 @@ jobs:
           echo "home=$(sha256sum work/pages/index.html | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "preview=$(sha256sum work/pages/testes/index.html | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           curl -fsSL --retry 2 'https://jperpetuo.github.io/cinderfall-bastion/' | cmp - work/pages/index.html
+      # A shader that fails to compile only shows up in a browser. Any page or
+      # console error stops the job before the site is uploaded.
+      - name: Open the Rapier build in headless Chrome
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          node tools/ground-view.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Chrome
+          path: |
+            work/fire.jpg
+            work/ammo.jpg
+          if-no-files-found: error
       - name: Measure both web builds on the same runner
         if: github.ref == 'refs/heads/codex/rapier-testes'
         run: |
