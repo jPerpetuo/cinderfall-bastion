@@ -214,7 +214,7 @@ export function interfaceLayer(canvas,cam){
   instruments(s,device.touch?'row':layout);
   if(fps)number(fps,device.touch?w-86:24,33,13,ice,device.touch?'right':'left');
   for(const e of enemies){
-   if(e.dead||e.arrival>0)continue;
+   if(e.dead||e.veiled)continue;
    if(e.boss){
      bar(x-128,29,256,3,e.hp/e.max,e.open?amber:red,4);
      path([x,18,x+3,21,x,24,x-3,21],e.open?amber:white)

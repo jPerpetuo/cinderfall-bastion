@@ -9,48 +9,79 @@ import {reaper,cast,bow,width,hitsArc,flatDeath} from 'reaper';
 import {makeFiend} from 'fiends';
 import {BURN} from 'seer';
 import {makeImpact} from 'impact';
+import {GATE,TEAR,emerge} from 'breach';
 import {floor,move,solid,stations,underpass,aperture} from 'terrain';
 import {route,sight,groundEffects} from 'tactics';
 const V=T.Vector3,UP=new V(0,1,0),R=Math.random,{min,max,abs,sin,cos,hypot,PI}=Math;
 const waves=['mh','shw','wmh','shwm','twh'];
 const intervals=[[4.8],[3.8,4.4],[3.6,4.1],[3.2,3.4,4.3],[5.3,6.2]];
-// Keep the skeleton at full size as it emerges. Both organ and skin passes
-// use the same cut in bind space, so the torn edge follows moving limbs.
+// Skin and organs share one cut: the plane of the wound the body comes out of. What is still behind
+// it only shows through the opening, darker the deeper it stands. Its depth is pressed against the
+// plane, so it sorts in front of the painted throat and behind everything else.
 export function createDemon(kind,strain){
  const rig=(kind==='hound'||kind==='weaver'?makeBeast:makeFiend)(kind,strain);
- const gate={value:new V(1,rig.root.scale.y/rig.height,kind==='weaver'?1:0)};
- const casters=[];
+ // breach: crossing, blood on the hide, how far the cut has slipped back, width of the body.
+ const breach={value:new T.Vector4(0,0,0,1)},mouth={value:new T.Vector4()},tear={value:new T.Vector4(1,1,1,0)},grow={value:1};
+ const casters=[];let leaving=false;
  rig.root.traverse(part=>{
    if(!part.isSkinnedMesh)return;
    if(part.castShadow)casters.push(part);
    const mat=part.material,decorate=mat.onBeforeCompile,key=mat.customProgramCacheKey();
-   mat.customProgramCacheKey=()=>key+'-breach-1';
+   mat.customProgramCacheKey=()=>key+'-breach-2';
    mat.onBeforeCompile=(shader,r)=>{
      decorate.call(mat,shader,r);
-     shader.uniforms.breach=gate;
-     shader.vertexShader='varying vec3 breachPos;\n'+shader.vertexShader
-       .replace('#include <begin_vertex>','#include <begin_vertex>\nbreachPos=position;');
-     shader.fragmentShader='varying vec3 breachPos; uniform vec3 breach;\n'+shader.fragmentShader
+     Object.assign(shader.uniforms,{breach,mouth,tear,grow});
+     shader.vertexShader='varying vec3 breachPos,breachAt;uniform vec4 breach,mouth;\n'+shader.vertexShader
+       .replace('#include <begin_vertex>','#include <begin_vertex>\nbreachPos=position;')
+       .replace('#include <project_vertex>',`#include <project_vertex>
+         breachAt=vec3(0.);
+         if(breach.x>.5){
+           breachAt=(modelMatrix*vec4(transformed,1.)).xyz;
+           vec3 out_=vec3(sin(mouth.w),0.,cos(mouth.w));
+           float behind=dot(breachAt-mouth.xyz,out_)+breach.z,eye=dot(cameraPosition-mouth.xyz,out_);
+           if(behind<0.&&eye>.05){
+             float shelf=-.05*(1.-exp(behind*.6));
+             vec4 c=projectionMatrix*viewMatrix*vec4(mix(cameraPosition,breachAt,(eye-shelf)/(eye-behind)),1.);
+             gl_Position.z=c.z/c.w*gl_Position.w;
+           }
+         }`);
+     shader.fragmentShader='varying vec3 breachPos,breachAt;uniform vec4 breach,mouth,tear;uniform float grow;\n'+TEAR+'\n'+shader.fragmentShader
        .replace('#include <clipping_planes_fragment>',`
          #include <clipping_planes_fragment>
-         float seamHeat=0.;
-         if(breach.x<1.){
-           vec3 f=breachPos*vec3(13.,17.,11.);
-           float n=sin(f.x+1.5*cos(f.z-f.y))+.54*cos(f.z*2.7+f.x)+.31*sin(4.7*f.y+2.1*f.x);
-           float seam=breach.x*1.72-.24-breachPos.y*breach.y-.073*n;
-           if(seam<0.)discard;
-           seamHeat=1.-smoothstep(.002,.054,seam);
+         float breachGloom=1.;
+         if(breach.x>.5){
+           vec3 out_=vec3(sin(mouth.w),0.,cos(mouth.w));
+           float behind=dot(breachAt-mouth.xyz,out_)+breach.z,eye=dot(cameraPosition-mouth.xyz,out_);
+           if(behind<0.){
+             if(eye<.05)discard;
+             vec3 q=mix(cameraPosition,breachAt,eye/(eye-behind))-mouth.xyz;
+             float v=q.y/tear.y,x=dot(q,vec3(cos(mouth.w),0.,-sin(mouth.w)))-tearMid(v,tear.w)*tear.x;
+             if(abs(v)>grow||abs(x)>tearWidth(v,x<0.?-1.:1.,tear,grow)-.01)discard;
+             breachGloom=.72*exp(behind*1.05);
+           }
          }
        `)
        .replace('#include <opaque_fragment>',`
-         outgoingLight+=mix(vec3(4.4,.61,.073),vec3(2.1,.19,4.3),breach.z)*seamHeat;
+         outgoingLight*=breachGloom;
          #include <opaque_fragment>
        `);
+     // It comes out soaked. The blood thins from the top and is gone in a few seconds.
+     if(mat.isMeshStandardMaterial)shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+         if(breach.y>0.){
+           vec3 f=breachPos*vec3(15.,4.2,13.);
+           float n=.5+.27*sin(f.x+1.7*cos(f.z-f.y))+.17*sin(f.z*2.3+f.x*1.1+f.y*.7)+.09*sin(f.x*4.7-f.z*3.1+f.y*2.);
+           float film=smoothstep(1.06-.86*breach.y,1.30-.72*breach.y,n+.16*(1.-breachPos.y*breach.w));
+           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.040,.0042,.0034),.86*film);roughnessFactor=mix(roughnessFactor,.27,.9*film);
+         }`)
    }
  });
- rig.reveal=q=>{
-   gate.value.x=q;
-   for(const part of casters)part.castShadow=q>.56&&!device.lean
+ rig.enter=g=>{breach.value.set(1,1,0,rig.root.scale.y/rig.height);mouth.value=g.mouth;tear.value=g.tear;grow.value=g.u.grow.value;rig.shadow(false)};
+ rig.follow=g=>{grow.value=g.u.grow.value};
+ rig.shadow=on=>{for(const part of casters)part.castShadow=on&&!device.lean};
+ rig.leave=()=>{leaving=true;rig.shadow(true)};
+ rig.settle=dt=>{
+   const b=breach.value;if(b.y>0)b.y=max(0,b.y-dt/6.5);
+   if(leaving&&(b.z+=dt*9)>5){leaving=false;b.x=b.z=0}
  };
  return rig
 }
@@ -77,7 +108,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
    weight.blast(p,1,15);
    if(dist<4.3)damage(34*(1-dist/4.3),p);
    for(const e of enemies){
-      if(e.dead||e.arrival>0)continue;
+      if(e.dead||e.veiled)continue;
       let d=e.center.distanceTo(p);
       if(d<7.3&&sight(p,e.center,s.lock)){
         const force=e.center.clone().sub(p);force.y+=1.25;
@@ -162,11 +193,14 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
   if(flying)pos.y=2.5;
   let shade=new T.Mesh(shadowGeo,mat.shadow);shade.rotation.x=-PI/2;scene.add(rig.root,shade);
   const hp=(boss?3320:flying?480:hound?535:weaver?755:670)*([.82,1,1.16][skill]);
-  let e={rig,shade,pos,kind,pose:{floor},entry:{age:0,speed:0,attack:0,dead:0,hurt:0},body,stride,hound,weaver,arrival:.65,guard:false,open:false,stagger:0,poise:0,recovery:0,armorDelay:0,action:'',turns:0,ranged:0,strideDistance:.51,foot:1.27,breath:2.2,pain:0,nav:0,
-    head:new V(),origin:new V(),target:new V(),waypoint:new V(),flying,boss,hp,max:hp,seed:R()*9,attack:0,stun:0,vy:0,age:0,hurt:0,dead:0,speed:0,delay:flying?1.21:boss?.88:.81,side:R()<.5?-1:1,jump:0,center:new V(),weak:new V(),wind:.86,spring:0,beat:0};
+  let e={rig,shade,pos,kind,pose:{floor},entry:{age:0,speed:0,attack:0,dead:0,hurt:0,foot:1.27,stepLength:stride,strideDistance:.51,floor:()=>e.home.y},body,stride,hound,weaver,arrival:GATE[kind].walk[1],veiled:true,cue:0,home:pos.clone(),guard:false,open:false,stagger:0,poise:0,recovery:0,armorDelay:0,action:'',turns:0,ranged:0,strideDistance:.51,foot:1.27,breath:2.2,pain:0,nav:0,
+    head:new V(),origin:new V(),target:new V(),waypoint:new V(),flying,boss,hp,max:hp,seed:R()*9,attack:0,stun:0,vy:0,age:0,hurt:0,dead:0,speed:0,delay:flying?.9:boss?.7:.55,side:R()<.5?-1:1,jump:0,center:new V(),weak:new V(),wind:.86,spring:0,beat:0};
   e.tip=new T.Vector2();e.tipV=new T.Vector2();rig.root.rotation.order='YXZ';
   e.entry.seed=e.seed;e.head.copy(rig.head).add(pos);e.weak.copy(rig.weak).applyAxisAngle(UP,rig.root.rotation.y).add(pos);e.center.copy(pos);e.center.y+=rig.height*.54;
-  enemies.push(e);rig.root.visible=shade.visible=false;fx.arrive(pos,rig.height,kind);voice(e,'spawn');
+  enemies.push(e);rig.root.visible=shade.visible=false;
+  // The wound opens behind the spot, closer when a wall is in the way.
+  const yaw=rig.root.rotation.y,way=new V(-sin(yaw),0,-cos(yaw)),wall=trace(new V(pos.x,pos.y+1.3,pos.z),way,4,s.lock),g=e.gate=fx.arrive(pos,yaw,kind,min(GATE[kind].gap,max(.6,(wall?.distance??9)-.3)));
+  rig.enter(g);e.wound=new V(g.at.x,pos.y,g.at.z);pos.addScaledVector(way,g.gap+GATE[kind].deep);snd.play('tear',e.wound)
  }
  // Difficulty decides how much the marine can take and how hard everything hits. The attacks
  // keep one base value each.
@@ -194,7 +228,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
    if(s.sear<=0){s.sear+=BEAT;snd.play('sear');s.dregs+=DOSE*SEVERITY[skill];const n=Math.floor(s.dregs);s.dregs-=n;drain(n)}
  }
  function hit(e,dmg,point,weak,dir,force=false){
-   if(e.dead||e.arrival>0)return;
+   if(e.dead||e.veiled)return;
    const front=dir.x*sin(e.rig.root.rotation.y)+dir.z*cos(e.rig.root.rotation.y)<-.28;
    const block=e.guard&&front&&!force;
    const plated=front&&!e.open&&!weak&&!force;
@@ -285,7 +319,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
      jitter.set(cos(ang)*spread,sin(ang)*spread,-1).normalize().applyQuaternion(cam.quaternion);
      ray.set(origin,jitter);let closest=75,target=null,crit=false;
      for(let e of enemies){
-       if(e.dead||e.arrival>0)continue;
+       if(e.dead||e.veiled)continue;
        const rig=e.rig;
        sphere.set(e.weak,rig.coreRadius+(plasma?.057:.023));
        if(ray.intersectSphere(sphere,ix)&&origin.distanceTo(ix)<closest+.08){
@@ -404,7 +438,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
  }
  // The Seer's look. It opens beside the player and closes in slower than a running player, or
  // rakes the deck along a line that the mist shows first. Cover stops it.
- const AIM=.36,CHASE=[6.3,7.4,8.4],RAKE=10.4,CLEAVE=17,LOCK=.485,glare={o:new V(),d:new V(),end:new V(),n:new V(),chest:new V()},sightline=new T.Ray();
+ const AIM=.36,CHASE=[6.3,7.4,8.4],RAKE=10.4,CLEAVE=25,BEYOND=9,LOCK=.524,glare={o:new V(),d:new V(),end:new V(),n:new V(),chest:new V()},sightline=new T.Ray();
  const stare=e=>e.stare||(e.stare={aim:new V(),from:new V(),way:new V(),off:0,on:false,burning:false,fault:null});
  function furrow(e,heading,d){
    const g=stare(e),near=min(5.6,max(1,d-1.6)),[start,stop]=BURN.hex;
@@ -414,12 +448,11 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
      if(abs(p.y-s.p.y)<1.4)zones.add(e,p,1.35,e.wind*(start+(stop-start)*u),0,'seam')
    }
  }
- // The heavy gaze crosses the player from one side to the other. The line is fixed a moment
- // before the light, so whoever moves off it in time is safe from both the beam and the burst.
+ // The heavy gaze runs straight at the player and on past them. The line is fixed a moment before
+ // the light, so a step to either side clears both the beam and the burst. Backing off does not.
  function cleave(e){
-   const g=stare(e),turn=Math.atan2(s.p.x-e.pos.x,s.p.z-e.pos.z)+e.side*1.45;
-   // It passes half a step in front, so the curtain climbs before the eyes and not behind them.
-   g.way.set(sin(turn),0,cos(turn));g.from.set(e.pos.x-s.p.x,0,e.pos.z-s.p.z).setLength(.55).add(s.p).addScaledVector(g.way,-CLEAVE/2);g.fault=zones.fault()
+   const g=stare(e),x=s.p.x-e.pos.x,z=s.p.z-e.pos.z,d=hypot(x,z)||1,back=T.MathUtils.clamp(d-1.5,1,CLEAVE-BEYOND);
+   g.way.set(x/d,0,z/d);g.from.copy(s.p).addScaledVector(g.way,-back);g.reach=back+BEYOND;g.fault=zones.fault()
  }
  function stareDown(e,dt){
    const sunder=e.action==='sunder',begin=sunder?.03:AIM,a=e.attack,[start,stop]=BURN[e.action]||[9,9],g=stare(e);
@@ -431,7 +464,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
    if(sunder){
      if(a>=LOCK){
        if(!g.fault)cleave(e);
-       glare.d.copy(g.from).addScaledVector(g.way,CLEAVE*max(0,(a-start)/(stop-start)));glare.d.y=floor(glare.d.x,glare.d.z,s.p.y)+.02;
+       glare.d.copy(g.from).addScaledVector(g.way,g.reach*max(0,(a-start)/(stop-start)));glare.d.y=floor(glare.d.x,glare.d.z,s.p.y)+.02;
        if(fires)g.aim.copy(glare.d);else g.aim.lerp(glare.d,1-Math.exp(-22*dt))
      }else g.aim.copy(chest)
    }else if(rake){
@@ -460,7 +493,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
      if(hypot(px-dir.x*t,pz-dir.z*t)<.5&&y>s.p.y-.1&&y<s.p.y+1.86){
        // The body stops it. Ending it short of the eyes keeps the hit from blinding. The heavy one
        // only grazes on its way past: what hurts is the line it leaves.
-       if(sunder)damage(12,o);else{len=max(.4,t-.55);wall=null;damage(rake?30:26,o)}
+       if(sunder)damage(10,o);else{len=max(.4,t-.55);wall=null;damage(rake?30:26,o)}
      }
    }
    glare.end.copy(o).addScaledVector(dir,len);
@@ -500,7 +533,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
  const actions={
     cutRise:[.65,.55],cutBack:[.65,.55],cutDiagonal:[.65,.55],
     sweep:[.5,.55],charge:[.78,.55],leap:[.90,.55],slam:[1.12,.55],
-    volley:[.65,.55],hex:[1,.55],guard:[.61,.55],sunder:[1.65,.56]
+    volley:[.65,.55],hex:[1,.55],guard:[.61,.55],sunder:[2.15,.624]
  };
  // The Warden swings more iron and has to bring the gun up first.
  const heavy={...actions,sweep:[.62,.55],volley:[1,.55]};
@@ -716,20 +749,39 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
       if(!e.dead&&!boss)stagger(e,.52)
    }
  }
- function enemy(e,dt){
-  const {rig,pos,boss,flying}=e;
-  if(e.arrival>0){
-    e.arrival=max(0,e.arrival-dt);
-    const q=T.MathUtils.smootherstep(.65-e.arrival,.19,.65);
-    rig.root.visible=e.shade.visible=q>0;
-    if(q>0){
-      rig.reveal(q);
-      e.shade.position.copy(pos);e.shade.position.y=floor(pos.x,pos.z,pos.y)+.027;
-      e.shade.scale.setScalar((boss?5.5:2.82)*q);
-       e.entry.time=s.t;e.entry.distance=pos.distanceTo(s.p);rig.update(dt,e.entry);
-    }
-    if(e.arrival>0)return
+ // The body walks out of the wound on its own feet. It can be hit as soon as the chest is through.
+function walkOut(e,dt){
+  const {rig,pos,gate:g,boss,entry,home}=e,k=g.spec;
+  e.arrival=e.dead?0:max(0,e.arrival-dt);
+  const t=k.walk[1]-e.arrival,z=emerge(k,t,g.gap),walked=e.cue?max(0,z-g.body):0;
+  if(!e.arrival){
+    if(!e.dead)pos.copy(home);
+    e.strideDistance=entry.strideDistance;e.foot=entry.foot;e.speed=0;e.veiled=false;
+    rig.root.visible=e.shade.visible=true;rig.leave();fx.shut(g);snd.play('seal',e.wound);return false
   }
+  if(t<k.walk[0]*.6)return true;
+  g.body=z;rig.root.visible=true;rig.follow(g);
+  pos.copy(home).addScaledVector(g.way,z-g.gap);if(e.flying)pos.y+=.14*sin(t*2.6)*(1-t/k.walk[1]);
+  if(!e.cue){e.cue=1;weight.thump(e.wound,boss?.85:.45,boss?20:12)}
+  if(e.cue<2&&z>-.55){e.cue=2;voice(e,'spawn')}
+  if(e.veiled&&z>.22){e.veiled=false;rig.shadow(true)}
+  const q=T.MathUtils.clamp(z/g.gap,0,1);
+  e.shade.visible=q>0;e.shade.position.set(pos.x,floor(pos.x,pos.z,pos.y)+.027,pos.z);e.shade.scale.setScalar((boss?5.5:2.82)*q);
+  if(!e.flying){
+    entry.strideDistance+=walked;
+    if((entry.foot-=walked)<=0){entry.foot+=e.stride;if(z>-.4){voice(e,'step');wetContact(pos,boss?1.21:.76);if(boss)weight.thump(pos,.5,14)}}
+  }
+  entry.time=s.t;entry.age=t;entry.speed=min(1,walked/dt/(boss?2.4:3.2));entry.distance=pos.distanceTo(s.p);
+  entry.targetYaw=Math.atan2(s.p.x-pos.x,s.p.z-pos.z);entry.targetY=s.p.y+1.42;e.hurt=entry.hurt=max(0,e.hurt-dt*4.8);
+  rig.update(dt,entry);
+  e.weak.copy(rig.weak).applyEuler(rig.root.rotation).add(pos);e.head.copy(rig.head||rig.weak).applyEuler(rig.root.rotation).add(pos);
+  e.center.copy(pos);e.center.y+=rig.height*.54;
+  return true
+}
+function enemy(e,dt){
+  const {rig,pos,boss,flying}=e;
+  if(e.arrival>0&&walkOut(e,dt))return;
+  rig.settle(dt);
   e.hurt=max(0,e.hurt-dt*4.8);e.stun-=dt;e.age+=dt;e.delay-=dt;e.jump-=dt;e.pain-=dt;
   const dx=s.p.x-pos.x,dz=s.p.z-pos.z,d=hypot(dx,dz)||.01,angle=Math.atan2(dx,dz),Y=s.p.y-pos.y;
   if(e.dead){
@@ -977,7 +1029,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
    for(const z of [7,6.4])fx.ray(s,new V(2,1.6,9),new V(2,.02,z),1,UP,.02,1);fx.rise(new V(-2,.02,7),0);
    zones.pool(new V(1,0,7),1.4,2);
    const wave=fx.arc(new V(0,1.4,8),new V(0,0,1),reaper.clips.cutBack.arc);
-   rope.warm();fx.arrive(new V(0,0,6),2.75,'reaper');
+   rope.warm();const gate=fx.arrive(new V(0,0,6),0,'reaper',1.3);gate.tear.z=1;gate.u.grow.value=gate.u.spread.value=1;
    const kit=['ammo','shield'].map((type,i)=>fx.supply(type,new V(i-1,.4,6)));
    zones.add({},new V(0,0,8),2.75,1);zones.add({},new V(2,0,8),1,1);zones.tick(s,.22);
    zones.add({},new V(0,0,5),2.5,.01,0,'spikes');zones.tick(s,.02);zones.tick(s,.2);

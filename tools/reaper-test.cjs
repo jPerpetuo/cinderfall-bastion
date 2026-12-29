@@ -80,7 +80,7 @@ module.exports=async function checkReaper(M,g,snd){
   flat.dispose();slope.dispose();
   const tick=n=>{for(let i=0;i<n;i++)g.advance(dt)};
   function setup(ranged){
-    g.reset();tick(100);
+    g.reset();for(let i=0;i<900&&!(g.enemies[0]&&!g.enemies[0].arrival);i++)tick(1);tick(6);
     const e=g.enemies[0];assert.equal(e.kind,'reaper');
     g.s.p.set(0,0,15);g.s.inv=0;
     e.pos.set(0,0,4.5);e.rig.root.rotation.y=0;

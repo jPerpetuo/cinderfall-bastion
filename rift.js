@@ -4,7 +4,7 @@ import * as T from 'three';
 import {device} from 'device';
 import {floor} from 'terrain';
 const V=T.Vector3,{exp,max,min}=Math;
-const COLUMNS=device.handheld?44:112;
+const COLUMNS=device.handheld?52:112;
 // Metres the curtain climbs and seconds it stands. The damage in tactics.js reads the same numbers.
 export const RIFT={rise:4.3,stand:.30,reach:1.15,swell:.85};
 

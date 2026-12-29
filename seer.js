@@ -10,7 +10,7 @@ const wrap=x=>atan2(sin(x),cos(x));
 // Centre and radius of the eye in the bind pose, in metres. ORB in bestiary.py holds the same numbers.
 export const ORB=[0,2.700,.398,.088];
 // When the eye burns, as fractions of each attack. The beam in battle.js reads the same table.
-export const BURN={volley:[.55,.93],hex:[.55,.90],sunder:[.56,.77]};
+export const BURN={volley:[.55,.93],hex:[.55,.90],sunder:[.624,.80]};
 
 export function makeHover(rig,root){
  const {hips,chest,skull,jaw,heart,viscera,spine,tail}=rig;
@@ -34,7 +34,7 @@ export function makeHover(rig,root){
   const to=(x,k,goal)=>x+(goal-x)*(1-exp(-k*(reset?max(dt,.2):dt)));
   const c=cos(yaw),n=sin(yaw),side=velocity.x*c-velocity.z*n,ahead=velocity.z*c+velocity.x*n,step=min(dt,1/60);
   const ray=action==='volley',rake=action==='hex',doom=action==='sunder',on=BURN[action];
-  cast=to(cast,14,ray?span(a,0,.34,.50,.555):doom?.8*span(a,0,.16,.50,.565):0);lob=to(lob,11,rake?span(a,0,.36,.50,.56):doom?.72*span(a,0,.22,.50,.565):0);
+  cast=to(cast,14,ray?span(a,0,.34,.50,.555):doom?.8*span(a,0,.17,.56,.63):0);lob=to(lob,11,rake?span(a,0,.36,.50,.56):doom?.72*span(a,0,.24,.56,.63):0);
   // The heavy gaze: it stops in the air, climbs and gathers for a second and a half.
   brood=to(brood,12,doom?span(a,.02,on[0]-.04,on[0]-.012,on[0]+.012):0);
   burn=to(burn,42,on?span(a,on[0]-.012,on[0]+.012,on[1]-.03,on[1]):0);

@@ -96,7 +96,7 @@ export function aimHelp(){
    let best=1,target=null;
    const x=s.p.x,y=s.p.y+1.64,z=s.p.z;
    for(const e of enemies){
-     if(e.dead||e.arrival>0)continue;
+     if(e.dead||e.veiled)continue;
      const dx=e.center.x-x,dy=e.center.y-y,dz=e.center.z-z,flat=hypot(dx,dz),d=hypot(flat,dy);
      if(d<1.2||d>45)continue;
      let a=atan2(-dx,-dz)-s.yaw;a=atan2(Math.sin(a),cos(a));

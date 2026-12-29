@@ -78,9 +78,10 @@ As propostas de feixe do Seer, canhão do Warden e estilhaços do Reaper foram l
 | 6. Seer | Mesmo corpo, com um olho só, aberto à força por um aro de ferro. Voo com batida de asa e peso. No lugar das bolas, um feixe sai do olho: um persegue quem joga, o outro risca o chão e deixa metal derretido. Jogado em 29/12/2026. Na `testes`. |
 | 7. Warden | Feito antes dos outros, a pedido. Corpo, dez animações, canhão com um tiro pesado que explode e quebra o piso (dois quando está furioso) e rastro nos olhos. Jogado e aprovado em 29/12/2026. Na `main`. |
 | 8. Reaper | Lascas de osso no lugar da bola dourada. Elas ficam presas na parede por alguns segundos. As ondas de garra não mudaram. Jogado em 29/12/2026. Na `testes`. |
-| 9. Ataque carregado do Seer | Ele para no ar por cerca de um segundo e meio enquanto a energia cresce em volta do olho. O feixe grosso risca uma linha atravessada na frente de quem joga e, 0,85 s depois, a linha explode para cima de uma ponta à outra. Na `testes`, espera o teste de quem joga. |
+| 9. Ataque carregado do Seer | Ele para no ar por cerca de dois segundos enquanto a energia cresce em volta do olho. O feixe grosso corre em linha reta na direção de quem joga e passa dele. Depois de 0,85 s, a linha explode para cima de uma ponta à outra. Sai-se de lado; recuar ou pular não livra. A primeira versão cortava na horizontal e punia quem desviava como nos outros ataques. Na `testes`, espera o teste de quem joga. |
 | 10. Dificuldade | A vida de quem joga e o dano recebido mudam com o nível. Os ataques não têm ajuste próprio por inimigo. Na `testes`, espera o teste de quem joga. |
-| 11. Peso dos golpes | A tela treme e inclina conforme a força, a distância e o lado do golpe, inclusive quando ele só passa perto. Na `testes`, espera o teste de quem joga. |
+| 11. Peso dos golpes | A tela treme e inclina conforme a força, a distância e o lado do golpe, inclusive quando ele só passa perto. Na `testes`, espera o teste de quem joga. O padrão subiu: o antigo 150% virou 100%, e o controle vai até 125%. |
+| 12. Portal de chegada | O ar rasga, costelas saem da fenda e a forçam a abrir, tendões arrebentam e o bicho vem andando por um túnel de carne até sair coberto de sangue. Leva de 1,9 s (Hound) a 3,7 s (Warden). Na `testes`, espera o teste de quem joga. |
 
 Cada inimigo passa por prévia no cenário escuro antes de publicar.
 
@@ -98,6 +99,11 @@ O que a etapa 2 deixou pronto para os próximos inimigos:
 - `weight.thump(ponto, força, alcance)` faz a tela sentir uma pancada próxima e `weight.drone` faz o mesmo para o que dura. O dano recebido já chama `weight.struck`. Força vai de 0 a 1.
 - `zones.fault()` abre uma linha e `zones.strain(linha, ponto)` acrescenta marcas que explodem para cima.
 - Efeitos sorteiam com `fx.roll()`. Assim uma partícula nova não muda o resultado de uma luta nos testes.
+
+## Para depois
+
+- Sons: quem joga acha os golpes fracos. A revisão será feita de uma vez, com todos juntos.
+- Ambientação de susto no mapa: grunhidos antes de o inimigo aparecer, silêncio, salas em que nada surge logo na entrada. Hoje entrar na sala já abre o primeiro portal (`spawnAt` em `begin`).
 
 ## Publicação
 

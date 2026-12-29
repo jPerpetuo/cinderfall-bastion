@@ -305,7 +305,7 @@ async function main(){
  for(const kind of rosterNames){
    const rig=M.battle.createDemon(kind,1),counts=[];
    for(const band of [45,10,2]){
-     rig.reveal(band===10?.53:1);
+     if(band===10)rig.enter(g.fxGate||(g.fxGate={mouth:new T.Vector4(0,1.4,0,0),tear:new T.Vector4(1.2,1.9,1,0),u:{grow:{value:1}}}));else rig.leave();rig.settle(1/60);
      rig.update(1/60,{distance:band*(kind==='hound'||kind==='weaver'?1:rig.height/2.84),time:1,age:1,speed:.76,attack:.13,action:'leap',seed:1.4});
      rig.root.updateMatrixWorld(true);let n=0;
      rig.root.traverse(o=>{
@@ -315,7 +315,7 @@ async function main(){
        const base=T.ShaderLib[o.material.isMeshStandardMaterial?'standard':'basic'];
        const shader={vertexShader:base.vertexShader,fragmentShader:base.fragmentShader,uniforms:{}};
        o.material.onBeforeCompile(shader);
-       assert(shader.fragmentShader.includes('seamHeat')&&shader.uniforms.breach)
+       assert(shader.fragmentShader.includes('breachGloom')&&shader.vertexShader.includes('shelf')&&shader.uniforms.breach)
      });
      counts.push(n)
    }
@@ -383,6 +383,7 @@ async function main(){
  await require('./tools/warden-test.cjs')(M,g,fx);
  await require('./tools/weaver-test.cjs')(M,g);
  await require('./tools/seer-test.cjs')(M,g);
+ await require('./tools/breach-test.cjs')(M,g);
  require('./tools/ground-test.cjs')(M,m,g);
  console.log(audio.length+' synthesized sources / '+count+' valid samples');
 

@@ -5,6 +5,9 @@
 const {sin,cos,min,max,hypot}=Math;
 const STIFF=19,LOOSE=.36;
 
+// The setting, in percent. The default is half as strong again as the blows were first tuned for,
+// and the last quarter of the slider adds a little more.
+export const shakeScale=n=>Math.min(n,100)*.015+Math.max(0,n-100)*.01;
 export function makeImpact(s){
  let tremor=0,scale=1,t=0,turn=1;const sway={x:0,y:0,z:0,r:0,vx:0,vy:0,vz:0,vr:0};
  // One blow. Several at once add up, but never past the point where the screen is unreadable.

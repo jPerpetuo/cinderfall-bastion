@@ -65,7 +65,7 @@ Red pressure vessels appear in all three arenas. Fire at one from a safe distanc
 | Enemy | Veteran health | What to watch | Counter |
 | --- | ---: | --- | --- |
 | Reaper | 670 | Guard, charge, leap, double sweep, claw waves and two bursts of bone splinters | Step sideways for a vertical cut, jump over a horizontal cut and dash across a diagonal or jump over its low tip. Wait for the second swing before closing. |
-| Seer | 480 | One great eye. Its beam opens beside you and closes in, or rakes a molten line across the deck. When it stops in the air and the light around the eye grows, a heavy beam is coming: it cuts a line across you and, under a second later, the whole line bursts upward | Keep running the way you were going, or put machinery between you and the eye. Step sideways off the raked line and stay out of the hot metal. Leave the glowing line forward or back, or dash through it. A jump does not clear it. Its core is open while it charges. |
+| Seer | 480 | One great eye. Its beam opens beside you and closes in, or rakes a molten line across the deck. When it stops in the air and the light around the eye grows, a heavy beam is coming: it cuts a line straight at you and past you and, under a second later, the whole line bursts upward | Keep running the way you were going, or put machinery between you and the eye. Step sideways off the raked line and stay out of the hot metal. Strafe or dash off the glowing line, to either side. Backing away or jumping does not clear it. Its core is open while it charges. |
 | Hound | 535 | Fast quadruped with a low charge, pounce and paired slashes | Wait for the pounce to commit, dash sideways and punish the landing. |
 | Weaver | 755 | Eight-legged flanker that pounces, spits venom and guards up close | Sidestep the spit, stay out of the pools and use plasma to break its guard. |
 | Warden | 3,320 | Explosive shells from the arm gun, heavy charges, leaps and a raised-arm slam | Step across the line of fire when the gun comes up. Jump the wall of fire or stand behind cover, where it dies. Use the elevated side decks and fire into the core during recovery. |
@@ -93,7 +93,7 @@ Settings apply immediately. Press **P** to change them during a run. The footer 
 - **Hybrid** combines 4× MSAA and temporal reconstruction on supported hardware. The other choices are Off, SMAA, TAA, and MSAA 4×. The active readout shows sampling supported by the driver. Detail sharpening is independent. For more headroom, turn off WebGPU motion vectors to use camera reprojection, then try Medium. The game keeps the chosen scale during combat.
 - **Atmosphere** controls shadow size, contact shadows, wet reflections, fog, rain, embers, lightning, bloom and camera motion blur. Rain falls in the main foundry. The covered vaults have ash, runoff and sheltered sound. Presets leave the lightning preference and motion blur switch alone.
 - **Audio** offers three independent levels. Adjusting a slider in the menu plays a brief sample. M toggles mute in combat.
-- **Aim** controls sensitivity, vertical inversion, field of view, screen shake and visor layout. Set screen shake to 0 to keep the view still when you are hit. The game requests raw movement when possible. It consumes each report once without multiplying by frame time. The filter checks both axes, discards recentering jumps and looks for a second report to confirm unusually fast swipes. An extreme isolated movement can be filtered even when intentional.
+- **Aim** controls sensitivity, vertical inversion, field of view, screen shake and visor layout. Set screen shake to 0 to keep the view still when you are hit. It goes up to 125%. The game requests raw movement when possible. It consumes each report once without multiplying by frame time. The filter checks both axes, discards recentering jumps and looks for a second report to confirm unusually fast swipes. An extreme isolated movement can be filtered even when intentional.
 - **Reset all** restores the controls in the settings panel. Difficulty is selected separately at the main menu.
 
 ## Parallel development
@@ -154,6 +154,7 @@ The Hound and Weaver are built from joint-weighted muscle, tendon, chitin and or
 | graphics.js, compression.js | WGSL compute texture synthesis, PBR materials and environment, shadow maps, GLSL lighting passes, deck reflections, atmospheric scattering, bloom and tone mapping |
 | seer.js, stare.js | Flight and aim of the Seer, then the beam and the molten seam it cuts |
 | rift.js | The curtain that bursts from the line cut by the heavy beam |
+| breach.js | The wound in the air that enemies walk out of, and its timing |
 | impact.js | How the view shakes and lurches under blows, near and received |
 | quills.js | Bone splinters in flight and lodged in walls |
 | upheaval.js | Deck plates that break loose and settle back, and the thorns that grow through them |

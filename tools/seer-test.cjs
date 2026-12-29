@@ -62,7 +62,7 @@ module.exports=async function checkSeer(M,g){
     g.s.p.set(o.x,o.y,o.z);g.s.v.set(0,0,0);const before=g.s.hp;tick(4);assert.ok(before-g.s.hp>0&&before-g.s.hp<12,'molten metal burns');
     g.s.p.x+=5;for(let i=0;i<330;i++){e.delay=9;alone(e);tick(1)}assert.equal(g.zones.seams.length,0,'seam cools')
   }
-  // The heavy gaze: a long breath in the air, one line across the player, then the line bursts upward.
+  // The heavy gaze: a long breath in the air, one line straight at the player, then the line bursts upward.
   {
     let e=setup('sunder');const at=e.pos.clone();let fired=0,first=0,burst=0,far=0;
     for(let i=1;i<420&&!burst;i++){
@@ -70,15 +70,16 @@ module.exports=async function checkSeer(M,g){
       if(!fired&&e.stare?.burning)fired=i;if(!fired)far=Math.max(far,Math.hypot(e.pos.x-at.x,e.pos.z-at.z));
       const f=g.zones.faults[0];if(f?.marks.length&&!first)first=i;if(f?.marks.some(o=>o.blown))burst=i
     }
-    assert.ok(fired/120>1.4,'warned for '+fired/120);assert.ok(far<.5,'stayed put '+far);
+    assert.ok(fired/120>1.9,'warned for '+fired/120);assert.ok(far<.5,'stayed put '+far);
     assert.ok((burst-first)/120>.7&&(burst-first)/120<1.05,'fuse '+(burst-first)/120);
-    // Standing still costs one burst, and nothing before it. The curtain is as tall as it looks.
-    e=setup('sunder');let r=play(e,()=>{},480);assert.equal(r.hits.length,1,'stood '+r.hits);assert.ok(r.hits[0]>30,'stood '+r.hits);
+    // Standing still costs the beam and one burst. The curtain is as tall as it looks.
+    e=setup('sunder');let r=play(e,()=>{},480);assert.equal(r.hits.length,2,'stood '+r.hits);assert.ok(r.hits[0]<14&&r.hits[1]>30,'stood '+r.hits);
     assert.equal(g.zones.faults.length,0,'burnt out');
-    // The line crosses the way in, so walking back or forward leaves it.
-    for(const key of ['KeyS','KeyW']){e=setup('sunder');r=play(e,i=>{if(!i){g.s.p.z=6;e.pos.z=-4}g.keys[key]=i>172&&i<235;g.s.yaw=0},480);assert.equal(r.hits.length,0,'left with '+key+' '+r.hits)}
+    // One step to either side leaves it, even after the light has begun. Backing off walks along it.
+    for(const key of ['KeyA','KeyD'])for(const from of [225,250]){e=setup('sunder');r=play(e,i=>{g.keys[key]=i>from&&i<from+45;g.s.yaw=0},480);assert.equal(r.hits.length,0,'left with '+key+' '+from+' '+r.hits)}
+    e=setup('sunder');r=play(e,i=>{if(!i){g.s.p.z=4;e.pos.z=-6}g.keys.KeyS=i>225&&i<300;g.s.yaw=0},480);assert.ok(r.hits.some(n=>n>30),'backed off '+r.hits);g.clearInputs();
     e=setup('sunder');let jumped=0;r=play(e,i=>{const f=g.zones.faults[0];if(f&&!jumped&&f.marks.some(o=>o.age>.8)){g.press('Space');jumped=1}},480);
-    assert.ok(jumped&&r.hits.length===1,'a jump does not clear it '+r.hits);
+    assert.ok(jumped&&r.hits.some(n=>n>30),'a jump does not clear it '+r.hits);
     // Broken before the light, it leaves nothing behind.
     e=setup('sunder');for(let i=0;i<150;i++){alone(e);tick(1)}assert.ok(e.stare.on&&!e.stare.burning);
     e.stagger=e.stun=.9;e.attack=0;e.action='';e.delay=9;const hp=g.s.hp;for(let i=0;i<300;i++){alone(e);e.delay=9;tick(1)}

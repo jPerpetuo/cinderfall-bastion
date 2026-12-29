@@ -401,6 +401,24 @@ export function makeSound(cover=[],baking=false){
         return ((a-b)*.75*(.6+.4*Math.sin(t*167))+(b-c)*2.4)*Math.min(1,t/.02)*Math.exp(-t*4.2)});
       for(let j=0;j<18;j++)burst(.10+rand()**.7*.95,.012+.03*rand(),420,5200,.25+.45*rand(),6,.0005,.5)
     });
+    // The air gives way like wet hide: a groan, fibres that part one by one, then the ribs.
+    synth('tear',1.75,.66,({layer,ring,burst,thud})=>{
+      let phase=0,a=0,b=0,c=0,grip=0;
+      layer(0,1.7,(t,p)=>{
+        const n=white();a+=.42*(n-a);b+=.07*(a-b);c+=.010*(b-c);phase+=tau*(38+22*p)/rate;
+        if(rand()<.004+.012*p)grip=.4+rand();grip*=.9982;
+        const swell=Math.min(1,t/.08)*Math.exp(-Math.max(0,t-.85)*3.4);
+        return swell*((a-b)*(.16+1.25*grip)*(.5+p)+(b-c)*1.6+.34*Math.sin(phase+1.6*Math.sin(phase*.51)))});
+      for(let j=0;j<34;j++)burst(.05+.95*rand()**.6,.014+.05*rand(),380,5600,.22+.7*rand(),6,.0004,.5);
+      for(let j=0;j<5;j++){const t=.60+.09*j+.03*rand();burst(t,.05,240,3900,.95,7,.0003,.6);ring(t,.09,420-40*j,150,.34,8,6,2.1)}
+      thud(.62,1.5,.55);thud(.98,.9,.7)
+    });
+    synth('seal',.95,.56,({layer,ring,burst,thud})=>{
+      let a=0,b=0;
+      layer(0,.8,(t,p)=>{a+=.3*(white()-a);b+=.045*(a-b);return (a-b)*(.35+.65*Math.sin(t*(64+90*p))**2)*Math.min(1,t/.05)*(1-p)**1.3*1.1});
+      for(let j=0;j<7;j++){const t=.44+.035*j+.02*rand();burst(t,.04,300,4600,.9,7,.0003,.6);ring(t,.07,520-30*j,190,.30,8,6,2.4)}
+      thud(.52,1.25,.62);for(let j=0;j<8;j++)burst(.55+.3*rand(),.03+.04*rand(),420,4200,.3+.3*rand(),6,.0005,.4)
+    });
     // Venom at work under the skin.
     synth('sear',.34,.2,({layer,burst})=>{
       let a=0,b=0;
@@ -454,7 +472,7 @@ export function makeSound(cover=[],baking=false){
     stagger:[.98,.79,1.30,.89],death:[1.66,.84,.9,.76],
     guard:[.52,.62,.85,.26]
   };
-  const warning={sweep:.5,charge:.78,leap:.9,volley:.65,hex:1,sunder:1.65,slam:1.12,guard:.61};
+  const warning={sweep:.5,charge:.78,leap:.9,volley:.65,hex:1,sunder:2.15,slam:1.12,guard:.61};
   const takes=4,accents=3;
 
   // Two irregular folds, a slower ventricular rattle, and aspirated air

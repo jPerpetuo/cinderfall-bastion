@@ -13,6 +13,7 @@ import {worldLights,composite,finishes} from 'graphics';
 import {makeEffects} from 'effects';
 import {makeSound} from 'sound';
 import {battle,createDemon} from 'battle';
+import {shakeScale} from 'impact';
 import {interfaceLayer,timer} from 'screen';
 const $=id=>document.getElementById(id),canvas=$('frame'),V=T.Vector3;
 const menu=$('menu'),modal=$('modal'),sub=$('sub'),label=$('start').firstElementChild;
@@ -46,6 +47,8 @@ function save(){try{localStorage.setItem('cinderfall-settings',JSON.stringify({.
 let prefs={};try{prefs=JSON.parse(localStorage.getItem('cinderfall-settings'))||{}}catch{}
 // Choices saved before the phone had its own defaults were made for another machine.
 if(device.handheld&&!prefs.handheld)prefs={hard:prefs.hard,muted:prefs.muted,volume:prefs.volume};
+// The shake was rated on a weaker scale before. Whoever had turned it off keeps it off.
+if(prefs.shake===0)prefs.jolt??=0;
 hard=prefs.hard??1;muted=prefs.muted??false;
 // Start large displays at a playable scale, but make 100% mean native
 // pixels. The size readout includes the allocation cap for ultrawide panels.
@@ -210,7 +213,7 @@ function loop(now){
       if(opts.assist)game.mouse(-h.yaw,-h.pitch)
     }
     let k=game.keys;game.mouse(((k.ArrowRight?1:0)-(k.ArrowLeft?1:0))*dt*2.26,((k.ArrowDown?1:0)-(k.ArrowUp?1:0))*dt*1.8);
-    game.weight.scale=opts.shake*.01;
+    game.weight.scale=shakeScale(opts.jolt);
     game.advance(dt);
     if(state==='play')ui.draw(s,game.enemies,opts.stats?fps:0,opts.visor);
     const want=opts.fovy+Math.min(s.dash*85,10);

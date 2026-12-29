@@ -1,5 +1,6 @@
 import {makeStare} from 'stare';
 import {makeRift} from 'rift';
+import {makeBreach} from 'breach';
 import {makeQuills} from 'quills';
 import * as T from 'three';
 import {bow,sections,width} from 'reaper';
@@ -840,101 +841,11 @@ export function makeEffects(scene,m,camera){
      projectile.intensity=105*rift.light.power
    }
  }
- // A pooled, ink-black fissure opens through a pair of rolling ember
- // fronts. The foot strike is synchronized to the start of AI at 650 ms.
- const portals=[];
- const portalVert=`
-   varying vec2 st;varying float fade;
-   void main(){
-     st=uv*2.-1.;
-     vec3 centre=modelMatrix[3].xyz;
-     vec3 axis=cameraPosition-centre;
-     vec3 side=normalize(vec3(axis.z,0.,-axis.x)+vec3(.00001,0.,0.));
-     float h=length(modelMatrix[1].xyz),w=length(modelMatrix[0].xyz);
-     vec3 p=centre+side*st.x*w;
-     p.y+=st.y*h;
-     vec4 view=viewMatrix*vec4(p,1.);
-     fade=smoothstep(.38,1.26,-view.z);
-     gl_Position=projectionMatrix*view;
-   }`;
- const portalFrag=`
-   uniform sampler2D field;
-   uniform float age,seed;
-   uniform vec3 tint;
-   varying vec2 st;varying float fade;
-   void main(){
-     vec2 p=st;
-     vec2 flow=p*vec2(.31,.22)+vec2(seed,seed-age*.27);
-     vec3 a=texture2D(field,flow).rgb-.5;
-     vec3 b=texture2D(field,flow*3.06+a.xy*.41+vec2(0.,age*.32)).rgb-.5;
-     float noise=.75*a.r+.49*b.g;
-     float split=smoothstep(.03,.43,age)*(1.-smoothstep(.61,.998,age));
-     float breadth=.018+.44*split;
-     float pulse=exp(-abs(age-.595)*18.);
-     float y=abs(st.y+.153);
-     float taper=sqrt(max(.01,1.-1.33*y*y));
-     float x=abs(st.x+.14*a.x+.055*b.y+.05*sin(8.*st.y+age*10.));
-     float rift=x-breadth*taper+.23*noise;
-     float edge=abs(rift);
-     float envelope=length(vec2(p.x*1.03,(p.y+.105)*1.096));
-     float mask=(1.-smoothstep(.688,.851,y))*(1.-smoothstep(.59,.986,envelope));
-     float voidMask=1.-smoothstep(-.094,.031,rift);
-     float ignition=exp(-edge*35.);
-     float filaments=max(0.,1.-abs(noise-.079)*23.)*exp(-edge*7.);
-     float crack=exp(-121.*abs(rift+.045*b.r));
-     float smoke=smoothstep(.24,.78,.72+noise-max(0.,rift));
-     float ember=ignition+filaments*.92+.29*exp(-edge*9.)*smoke;
-     vec3 c=mix(vec3(.004,.002,.006),vec3(.049,.028,.058),smoke)*(1.-voidMask);
-     c+=tint*(ember*(1.42+2.31*pulse)+.37*pulse*exp(-2.9*edge));
-     c+=vec3(3.55,1.02,.18)*(crack+.21*ignition)*(.45+pulse);
-     float opacity=clamp(voidMask+ember+smoke*.61+pulse*.48,0.,.99);
-     gl_FragColor=vec4(c,opacity*fade*mask*smoothstep(.002,.091,age)*(1.-smoothstep(.66,1.,age)));
-   }`;
- for(let i=0;i<4;i++){
-   const mesh=new T.Mesh(splashGeo,new T.ShaderMaterial({
-     transparent:true,depthWrite:false,side:T.DoubleSide,
-     uniforms:{field:{value:m.field},age:{value:0},seed:{value:0},tint:{value:new T.Color()}},
-     vertexShader:portalVert,fragmentShader:portalFrag
-   }));
-   mesh.material.forceSinglePass=true;mesh.name='Breach / ingress';
-   mesh.frustumCulled=false;mesh.renderOrder=6;mesh.visible=false;
-   scene.add(mesh);portals.push({mesh,p:new V(),age:2,hit:false})
- }
- let portalIndex=0;
- function arrive(p,height=2.75,kind='reaper'){
-   const entry=portals[portalIndex++%portals.length],mesh=entry.mesh,u=mesh.material.uniforms;
-   entry.p.copy(p);entry.p.y=floor(p.x,p.z,p.y);
-   entry.age=0;entry.hit=false;
-   const airborne=Math.max(0,p.y-entry.p.y),h=height+airborne;
-   entry.size=Math.max(.78,Math.min(1.71,height*.4));
-   mesh.visible=true;mesh.scale.set(h*(kind==='hound'||kind==='weaver'?1.17:.83),h*.78,1);
-   mesh.position.set(p.x,entry.p.y+h*.542,p.z);
-   u.age.value=0;u.seed.value=R()*4;
-   if(kind==='weaver')u.tint.value.setRGB(1.12,.036,.022);
-   else if(kind==='seer')u.tint.value.setRGB(1.42,.034,.04);
-   else u.tint.value.setRGB(1.63,.112,.018);
- }
+ const breach=makeBreach(scene,m,clock,{roll:R,fling,plume,burst,splat,density:()=>scene.userData.fxDensity??1});
  function ingress(dt){
-   let strongest=0,gate=null;
-   for(const entry of portals){
-     const {mesh,p,size}=entry;if(!mesh.visible)continue;
-     const age=entry.age+=dt;
-     if(age>=1){mesh.visible=false;continue}
-     mesh.material.uniforms.age.value=age;
-     if(age>.59&&!entry.hit){
-       entry.hit=true;burst(p,'fire',19);splat(p,.58*size,null,true);
-       plume(p,'impact',1.57*size);
-       for(let side of [-1,1]){
-         vec.set(side,.054,.06);plume(p,'impact',size,vec);
-       }
-     }
-     const surge=(.31+.76*Math.exp(-Math.abs(age-.587)*16))*Math.sin(Math.PI*age)*size;
-     if(surge>strongest){gate=entry;strongest=surge}
-   }
-   if(gate&&illumination.intensity<strongest*93){
-     illumination.position.copy(gate.p);illumination.position.y+=gate.size;
-     illumination.color.copy(gate.mesh.material.uniforms.tint.value).multiplyScalar(.62);
-     illumination.intensity=strongest*93;
+   breach.tick(dt);const glow=14*breach.light.power;
+   if(glow>.3&&illumination.intensity<glow){
+     illumination.position.copy(breach.light.point);illumination.color.setRGB(1.05,.17,.07);illumination.intensity=glow
    }
  }
  const faceNormal=new V(),facePoint=new V(),impactDir=new V();
@@ -979,10 +890,10 @@ export function makeEffects(scene,m,camera){
    fires.length=veins.length=0;from.array.fill(-99);from.clearUpdateRanges();from.needsUpdate=true;
    for(const mesh of [poolsOfBlood,charring,pits])mesh.userData.next=mesh.count=0;
    hot=0;wave.stop();stare.clear();rift.clear();quills.clear();
-   for(const e of portals){e.mesh.visible=false;e.hit=false;e.age=2}
+   breach.clear();
    for(const mesh of pools)mesh.count=0;
    gazes.length=0;streaks.setDrawRange(0,0);
    litBolt=null;cloud.count=illumination.intensity=projectile.intensity=0;
  }
- return {roll:R,aim:p=>bore.copy(p),burst,muzzle,bleed,gush,glance,coals,fork,trace,plume,explode,splat,mark,wave,update,quills,shell,glob,spill,blaze:blaze_,gaze,ray:stare.ray,rise:rift.rise,arc,supply,collect,arrive,impact,clear}
+ return {roll:R,aim:p=>bore.copy(p),burst,muzzle,bleed,gush,glance,coals,fork,trace,plume,explode,splat,mark,wave,update,quills,shell,glob,spill,blaze:blaze_,gaze,ray:stare.ray,rise:rift.rise,arc,supply,collect,arrive:breach.open,shut:breach.shut,impact,clear}
 }
