@@ -1749,6 +1749,13 @@ export function makeSound(cover=[],baking=false,plan={}){
   // The next room is not empty. What waits there is heard down the passage before it is seen.
   function omen(kind,x){lair=kind&&beasts[kind]?{kind,x}:null;if(lair&&ctx)nextScare=Math.min(nextScare,Math.max(scareAt+9,ctx.currentTime+2+1.6*rand()))}
   function haunt(now){
+    // What waits ahead comes first. Close to its room it cuts short the scare that is still playing.
+    const left=lair&&airLevel&&now-lastMove>1.8?Math.abs(head.x-lair.x):99;
+    if(left<24||left<36&&!scare&&!cast.some(v=>active.has(v.node))){
+      const {kind,x}=lair;hush(.1);scare=lair=null;scareAt=now;nextScare=Math.max(nextScare,now+7);
+      utter(kind+'/'+(rand()<.5?'idle':'wind'),{x:x+5*white(),y:.4,z:head.z*.8},.95,{ref:17,lift:beasts[kind].lift,tune:.93});
+      return
+    }
     if(scare){
       if(lastMove>scareAt){hush();scare=null}
       else if(!scare(now))scare=null;
@@ -1756,13 +1763,9 @@ export function makeSound(cover=[],baking=false,plan={}){
     }
     if(!airLevel||now-lastMove<(lair?1.8:4))return;
     if(cast.some(v=>active.has(v.node)))return;
-    if(lair&&Math.abs(head.x-lair.x)<36){
-      const {kind,x}=lair;lair=null;scareAt=now;nextScare=Math.max(nextScare,now+7);
-      utter(kind+'/'+(rand()<.5?'idle':'wind'),{x:x+5*white(),y:.4,z:head.z*.8},.95,{ref:17,lift:beasts[kind].lift,tune:.93});
-      return
-    }
     if(now<nextScare)return;
-    const fits=id=>pace<3||!patient.has(id);
+    // The blow would drown the creature ahead.
+    const fits=id=>(pace<3||!patient.has(id))&&!(lair&&id==='ram');
     let i=tricks.findIndex(fits);
     if(i<0){tricks.length=0;for(const id in scripts)tricks.splice(rand()*(tricks.length+1)|0,0,id);i=tricks.findIndex(fits)}
     scareAt=now;nextScare=now+14+15*rand();lastAmbient=Math.max(lastAmbient,now+4.5+3*rand());
