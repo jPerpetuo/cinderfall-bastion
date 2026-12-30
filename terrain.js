@@ -3,8 +3,8 @@ import {relief} from 'surfaces';
 const {abs,min,max,sin,cos,PI}=Math, V=T.Vector3;
 let seed=81224;const r=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
 export const stations=[0,-62,0,62,0], sectors=['The Foundry','Slag Vault','The Foundry','Cryo Vault','The Foundry'];
-import {boxes,underpass,solid,floor,move} from 'collision';
-export {boxes,underpass,solid,floor,move};
+import {boxes,underpass,solid,floor,move,clearance} from 'collision';
+export {boxes,underpass,solid,floor,move,clearance};
 const track=z=>z<4.05||abs(z-16)<4.05;
 function image(w,h,fn){
  let c=document.createElement('canvas');c.width=w;c.height=h;fn(c.getContext('2d'),w,h);
@@ -398,6 +398,16 @@ export function terrain(scene,m){
        const k=(j+.5)*10/3;
        add('deck',s*(54+k),k*.345-.065,t*16.5+u*1.748,3.516,.12,3.488,0,0,s*b,cube,.62+.3*r());
      }
+     // Margin plates carry the ramp and the overlook up to the wall castings. Each one is cut
+     // a finger short of whatever stands behind it at that height. Nobody walks them clean,
+     // and a lamp hangs right above one, so they stay darker than the treads.
+     const rim=[[54,55.05,20.94],[55.05,57.333,21.4],[57.333,60.667,21.585],[60.667,64,21.53]];
+     rim.forEach(([l,r_,e],j)=>{const k=(l+r_)/2-54;add('deck',s*(54+k),k*.345-.065,t*(20+e)/2,(r_-l)/cos(b)-.01,.12,e-20,0,0,s*b,cube,.30+.04*j)});
+     for(let j=0;j<20;j++){const k=(j+.5)*.5,e=rim.find(a=>54+k<a[1])[2]-.08;add(j%5===2?'rust':'dark',s*(54+k),k*.345+.006,t*(20.08+e)/2,.056,.03,e-20.08,0,0,s*b)}
+     // A dead bulkhead lamp hangs at plate height here.
+     const lamp=s*t>0?69.57:70.43;
+     [[64,66,21.74],[66,68,21.74],[68,lamp-.3,21.55],[lamp-.3,lamp+.3,21.34],[lamp+.3,72,21.55],[72,74,21.74],[74,76,21.74]].forEach(([l,r_,e],j)=>
+       add('deck',s*(l+r_)/2,3.31,t*(20.005+e)/2,r_-l-.008,.28,e-20.005,0,0,0,cube,.42+.06*(j%3)));
 
      for(let j=0;j<7;j++){
        const k=1.5+j*1.33,h=k*.345-.09;

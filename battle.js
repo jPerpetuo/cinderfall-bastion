@@ -10,11 +10,17 @@ import {makeFiend} from 'fiends';
 import {BURN} from 'seer';
 import {makeImpact} from 'impact';
 import {GATE,TEAR,emerge} from 'breach';
-import {floor,move,solid,stations,underpass,aperture} from 'terrain';
+import {floor,move,solid,stations,underpass,aperture,clearance} from 'terrain';
 import {route,sight,groundEffects} from 'tactics';
 const V=T.Vector3,UP=new V(0,1,0),R=Math.random,{min,max,abs,sin,cos,hypot,PI}=Math;
 const waves=['mh','shw','wmh','shwm','twh'];
 const intervals=[[4.8],[3.8,4.4],[3.6,4.1],[3.2,3.4,4.3],[5.3,6.2]];
+// Circles that cover the drawn body: distance ahead of the feet, then radius. Measured on the
+// skin in motion. The narrowest passage between machines is 3.06 m, so none is wider than 1.5.
+const ROOM={reaper:[[0,.98],[.5,.74]],hound:[[.72,.56],[-.55,.56]],weaver:[[0,1.38]],seer:[[0,.98]],titan:[[0,1.5],[.55,1.22]]},shove={};
+// The long arm of these two swings well outside those circles, so the hand is followed as well.
+// The Warden carries the gun in it, and the barrel goes on past the fingers when he strikes.
+const REACH={reaper:['hand-1',.36,6],titan:['hand-1',.52,5]},grip=new V();
 // Skin and organs share one cut: the plane of the wound the body comes out of. What is still behind
 // it only shows through the opening, darker the deeper it stands. Its depth is pressed against the
 // plane, so it sorts in front of the painted throat and behind everything else.
@@ -197,6 +203,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
   const hp=(boss?3320:flying?480:hound?535:weaver?755:670)*([.82,1,1.16][skill]);
   let e={rig,shade,pos,kind,pose:{floor},entry:{age:0,speed:0,attack:0,dead:0,hurt:0,foot:1.27,stepLength:stride,strideDistance:.51,floor:()=>e.home.y},body,stride,hound,weaver,arrival:GATE[kind].walk[1],veiled:true,cue:0,home:pos.clone(),guard:false,open:false,stagger:0,poise:0,recovery:0,armorDelay:0,action:'',turns:0,ranged:0,strideDistance:.51,foot:1.27,breath:2.2,pain:0,nav:0,
     head:new V(),origin:new V(),target:new V(),waypoint:new V(),flying,boss,hp,max:hp,seed:R()*9,attack:0,stun:0,vy:0,age:0,hurt:0,dead:0,speed:0,delay:flying?.9:boss?.7:.55,side:R()<.5?-1:1,jump:0,center:new V(),weak:new V(),wind:.86,spring:0,beat:0};
+  e.hand=REACH[kind]&&rig.root.getObjectByName(REACH[kind][0]);
   e.tip=new T.Vector2();e.tipV=new T.Vector2();rig.root.rotation.order='YXZ';
   e.entry.seed=e.seed;e.head.copy(rig.head).add(pos);e.weak.copy(rig.weak).applyAxisAngle(UP,rig.root.rotation.y).add(pos);e.center.copy(pos);e.center.y+=rig.height*.54;
   enemies.push(e);rig.root.visible=shade.visible=false;
@@ -717,6 +724,21 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
      if(len>1e-5&&len<gap){
        const k=min(.19,gap-len)/len;
        move(pos,px*k,pz*k,radius,s.lock,bodyHeight,vessels.targets)
+     }
+   }
+   // The footprint stays slim so that nothing snags on a corner. The rest of the body keeps
+   // out of the scenery on its own: never pushed slower than it walks in.
+   if(!planted)for(const [ahead,girth] of ROOM[e.kind]){
+     const face=rig.root.rotation.y,q=clearance(pos.x+sin(face)*ahead,pos.y,pos.z+cos(face)*ahead,girth,bodyHeight,.1+.42*(ahead+girth),s.lock,shove);
+     const len=hypot(q.x,q.z);
+     if(len>.002){const k=min(1,dt*max(14,1.15*hypot(vx,vz))/len);move(pos,q.x*k,q.z*k,radius,s.lock,bodyHeight,vessels.targets)}
+   }
+   if(!planted&&e.hand){
+     const [,wide,pace]=REACH[e.kind],swing=boss&&a?11:pace;
+     for(let i=0;i<(boss&&a?2:1);i++){
+       if(i)grip.copy(rig.muzzle).applyAxisAngle(UP,rig.root.rotation.y).add(pos);else e.hand.getWorldPosition(grip);
+       const q=clearance(grip.x,grip.y-wide*.6,grip.z,wide,wide*1.2,0,s.lock,shove),len=hypot(q.x,q.z);
+       if(len>.01){const k=min(1,dt*max(swing,1.15*hypot(vx,vz))/len);move(pos,q.x*k,q.z*k,radius,s.lock,bodyHeight,vessels.targets)}
      }
    }
    const walked=hypot(pos.x-x0,pos.z-z0);

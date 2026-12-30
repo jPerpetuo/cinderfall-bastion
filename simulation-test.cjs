@@ -171,6 +171,24 @@ async function main(){
    near(p.x,sign*(7.85-r));near(p.z,11);near(v.x,0);
    p.set(sign*10,0,10);move(p,0,0,r);assert(!solid(p.x,1,p.z));
  }
+ // Hug the long wall on every vault ramp and its overlook. Nobody may drop in behind them, and a
+ // step back into the hall has to work from anywhere along the way.
+ for(const sign of [-1,1])for(const side of [-1,1]){
+   const p=new V(sign*54.6,0,side*19);
+   for(let i=0;i<240&&Math.abs(p.x)<75;i++){
+     move(p,sign*.1,side*.1,r,sign*62,H);vertical(p,-.02,r,H,null,.18);
+     const h=Math.min(3.45,(Math.abs(p.x)-54)*.345);assert(p.y>h-.02&&p.y<h+.16,'fell behind a ramp at '+p.toArray());
+     const q=p.clone();move(q,0,-side*1.5,r,sign*62,H);assert(Math.abs(q.z-p.z)>1.45,'stuck beside a ramp at '+p.toArray());
+   }
+   near(Math.abs(p.z),20.49-r);
+ }
+ // A wide body is pushed off a machine, and left alone on open floor or by a step it can climb.
+ {
+   const {clearance}=M.collision,out={},ask=(x,z,r,y=0,over=.3)=>{clearance(x,y,z,r,2.8,over,null,out);return Math.hypot(out.x,out.z)};
+   ask(10,12.2,1);near(out.z,1-(12.2-11.77));near(out.x,0);
+   near(ask(0,8,1.5),0);near(ask(10,12.2,1,2.45),0);near(ask(25,-28.8,.8,.5,.5),0);
+   assert(ask(29,0,1.5)===0&&(clearance(29,0,0,1.5,2.8,.3,0,out),out.x< -.8));
+ }
  const tank={hp:1,p:new V(0,0,3)},p=new V();
  move(p,0,55,r,null,H,[tank]);near(p.z,3-.42-r);
  const slope=trace(new V(25,9,-25),new V(0,-1,0),25);
