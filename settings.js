@@ -1,14 +1,14 @@
 import {device} from 'device';
-// Columns follow keys. Mobile is the only one that also lets the resolution float.
+// Columns follow keys. The last one lets the resolution follow the frame rate. Ultra never gives a pixel up.
 const presets={
  mobile:['smaa',false,60,0,false,1,1,30,30,true,60,0,true],
- low:   ['smaa',false,65,0,false,1,1,30,30,false,48,0,false],
- medium:['taa',false,85,1,true,1,2,60,55,true,56,1,false],
- high:  ['taa',true,100,1,true,2,2,80,75,true,66,1,false],
+ low:   ['smaa',false,65,0,false,1,1,30,30,false,48,0,true],
+ medium:['taa',false,85,1,true,1,2,60,55,true,56,1,true],
+ high:  ['taa',true,100,1,true,2,2,80,75,true,66,1,true],
  ultra: ['hybrid',true,100,2,true,2,3,100,100,true,72,1,false]
 };
 const keys=['aa','gpu','quality','shadows','contact','reflections','fog','rain','particles','bloom','sharpness','geometry','adaptive'];
-export function settings($,opt,prefs,hw,post,resize,save,volume,sound){
+export function settings($,opt,prefs,hw,post,resize,save,volume,sound,muscle=2){
  const all=[...document.querySelectorAll('#prefs input,#prefs select')];
  const defaults={},check=e=>e.type==='checkbox';
  const read=e=>opt[e.id]=check(e)?e.checked:['preset','aa','visor'].includes(e.id)?e.value:Number(e.value);
@@ -21,7 +21,7 @@ export function settings($,opt,prefs,hw,post,resize,save,volume,sound){
  function sync(){
    $('gpu').disabled=!hw?.healthy||!['taa','hybrid'].includes(opt.aa);
    if(!hw?.healthy){$('gpu').checked=false;opt.gpu=false}
-   $('backend').textContent='Three.js  /  '+document.body.dataset.compute+' materials  /  VSync via browser';
+   $('backend').textContent='Three.js  /  WebGL 2'+(hw?.healthy?' + WebGPU':'')+'  /  VSync via browser';
  }
  const defaultScale=Math.max(50,Math.min(100,5*Math.floor(20*Math.sqrt(2650000/(innerWidth*innerHeight))/devicePixelRatio)));
  if(device.handheld){
@@ -32,13 +32,17 @@ export function settings($,opt,prefs,hw,post,resize,save,volume,sound){
    $('quality').min=25;$('preset').value='mobile';
    keys.forEach((k,i)=>set($(k),presets.mobile[i]))
  }
+ // Graphics built into the processor cannot carry High. The first run starts from what they can.
+ if(!device.handheld){
+   const pick=['low','medium','high'][muscle];
+   $('preset').value=pick;keys.forEach((k,i)=>set($(k),presets[pick][i]))
+ }
  for(const e of all){
     defaults[e.id]=read(e);
     // Settings added after a preset was saved take that preset's value.
-    let v=prefs[e.id]??presets[prefs.preset]?.[keys.indexOf(e.id)]??defaults[e.id];
-    // Migrate the former High preset but respect an explicitly customized mix.
-    if(e.id==='aa'&&prefs.preset==='high'&&v==='hybrid')v='taa';
-    if(e.id==='quality'&&prefs.quality===undefined&&!device.handheld)v=defaultScale;
+    // Whoever chose a preset by name keeps the preset, also after its values change. A custom mix stays as it was.
+    let v=presets[prefs.preset]?.[keys.indexOf(e.id)]??prefs[e.id]??defaults[e.id];
+    if(e.id==='quality'&&prefs.quality===undefined&&!device.handheld)v=Math.min(v,defaultScale);
     if(e.id==='silence')v=prefs.muted??v;
     set(e,v);
     e.oninput=()=>{

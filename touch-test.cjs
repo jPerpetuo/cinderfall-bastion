@@ -6,8 +6,12 @@ const near=(a,b,e=1e-9)=>assert(Math.abs(a-b)<=e,a+' != '+b);
  const load=(file,swap=s=>s)=>import('data:text/javascript;base64,'+Buffer.from(swap(fs.readFileSync(file,'utf8'))).toString('base64'));
  globalThis.blocked=false;
  const {thumb,swipe,touchControls,aimHelp}=await load('touch.js',s=>s.replace(/import \{sight\} from 'tactics';/,'const sight=()=>!globalThis.blocked;'));
- const {device,pacer,packer}=await load('device.js');
- assert.deepEqual(device,{handheld:false,touch:false,lean:false,pack:false});
+ const {device,pacer,packer,strength}=await load('device.js');
+ assert.deepEqual(device,{handheld:false,touch:false,lean:false,pack:false,modest:false});
+ const chip=name=>strength({getExtension:()=>({UNMASKED_RENDERER_WEBGL:1}),getParameter:()=>name});
+ for(const [name,tier] of [['ANGLE (NVIDIA, NVIDIA GeForce GTX 1050 Direct3D11)',2],['ANGLE (AMD, AMD Radeon RX 6600 Direct3D11)',2],['ANGLE (Intel, Intel(R) Arc(TM) A770 Graphics)',2],['Apple M2',2],['Mozilla',2],
+  ['ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11)',1],['ANGLE (Intel, Intel(R) Arc(TM) 140V GPU (16GB))',1],['ANGLE (AMD, AMD Radeon 780M Graphics)',1],
+  ['ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11)',0],['ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11)',0],['ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))',0]])assert.equal(chip(name),tier,name);
 
  // Stick: a dead centre, exact headings, full speed before the rim.
  assert.deepEqual(thumb(.1,.1),{x:0,y:0,pace:0});

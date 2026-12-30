@@ -4,6 +4,8 @@ const {min,max,abs,sqrt,sign}=Math, skin=.0012,step=.295;
 const clamp=(x,l,r)=>min(r,max(l,x));
 export const boxes=[];
 const world=[],bins=new Map();
+// Only moving bodies meet these. Shots, sight, blood and debris pass through.
+const kerbs=[];
 function block(x0,x1,z0,z1,lo,hi,type='steel',gradient=0){
  const a={x0:min(x0,x1),x1:max(x0,x1),z0:min(z0,z1),z1:max(z0,z1),lo,hi,type,gradient,stamp:0};
  world.push(a);
@@ -50,6 +52,10 @@ for(const s of [-1,1]){
    block(s*21,s*30,t*20,t*30,-3,4.2,'ramp',.42);
    block(s*54,s*64,t*13,t*20,-3,3.45,'ramp',.345);
    block(s*64,s*76,t*12.72,t*20,-3,3.45,'platform');
+   // The slot behind these two is narrower than a body, yet the floor of a ramp only counts
+   // under the middle of it, so a player could drop in and stay. An unseen kerb stops the
+   // middle of a body at the edge. It closes in by degrees so that nobody trips at the foot.
+   for(const [x,z] of [[52.8,20.445],[53.4,20.4],[54,20.35]])kerbs.push({x0:min(s*x,s*77),x1:max(s*x,s*77),z0:min(t*z,t*22),z1:max(t*z,t*22)});
    for(const b of [[s*10,t*10,2.15,1.77,2.45],[s*18,t*22,1.78,2.29,3.35],[s*62,t*8,1.99,1.94,2.55],[s*70,t*4,1.51,2.04,1.4]]){
      boxes.push(b);const [x,z,w,d,h]=b;
      block(x-w,x+w,z-d,z+d,-1,h,'cover')
@@ -152,6 +158,7 @@ export function move(p,dx,dz,r,lock=null,height=1.81,tanks=null,velocity=null,cl
        }
        rounded(p.x,p.z,u,v,r,a)
      }
+     if(abs(p.z)>18)for(const a of kerbs)rounded(p.x,p.z,u,v,r,a);
      if(lock!==null){
        if(!lock||lock<0){stopBox.x0=lock? -46.33:29.67;stopBox.x1=90;rounded(p.x,p.z,u,v,r,stopBox)}
        if(!lock||lock>0){stopBox.x0=-90;stopBox.x1=lock?46.33:-29.67;rounded(p.x,p.z,u,v,r,stopBox)}
@@ -193,6 +200,24 @@ export function move(p,dx,dz,r,lock=null,height=1.81,tanks=null,velocity=null,cl
    }
  }
  return blocked
+}
+// How far a circle has to shift to stand clear of every wall, machine and closed gate.
+// Anything lower than `over` can be walked onto and does not count.
+const spot={x:0,z:0};
+export function clearance(x,y,z,r,height,over,lock,out){
+ spot.x=x;spot.z=z;gather(spot,x,z,r+.3);
+ for(let i=0;i<6;i++){
+   first=1;depth=0;nx=nz=0;
+   for(const a of candidates)if(a.lo<y+height-.0001&&top(a,spot.x,spot.z)>y+over)rounded(spot.x,spot.z,0,0,r,a);
+   if(lock!==null){
+     if(!lock||lock<0){stopBox.x0=lock? -46.33:29.67;stopBox.x1=90;rounded(spot.x,spot.z,0,0,r,stopBox)}
+     if(!lock||lock>0){stopBox.x0=-90;stopBox.x1=lock?46.33:-29.67;rounded(spot.x,spot.z,0,0,r,stopBox)}
+   }
+   if(!depth)break;
+   spot.x+=nx*(depth+skin);spot.z+=nz*(depth+skin)
+ }
+ out.x=spot.x-x;out.z=spot.z-z;
+ return out
 }
 // Return -1 for a floor, +1 for a ceiling. Height sweeps test the full
 // footprint so a straddled ledge cannot put the camera inside the slab.

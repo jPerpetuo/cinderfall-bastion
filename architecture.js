@@ -122,9 +122,8 @@ export function architecture(scene,m,camera){
  for(const [name,parts] of Object.entries(bastion.kit)){
    kits.set(name,parts.map(data=>decode(data,palette)))
  }
- // Never compact or reorder a visible batch while temporal smoothing runs. Immutable
- // instance matrices keep the velocity pass coherent through sharp turns and when
- // districts reopen. device.pack is only set when that pass is off.
+ // Only the copies in view are drawn. They never move, so the velocity pass takes their motion
+ // from the camera alone and does not mind the order they are in.
  for(const [district,name,x,y,z,angle,sx,sy,sz,variant,pitch] of bastion.stage){
    const xf=new T.Matrix4().makeRotationFromEuler(new T.Euler(pitch,angle,0,'YXZ'));
    xf.scale(new T.Vector3(sx,sy,sz));
@@ -143,7 +142,7 @@ export function architecture(scene,m,camera){
    let layer=groups.get(district);
    if(!layer){layer=new T.Group();layer.name='Foundry shell '+district;scene.add(layer);groups.set(district,layer)}
    const mesh=new T.InstancedMesh(geometry,mat,placements.length);
-   mesh.name=key;mesh.userData.staticBatch=true;mesh.matrixAutoUpdate=false;
+   mesh.name=key;mesh.userData.staticBatch=true;mesh.userData.mass='plain';mesh.matrixAutoUpdate=false;
    mesh.castShadow=level===0&&name!=='Venting spire'&&name!=='Vault rafters'&&name!=='Supply catenary'&&name!=='Chiller roof'&&!/^(Pendant|Bulkhead)/.test(name);
    mesh.receiveShadow=true;
    const spheres=placements.map((xf,i)=>{mesh.setMatrixAt(i,xf);return geometry.boundingSphere.clone().applyMatrix4(xf)});

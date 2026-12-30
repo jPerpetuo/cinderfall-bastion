@@ -10,11 +10,17 @@ import {makeFiend} from 'fiends';
 import {BURN} from 'seer';
 import {makeImpact} from 'impact';
 import {GATE,TEAR,emerge} from 'breach';
-import {floor,move,solid,stations,underpass,aperture} from 'terrain';
+import {floor,move,solid,stations,underpass,aperture,clearance} from 'terrain';
 import {route,sight,groundEffects} from 'tactics';
 const V=T.Vector3,UP=new V(0,1,0),R=Math.random,{min,max,abs,sin,cos,hypot,PI}=Math;
 const waves=['mh','shw','wmh','shwm','twh'];
 const intervals=[[4.8],[3.8,4.4],[3.6,4.1],[3.2,3.4,4.3],[5.3,6.2]];
+// Circles that cover the drawn body: distance ahead of the feet, then radius. Measured on the
+// skin in motion. The narrowest passage between machines is 3.06 m, so none is wider than 1.5.
+const ROOM={reaper:[[0,.98],[.5,.74]],hound:[[.72,.56],[-.55,.56]],weaver:[[0,1.38]],seer:[[0,.98]],titan:[[0,1.5],[.55,1.22]]},shove={};
+// The long arm of these two swings well outside those circles, so the hand is followed as well.
+// The Warden carries the gun in it, and the barrel goes on past the fingers when he strikes.
+const REACH={reaper:['hand-1',.36,6],titan:['hand-1',.52,5]},grip=new V();
 // Skin and organs share one cut: the plane of the wound the body comes out of. What is still behind
 // it only shows through the opening, darker the deeper it stands. Its depth is pressed against the
 // plane, so it sorts in front of the painted throat and behind everything else.
@@ -26,6 +32,8 @@ export function createDemon(kind,strain){
  rig.root.traverse(part=>{
    if(!part.isSkinnedMesh)return;
    if(part.castShadow)casters.push(part);
+   // Ahead of the room, so the wall behind a body is not lit for nothing.
+   if(!part.material.transparent)part.renderOrder=-1;
    const mat=part.material,decorate=mat.onBeforeCompile,key=mat.customProgramCacheKey();
    mat.customProgramCacheKey=()=>key+'-breach-2';
    mat.onBeforeCompile=(shader,r)=>{
@@ -146,7 +154,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
    const x=s.lock?45.99:30.01,lane=16*T.MathUtils.clamp(Math.round(s.p.z/16),-1,1);
    const point=new V(side*x,1.83,lane);
    s.gate={x,side,t:s.t,open,point,brake:false};
-   snd.play(open?'valve':'chain',point)
+   snd.play(open?'gateOpen':'gateClose',point)
  }
  function begin(num){
   rope.clear();s.stage=num;s.travel=false;s.wing=0;s.routeZ=null;s.lock=stations[num];s.cleared=0;s.total=waves[num].length;
@@ -195,28 +203,33 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
   const hp=(boss?3320:flying?480:hound?535:weaver?755:670)*([.82,1,1.16][skill]);
   let e={rig,shade,pos,kind,pose:{floor},entry:{age:0,speed:0,attack:0,dead:0,hurt:0,foot:1.27,stepLength:stride,strideDistance:.51,floor:()=>e.home.y},body,stride,hound,weaver,arrival:GATE[kind].walk[1],veiled:true,cue:0,home:pos.clone(),guard:false,open:false,stagger:0,poise:0,recovery:0,armorDelay:0,action:'',turns:0,ranged:0,strideDistance:.51,foot:1.27,breath:2.2,pain:0,nav:0,
     head:new V(),origin:new V(),target:new V(),waypoint:new V(),flying,boss,hp,max:hp,seed:R()*9,attack:0,stun:0,vy:0,age:0,hurt:0,dead:0,speed:0,delay:flying?.9:boss?.7:.55,side:R()<.5?-1:1,jump:0,center:new V(),weak:new V(),wind:.86,spring:0,beat:0};
+  e.hand=REACH[kind]&&rig.root.getObjectByName(REACH[kind][0]);
   e.tip=new T.Vector2();e.tipV=new T.Vector2();rig.root.rotation.order='YXZ';
   e.entry.seed=e.seed;e.head.copy(rig.head).add(pos);e.weak.copy(rig.weak).applyAxisAngle(UP,rig.root.rotation.y).add(pos);e.center.copy(pos);e.center.y+=rig.height*.54;
   enemies.push(e);rig.root.visible=shade.visible=false;
   // The wound opens behind the spot, closer when a wall is in the way.
   const yaw=rig.root.rotation.y,way=new V(-sin(yaw),0,-cos(yaw)),wall=trace(new V(pos.x,pos.y+1.3,pos.z),way,4,s.lock),g=e.gate=fx.arrive(pos,yaw,kind,min(GATE[kind].gap,max(.6,(wall?.distance??9)-.3)));
-  rig.enter(g);e.wound=new V(g.at.x,pos.y,g.at.z);pos.addScaledVector(way,g.gap+GATE[kind].deep);snd.play('tear',e.wound)
+  rig.enter(g);e.wound=new V(g.at.x,pos.y,g.at.z);pos.addScaledVector(way,g.gap+GATE[kind].deep);snd.play('tear',e.wound,MASS[kind])
  }
  // Difficulty decides how much the marine can take and how hard everything hits. The attacks
  // keep one base value each.
  const VIGOR=[100,90,80],SEVERITY=[.62,1.15,1.45];
  function drain(a){
-   const block=min(s.armor,Math.ceil(a*.68));s.armor-=block;s.hp=max(0,s.hp-a+block);
+   const worn=s.armor,block=min(worn,Math.ceil(a*.68));s.armor-=block;if(worn>0&&!s.armor)snd.play('armorBreak');
+   s.hp=max(0,s.hp-a+block);
    if(!s.hp){s.alive=false;clearInputs();snd.play('death');end(false)}
  }
  function damage(n,p){
    if(s.inv>0||s.dash>0||!s.alive)return;
    s.regen=3.6;s.inv=.34;s.hurt=1;weight.struck(p,n);s.damageDir=Math.atan2(p.x-s.p.x,s.p.z-p.z);
-   snd.play('hurt');drain(Math.round(n*SEVERITY[skill]))
+   snd.play(s.armor>0?'hurtPlate':'hurt');drain(Math.round(n*SEVERITY[skill]))
  }
  // Venom stays in the blood after the splash. It eats a little at a time, holds back healing and
  // never stacks: a new dose only makes it last longer.
  const DOSE=3,BEAT=.5;
+ // Bigger bodies open a deeper wound and come apart lower.
+ const MASS={titan:{tune:.8},hound:{tune:1.1},weaver:{tune:1.05},seer:{tune:1.03}},QUIET={gain:.55};
+ let mending=false;
  function poison(seconds){
    if(s.dash>0||!s.alive)return;
    if(s.venom<=0){s.sear=.12;snd.play('sear')}
@@ -226,6 +239,11 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
    if(s.venom<=0)return;
    s.venom=max(0,s.venom-dt);s.sear-=dt;s.regen=max(s.regen,1.1);
    if(s.sear<=0){s.sear+=BEAT;snd.play('sear');s.dregs+=DOSE*SEVERITY[skill];const n=Math.floor(s.dregs);s.dregs-=n;drain(n)}
+ }
+ // What the shot sounds like on this body. A raised guard is iron on anyone.
+ function skinOf(e,dir){
+   const yaw=e.rig.root.rotation.y;
+   return e.kind==='titan'||e.guard&&dir.x*sin(yaw)+dir.z*cos(yaw)<-.28?'Plate':e.kind==='weaver'?'Shell':''
  }
  function hit(e,dmg,point,weak,dir,force=false){
    if(e.dead||e.veiled)return;
@@ -256,7 +274,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
      }
      if(e.boss){calm();fx.burst(e.weak,'fire',110);snd.play('boom',e.pos);weight.jar(.9)}
      s.score+=(e.boss?2000:e.flying?175:100)*min(5,s.combo)+(weak?50:0);
-     voice(e,'death');snd.play('gib',e.pos);fx.burst(e.center,'gib',63,dir);fx.splat(e.pos,1.25,dir);fx.plume(point,'gore',.93);slow=.046;
+     voice(e,'death');snd.play('gib',e.pos,MASS[e.kind]);fx.burst(e.center,'gib',63,dir);fx.splat(e.pos,1.25,dir);fx.plume(point,'gore',.93);slow=.046;
      fx.bleed(point,dir,180,weak);fx.gush(e.center,dir,e.boss?2.1:1.15);vessels.scatter(e.center,'flesh',e.boss?20:force?14:8,dir,force?1.1:.62);
      if(spawned<s.total&&enemies.every(k=>k.dead))spawnAt=min(spawnAt,clock+1.32);
      drop('ammo',e.pos.x,e.pos.z,e.pos.y);
@@ -302,15 +320,15 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
  const bore=out=>gun.muzzle?gun.muzzle(s.weapon,cam,out):out.set(.15,-.12,-.74).applyQuaternion(cam.quaternion).add(cam.position);
  function shoot(){
    const plasma=s.weapon===1;
-   if(!plasma&&s.ammo<=0){change(1);return}
-   if(plasma&&s.charge<3){if(s.ammo)change(0);return}
+   if(!plasma&&s.ammo<=0){snd.play('dry');change(1);return}
+   if(plasma&&s.charge<3){snd.play('dry');if(s.ammo)change(0);return}
    if(plasma)s.charge-=3;else s.ammo--;
    s.cool=plasma?.092:.82;s.flash=plasma?.077:.118;
    gun.fire(s.weapon);snd.play(plasma?'plasma':'shotgun');
    s.kick+=plasma?.007:.046;s.bend=plasma?.77:5.15;s.shake=plasma?.006:.034;
    const origin=cam.position;bore(from);
    s.crit=false;s.kill=false;
-   let hits=0;
+   let hits=0,skin='',stray=null;
    plume.copy(from).addScaledVector(aim,.1);
    fx.plume(plume,plasma?'ion':'gun',plasma?.31:.81,aim);
    if(!plasma)fx.muzzle(plume,aim);
@@ -346,8 +364,9 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
      if(plasma||i%3===0)fx.trace(offset.copy(from).sub(origin).multiplyScalar(min(1,closest*.75)).add(origin),impact,plasma);
      if(tank){detonate(tank.o,jitter)}
      else if(target){
-       hits++;hit(target,(plasma?16.75:13.75)*(crit?1.94:1)*(plasma?1:max(.35,min(1,1.43-closest*.04))),impact,crit,jitter)
+       hits++;skin=skinOf(target,jitter);hit(target,(plasma?16.75:13.75)*(crit?1.94:1)*(plasma?1:max(.35,min(1,1.43-closest*.04))),impact,crit,jitter)
      }else if(closest<70){
+      stray??={x:impact.x,y:impact.y,z:impact.z};
       if(wall){
         face.set(wall.nx,wall.ny,wall.nz);
         if(face.lengthSq()>.5&&(plasma?fx.roll()<.5:i%2===0))fx.mark(impact,face,plasma?.2:.13+.1*fx.roll(),true)
@@ -357,7 +376,8 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
       else{fx.glance(impact,jitter,wall&&face.lengthSq()>.5?face:null,5);if(i%4===0)fx.plume(impact,'impact',.62)}
      }
    }
-   if(hits)snd.play(s.crit?'crit':'hit');
+   if(hits)snd.play((s.crit?'crit':'hit')+skin);
+   if(stray)snd.play(plasma?'fizz':'slug',stray,hits?QUIET:null)
  }
  const muzzleOf=e=>e.rig.muzzle.clone().applyAxisAngle(UP,e.rig.root.rotation.y).add(e.pos);
  // The Warden's gun: one iron shell, slow enough to read, that bursts where it lands.
@@ -706,6 +726,21 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
        move(pos,px*k,pz*k,radius,s.lock,bodyHeight,vessels.targets)
      }
    }
+   // The footprint stays slim so that nothing snags on a corner. The rest of the body keeps
+   // out of the scenery on its own: never pushed slower than it walks in.
+   if(!planted)for(const [ahead,girth] of ROOM[e.kind]){
+     const face=rig.root.rotation.y,q=clearance(pos.x+sin(face)*ahead,pos.y,pos.z+cos(face)*ahead,girth,bodyHeight,.1+.42*(ahead+girth),s.lock,shove);
+     const len=hypot(q.x,q.z);
+     if(len>.002){const k=min(1,dt*max(14,1.15*hypot(vx,vz))/len);move(pos,q.x*k,q.z*k,radius,s.lock,bodyHeight,vessels.targets)}
+   }
+   if(!planted&&e.hand){
+     const [,wide,pace]=REACH[e.kind],swing=boss&&a?11:pace;
+     for(let i=0;i<(boss&&a?2:1);i++){
+       if(i)grip.copy(rig.muzzle).applyAxisAngle(UP,rig.root.rotation.y).add(pos);else e.hand.getWorldPosition(grip);
+       const q=clearance(grip.x,grip.y-wide*.6,grip.z,wide,wide*1.2,0,s.lock,shove),len=hypot(q.x,q.z);
+       if(len>.01){const k=min(1,dt*max(swing,1.15*hypot(vx,vz))/len);move(pos,q.x*k,q.z*k,radius,s.lock,bodyHeight,vessels.targets)}
+     }
+   }
    const walked=hypot(pos.x-x0,pos.z-z0);
    e.speed=min(1.18,walked/dt/sp);
    if(flying){
@@ -869,7 +904,11 @@ function enemy(e,dt){
  function tick(dt){
    s.t+=dt;s.elapsed+=dt;clock+=dt;
    s.regen=max(0,s.regen-dt);
-   if(!s.regen&&s.hp<s.full&&s.alive)s.hp=min(s.full,s.hp+18.5*dt);
+   if(s.regen)mending=false;
+   else if(s.hp<s.full&&s.alive){
+     if(!mending){mending=true;snd.play('mend')}
+     s.hp=min(s.full,s.hp+18.5*dt)
+   }
    s.coast=max(0,s.coast-dt);s.hookCD=max(0,s.hookCD-dt);
    s.pickupFlash=max(0,s.pickupFlash-3.2*dt);
    for(const k of timers)s[k]=max(0,s[k]-dt);
@@ -892,7 +931,7 @@ function enemy(e,dt){
    let stop=s.lock;
    if(door){
      const age=s.t-door.t;
-     if(!door.brake&&age>(door.open?.57:.18)){door.brake=true;snd.play('hammer',door.point)}
+     if(!door.brake&&age>(door.open?.57:.18)){door.brake=true;snd.play('gateStop',door.point)}
      if(door.open&&abs(abs(p.x)-door.x)<1.7){
        const lane=16*T.MathUtils.clamp(Math.round(p.z/16),-1,1);
        if(abs(p.z+v.z*dt-lane)+.45>aperture(door,s.t)&&
@@ -917,7 +956,7 @@ function enemy(e,dt){
    if(s.grounded){
     s.bob+=s.speed*dt*14;s.step-=dt*s.speed;
     if(s.step<=0&&s.speed>.15){
-      snd.play('step');s.step=.31;s.boot=-(s.boot||1);
+      snd.play(ground>1.2?'stepGrate':abs(p.x)>28?'stepDry':'step');s.step=.31;s.boot=-(s.boot||1);
       wetContact(sole.set(p.x+s.boot*.145*cos(s.yaw),ground,p.z-s.boot*.145*sin(s.yaw)),s.dash?.9:.48)
     }
    }
@@ -1003,7 +1042,7 @@ function enemy(e,dt){
     while(bolts.length)destroy(bolts,0);
     if(s.stage===4){s.alive=false;snd.play('victory');end(true);return}
     s.travel=true;s.danger=0;s.wing=Math.sign(stations[s.stage+1]||stations[s.stage]);gateEvent(s.wing,true);s.lock=null;s.ammo=min(24,s.ammo+8);s.charge=100;
-    zones.clear();calm();s.venom=0;snd.play('pickup')
+    zones.clear();calm();s.venom=0;snd.play('clear')
    }
  }
  function advance(dt){

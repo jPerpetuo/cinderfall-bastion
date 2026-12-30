@@ -339,7 +339,8 @@ export function makeWeapons(scene, camera) {
         geo.setAttribute('bindN',new T.Float32BufferAttribute(vn,3));
         geo.setAttribute('batchId',new T.Float32BufferAttribute(new Float32Array(b.p.length/3).fill(owner),1));
         if(m!==light&&!ejected.includes(g))deposit(geo,owner);
-        const mesh=new T.Mesh(geo,mats[m]);mesh.frustumCulled=false;g.add(mesh);
+        const mesh=new T.Mesh(geo,mats[m]);mesh.frustumCulled=mesh.matrixAutoUpdate=false;g.add(mesh);
+        if(m!==light)mesh.userData.mass='plain';
       }
     }
     cache.clear();batches.clear();

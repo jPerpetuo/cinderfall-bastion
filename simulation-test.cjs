@@ -171,6 +171,28 @@ async function main(){
    near(p.x,sign*(7.85-r));near(p.z,11);near(v.x,0);
    p.set(sign*10,0,10);move(p,0,0,r);assert(!solid(p.x,1,p.z));
  }
+ // Hug the long wall on every vault ramp and its overlook. Nobody may drop in behind them, and a
+ // step back into the hall has to work from anywhere along the way.
+ for(const sign of [-1,1])for(const side of [-1,1]){
+   const p=new V(sign*54.6,0,side*19);
+   for(let i=0;i<240&&Math.abs(p.x)<75;i++){
+     move(p,sign*.1,side*.1,r,sign*62,H);vertical(p,-.02,r,H,null,.18);
+     const h=Math.min(3.45,(Math.abs(p.x)-54)*.345);assert(p.y>h-.02&&p.y<h+.16,'fell behind a ramp at '+p.toArray());
+     const q=p.clone();move(q,0,-side*1.5,r,sign*62,H);assert(Math.abs(q.z-p.z)>1.45,'stuck beside a ramp at '+p.toArray());
+   }
+   near(Math.abs(p.z),20.35-r);
+   // The kerb is for bodies alone, and walking along the wall into the foot of it costs no more
+   // than a moment: a slide, never a stop.
+   near(trace(new V(sign*60,3,side*19.5),new V(0,0,side),5).distance,.99);near(M.collision.floor(sign*60,side*20.2),0);
+   p.set(sign*51,0,side*(20.49-r));for(let i=0;i<40;i++){const x=p.x;move(p,sign*.156,0,r,sign*62,H);vertical(p,-.02,r,H,null,.18);assert(Math.abs(p.x-x)>.1,'tripped at '+p.toArray())}
+ }
+ // A wide body is pushed off a machine, and left alone on open floor or by a step it can climb.
+ {
+   const {clearance}=M.collision,out={},ask=(x,z,r,y=0,over=.3)=>{clearance(x,y,z,r,2.8,over,null,out);return Math.hypot(out.x,out.z)};
+   ask(10,12.2,1);near(out.z,1-(12.2-11.77));near(out.x,0);
+   near(ask(0,8,1.5),0);near(ask(10,12.2,1,2.45),0);near(ask(25,-28.8,.8,.5,.5),0);
+   assert(ask(29,0,1.5)===0&&(clearance(29,0,0,1.5,2.8,.3,0,out),out.x< -.8));
+ }
  const tank={hp:1,p:new V(0,0,3)},p=new V();
  move(p,0,55,r,null,H,[tank]);near(p.z,3-.42-r);
  const slope=trace(new V(25,9,-25),new V(0,-1,0),25);
@@ -367,18 +389,29 @@ async function main(){
  }
  console.log('120,000 randomized capsule steps, overlaps:',fails);
  assert.equal(fails,0);
- const audio=M.sound.makeSound([],true).waves;
+ const audio=M.sound.makeSound([],true).waves,takes=new Map();
+ for(const [id] of audio)if(id)takes.set(id.split('~')[0],1+(takes.get(id.split('~')[0])||0));
  let count=0;
  for(const [id,channels] of audio)for(const ch of channels){
    let peak=0;
    for(let i=0;i<ch.length;i++)peak=Math.max(peak,Math.abs(ch[i]));
    assert(peak>0&&Number.isFinite(peak),'Invalid clip '+id);count+=ch.length
  }
- for(const id of ['rupture','clamp','hook','unhook','dryHook','flux','pulse','airway'])assert(audio.some(([a])=>a===id),id);
+ // Every sound the game asks for by name has to be in the bank, and so does what this run asked for.
+ for(const file of ['battle.js','tactics.js','tether.js','game.js'])
+   for(const [,call] of fs.readFileSync(file,'utf8').matchAll(/(?:snd|sound)\.(?:play|ui)\(([^;]*?)[,;)]/g))
+     for(const [,id] of call.matchAll(/'([a-zA-Z]+)'/g))if(!['pause','close','quit'].includes(id))assert(takes.has(id),file+' '+id);
+ for(const id of played)assert(takes.has(id),'played '+id);
+ for(const id of ['hit','crit'])for(const skin of ['','Shell','Plate'])assert(takes.get(id+skin)>1,id+skin);
  for(const k of ['reaper','seer','hound','weaver','titan'])
    for(const cue of ['death','spawn','pain','wind','strike','stagger','idle','step','guard'])
-     assert.equal(audio.filter(([id])=>id?.startsWith(k+'/'+cue+'/')).length,4,k+' '+cue);
- assert(audio.some(([id])=>id==='knees'));
+     if(k+cue!=='seerstep')assert(takes.get(k+'/'+cue)>2,k+' '+cue);
+ // Two threads split the work. Together they have to make the same bank, sample by sample.
+ const print=([id,[a]])=>id+' '+a.length+' '+a[a.length>>1]+' '+a[a.length>>2];
+ const halves=[0,1].flatMap(share=>M.sound.makeSound([],true,{share,crew:2}).waves);
+ assert.deepEqual(halves.map(print).sort(),audio.map(print).sort());
+ const small=M.sound.makeSound([],true,{lean:true}).waves;
+ assert(small.length<audio.length);for(const id of takes.keys())assert(small.some(([a])=>a===id),'lean '+id);
  await require('./tools/reaper-test.cjs')(M,g,snd);
  await require('./tools/warden-test.cjs')(M,g,fx);
  await require('./tools/weaver-test.cjs')(M,g);

@@ -109,18 +109,19 @@ export function makeBreakage(scene,mat,stain=null){
  }
  hull.setIndex(index);hull.setDrawRange(0,full);number(hull);
  const shell=new T.InstancedMesh(hull,tankMat,targets.length);
- shell.name='Vessels / intact shells';shell.castShadow=shell.receiveShadow=true;
+ shell.name='Vessels / intact shells';shell.userData.mass='plain';shell.castShadow=shell.receiveShadow=true;
  shell.onBeforeShadow=()=>hull.setDrawRange(full,Infinity);shell.onAfterShadow=()=>hull.setDrawRange(0,full);
  shell.frustumCulled=false;scene.add(shell);
  // Fragments in flight always use the full, ordered batches.
  const frustum=new T.Frustum(),clip=new T.Matrix4(),ball=new T.Sphere(new V(),1.3);
  const packs=[shell,...batches.filter(b=>!panels.some(a=>a.batch===b))].map(mesh=>{
    const label=mesh.geometry.attributes.tank;
-   return packer(mesh,targets.length,(slot,i)=>{
+   const pack=packer(mesh,targets.length,(slot,i)=>{
      const o=targets[i],part=o.parts.find(a=>a.batch===mesh),k=o.hp||part?.foot?1:0;
      if(part)matrix.compose(part.p,part.q,size.setScalar(k));else matrix.makeScale(k,k,k).setPosition(o.p);
      mesh.setMatrixAt(slot,matrix);label.setX(slot,i);label.needsUpdate=true
-   })
+   });
+   return Object.assign(pack,{mesh})
  });
  const unpack=()=>{for(const p of packs)p.restore()};
  function cull(camera){
@@ -131,6 +132,8 @@ export function makeBreakage(scene,mat,stain=null){
  }
  function showFragments(moving){
    shell.visible=!moving;
+   // Whole tanks stand still. The velocity pass follows single pieces only while they fly.
+   for(const {mesh} of packs)mesh.userData.staticBatch=!moving;
    for(const {batch} of panels)batch.visible=moving;
    if(moving)return;
    for(let i=0;i<targets.length;i++){

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {device} from 'device';
 // Encode the correlated roughness and metallic channels of steel into
 // opaque BC1 blocks. Build each mip from the uncompressed source for stable
 // specular response. The normal/albedo and cutout maps retain full precision.
@@ -37,6 +38,6 @@ export function surfacePack(source,renderer){
  }
  const packed=new T.CompressedTexture(levels,source.image.width,source.image.height,T.RGB_S3TC_DXT1_Format);
  packed.wrapS=packed.wrapT=T.RepeatWrapping;packed.minFilter=T.LinearMipmapLinearFilter;packed.magFilter=T.LinearFilter;
- packed.anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy());packed.needsUpdate=true;
+ packed.anisotropy=Math.min(device.modest?4:16,renderer.capabilities.getMaxAnisotropy());packed.needsUpdate=true;
  document.body.dataset.packing='BC1';return packed
 }
