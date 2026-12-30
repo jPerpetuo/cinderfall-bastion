@@ -180,7 +180,11 @@ async function main(){
      const h=Math.min(3.45,(Math.abs(p.x)-54)*.345);assert(p.y>h-.02&&p.y<h+.16,'fell behind a ramp at '+p.toArray());
      const q=p.clone();move(q,0,-side*1.5,r,sign*62,H);assert(Math.abs(q.z-p.z)>1.45,'stuck beside a ramp at '+p.toArray());
    }
-   near(Math.abs(p.z),20.49-r);
+   near(Math.abs(p.z),20.35-r);
+   // The kerb is for bodies alone, and walking along the wall into the foot of it costs no more
+   // than a moment: a slide, never a stop.
+   near(trace(new V(sign*60,3,side*19.5),new V(0,0,side),5).distance,.99);near(M.collision.floor(sign*60,side*20.2),0);
+   p.set(sign*51,0,side*(20.49-r));for(let i=0;i<40;i++){const x=p.x;move(p,sign*.156,0,r,sign*62,H);vertical(p,-.02,r,H,null,.18);assert(Math.abs(p.x-x)>.1,'tripped at '+p.toArray())}
  }
  // A wide body is pushed off a machine, and left alone on open floor or by a step it can climb.
  {

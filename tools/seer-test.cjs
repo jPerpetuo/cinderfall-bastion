@@ -25,6 +25,8 @@ module.exports=async function checkSeer(M,g){
     g.reset();g.s.stage=1;g.reset(true);
     let e;for(let i=0;i<9000&&!e;i++){g.s.hp=100;g.s.inv=1;g.enemies.forEach(o=>{o.delay=9});tick(1);e=g.enemies.find(x=>x.flying&&!x.arrival)}
     assert.ok(e,'seer arrived');g.s.total=1e3;
+    // A barrel that happens to stand in the way goes off and breaks the gaze. That is not what is checked here.
+    for(const o of g.vessels.targets)o.hp=0;
     for(let tries=0;tries<60;tries++){
       alone(e);g.clearInputs();g.zones.clear();
       g.s.p.set(home.x,0,14);g.s.v.set(0,0,0);g.s.hp=100;g.s.armor=0;g.s.inv=0;g.s.regen=0;g.s.dashes=2;
