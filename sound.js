@@ -29,7 +29,7 @@ export function makeSound(cover=[],baking=false,plan={}){
     const channels=Array.from({length:count},()=>new Float32Array(length));
     return {channels,sampleRate,getChannelData(i){return channels[i]}}
   }
-  const dark=new Set(['creak','drag','wail','knock','howl','hammer','wave','clear','mend','tremor','airway','pulse','thunder','gateOpen','gateStop','uiStart',
+  const dark=new Set(['creak','drag','wail','knock','howl','hammer','wave','clear','mend','tremor','airway','pulse','thunder','gateOpen','gateStop','uiStart','tread','nape','ram','cutoff','radio',
     ...['spawn','idle','wind','strike','pain','stagger','death','guard'].map(cue=>'titan/'+cue)]);
   // key moves every pitch of a take. loose shifts the balance between its layers.
   function synth(id,duration,peak,compose,key=1,loose=0){
@@ -1037,6 +1037,88 @@ export function makeSound(cover=[],baking=false,plan={}){
       bow(.02,1,path(0,90,1,8),[[174,.3,1],[297,.24,.8],[560,.14,.5]],path(0,.9,1,0),.5,.8);tail(.08,2.4,1.4,5,.14)
     })
   }
+  function dread(){
+    // A bare foot with more weight than a man, and claws that find the grating.
+    make('tread',5,1.1,.74,({thud,ring,burst,bow,comb,dull},i)=>{
+      thud(0,.8,.7);thud(.07+.02*rand(),.6,1.1);ring(.004,.34,118,52,.6,8,5,.7);burst(.002,.09,260,2600,1.5,5,.002,.5);
+      for(let k=0;k<3;k++){const t=.02+.03*k+.014*rand();ring(t,.07,2300+500*rand(),1700,.16,8,6,.8);burst(t,.012,1400,6400,.5,5,.0003)}
+      bow(.16,.34,path(0,30,1,9),[[205+20*i,.22,1],[377,.16,.7],[811,.08,.5]],path(0,0,.2,.5,1,0),.5,.9);
+      burst(.1,.3,200,1500,.4,3,.05,.5);comb(67,.5,.35);comb(109,.4,.25);dull(4200)
+    },.07,.35);
+    // Breath on the back of the neck: in, a wait, and out through something wet.
+    make('nape',4,2.95,.27,({layer,wet,dull},i)=>{
+      const o={...beasts.reaper,voice:0,air:1,chest:.3,rough:.1,waver:.05,grit:[.5,.7,.35,.6][i],fry:[19,13,31,23][i],size:[.8,.72,.9,.66][i],pitch:48};
+      throat({layer},.03,[1,.8,1.1,.7][i],{...o,size:o.size*1.18,hz:[0,1,1,1.2],open:[0,.2,.7,.6,1,.3],loud:[0,0,.5,.18,.85,.5,1,0]});
+      throat({layer},1.25,[1.4,1.5,1.1,1.55][i],{...o,voice:[.1,.24,.05,.16][i],hz:[0,.9,1,.5],open:[0,.55,.3,.8,1,.1],loud:[0,0,.12,1,.4,.45,.7,.16,1,0]});
+      wet(.9,1.4,8,.24);dull(6500)
+    },.04,.2);
+    // Something runs through a duct, stops to listen, and runs on.
+    make('vent',3,2.6,.34,({chitter,ring,thud,comb,dull},i)=>{
+      for(const [t,len] of [[[0,.8],[1.12,1.1]],[[0,1.5],[1.86,.3]],[[0,.34],[.62,1.6]]][i]){
+        chitter(t,len,[13,17,11][i],25,1.1,1500);
+        for(let x=0;x<len;x+=.1+.06*rand()){thud(t+x,.22,1.25);ring(t+x,.14,440+90*rand(),390,.22,4,5,.5)}
+      }
+      comb(7.3,.6,.5);comb(11.9,.5,.4);comb(89,.4,.3);dull(4300)
+    },.07,.3);
+    // Two voices without a voice. The words were never there.
+    make('hiss',4,2.3,.2,({layer,burst},i)=>{
+      for(const [late,size,g] of [[0,1.15,1],[.31+.07*i,1.4,.38]])for(let t=.04+late;t<1.85;){
+        const len=.07+.15*rand()**1.5;
+        throat({layer},t,len,{...beasts.seer,voice:0,air:1,chest:0,grit:.05,size:size*(1+.06*white()),pitch:120,hz:[0,1,1,1],
+          open:[0,rand(),.5,rand(),1,rand()],loud:[0,0,.25,g*(.5+.5*rand()),.6,g*.3,1,0]});
+        if(rand()<.4)burst(t+len*.9,.08,4300,9800,.5*g,4,.018);
+        t+=len+.02+.05*rand()+(rand()<.28?.2:0)
+      }
+    },0,.1);
+    // The whole weight of something against a shut bulkhead.
+    make('ram',3,3.9,.9,({shock,thud,ring,burst,latch,tail,comb},i)=>{
+      const hz=[58,71,64][i],hits=i===1?[[0,.6],[.47,1]]:[[0,1]];
+      for(const [t,v] of hits){
+        shock(t,2.2*v,.002);thud(t,1.7*v,.45);burst(t,.7,40,1300,2.4*v,5,.001,.7);
+        for(const [m,d,g] of [[1,1.9,.7],[1.58,1.5,.5],[2.41,1.2,.42],[3.9,.8,.25],[6.1,.5,.14]])ring(t,d,hz*m*1.015,hz*m,g*v,4,5,.5);
+        for(let k=0;k<4;k++)latch(t+.05+.06*k+.04*rand(),.3*v/(1+k*.5),.7+.5*rand())
+      }
+      tail(hits.at(-1)[0]+.09,3,1.5,6,.11);comb(131,.45,.3)
+    },.06,.3);
+    // Three claws are drawn along a wall, without hurry.
+    make('claw',3,3.3,.21,({bow,burst,comb,dull},i)=>{
+      for(const [f,g,late] of [[1,1,.05],[1.09,.7,.11],[.93,.6,.02]])
+        bow(late,2.9,path(0,14,.3,46+9*i,.5,17,.8,74,1,30),[[512*f,.016,.7],[1130*f,.022,1],[2090*f,.016,.9],[3710*f,.011,.7]],
+          [path(0,0,.15,.6,.45,.3,.7,1,.97,.9,1,0),path(0,0,.3,.9,.42,.15,.6,.7,.95,1,1,0),path(0,0,.6,.7,.95,1,1,0)][i],1.3*g,1,path(0,.8,.3,1.12,.48,.84,.8,1.3,1,.95));
+      burst(.05,2.8,1500,7000,.1,.5,.4);comb(23,.4,.3);comb(97,.5,.3);dull(5200)
+    },.06,.2);
+    // Somebody was still alive in here.
+    make('cutoff',3,3.7,.34,({layer,snap,wet,thud,tail,comb,dull},i)=>{
+      const o={...beasts.seer,size:[1,1.1,.92][i],grit:.25,fry:26,rough:.06,sub:.05,chest:.3,air:.5,wave:5,waver:.06,voice:.95,pitch:[262,338,204][i]};
+      const n=[1.15,.85,1.4][i],t=.04+n;
+      throat({layer},.04,n,{...o,hz:[0,.7,.25,1.25,.7,1.45,1,1.5],open:[0,.3,.25,.9,1,1],loud:[0,0,.12,.7,.9,1,1,1]});
+      snap(t,.9);snap(t+.05,.6);snap(t+.11,.4);wet(t,.4,9,.6);thud(t+.02,.8,.6);
+      tail(.3,3.1,.8,5,.2);comb(83,.55,.5);comb(139,.5,.4);dull(1800)
+    },0,.1);
+    // A loudspeaker that should have no power.
+    make('radio',3,3,.31,({layer,burst,latch,comb},i)=>{
+      let a=0,b=0,gate=1,tick=0;latch(0,.35,1.3);
+      layer(.02,2.8,(t,p)=>{
+        if(!(tick++%900))gate=rand()<.2?.1:.5+.5*rand();a+=.4*(white()-a);b+=.08*(a-b);
+        return gate*(.24*(a-b)+.05*Math.sign(sin(tau*100*t)))*Math.min(1,(1-p)*12)
+      });
+      for(let t=.3;t<2.3;){
+        const len=.12+.25*rand();
+        throat({layer},t,len,{...beasts.seer,size:1.35,chest:0,voice:.75,air:.5,grit:.6,fry:70,rough:.1,waver:.05,pitch:[108,171,90][i],
+          hz:[0,.9+.3*rand(),1,.7+.4*rand()],open:[0,rand(),.5,rand(),1,rand()],loud:[0,0,.2,1,.8,.7,1,0]});
+        t+=len+(rand()<.3?.27:.04)
+      }
+      for(let k=0;k<6;k++)burst(2.6*rand(),.01,900,8000,1.6,5,.0002);
+      latch(2.84,.3,1.2);comb(4.1,.5,.5);comb(73,.4,.25)
+    },.03,.2);
+    // A small part comes loose and rolls away. Parts do not come loose by themselves.
+    make('loose',3,2.8,.36,({latch,ring,layer,comb},i)=>{
+      const f=[2140,1630,2790][i];let t=0,gap=.36,v=1,ph=0;
+      for(let k=0;k<7;k++){latch(t,.5*v,1.1);ring(t,.28,f*1.01,f,.5*v,5,5,.3);ring(t,.2,f*2.31,f*2.3,.2*v,5,6,.3);t+=gap;gap*=.66;v*=.72}
+      layer(t,1.3,(x,p)=>{ph+=tau*(9+16*p)/rate;return .24*(1-p)**1.4*Math.max(0,sin(ph))**3*(white()*.6+sin(tau*f*.61*x))});
+      comb(61,.4,.3)
+    },.07,.2)
+  }
   function beds(){
     // Independent lengths and phases keep the station from looping in sync.
     for(let k=0;k<3;k++){
@@ -1164,7 +1246,7 @@ export function makeSound(cover=[],baking=false,plan={}){
     };
     downpour=loop('downpour',skyTone);runoff=loop('runoff',background);
     climate();
-    lastAmbient=ctx.currentTime+5
+    lastAmbient=ctx.currentTime+5;nextScare=ctx.currentTime+11
   }
   function climate(){
     if(!downpour||Math.abs(covered-previousRoof)<.01&&precipitation===previousRain)return;
@@ -1205,7 +1287,7 @@ export function makeSound(cover=[],baking=false,plan={}){
   }
   // Build the sound bank in parallel with the geometry and shader work.
   // Environments without Blob workers run the same jobs in short slices.
-  weapons();impacts();marine();ordnance();creatures();accents();works();jobs.push(beds);squall();
+  weapons();impacts();marine();ordnance();creatures();accents();works();jobs.push(beds);squall();dread();
   const run=i=>{
     seed=(Math.imul(i+1,2654435761)^441247821)>>>0;for(let k=0;k<4;k++)rand();
     jobs[i]()
@@ -1439,9 +1521,11 @@ export function makeSound(cover=[],baking=false,plan={}){
   const spatialCap=48,totalCap=56;
   const minimumGap={hit:.037,crit:.038,gib:.043,break:.05,blast:.05,thud:.062,bolt:.026,rupture:.07,geyser:.09,slug:.05,fizz:.05,dry:.9,sear:.2};
   const farOff=new Set(['hammer','valve','chain','creak','drag','wail','knock','howl']);
+  // These belong to the air of the place, and are heard even while the works hold their breath.
+  const uncanny=new Set(['tread','nape','vent','hiss','ram','claw','cutoff','radio','loose']);
   // Metres before a sound starts to fade.
   const reach={blast:12,cannon:12,boom:9,tear:11,seal:8,sunder:9,beam:7,rake:7,geyser:7,spikes:8,firewave:9,gateOpen:9,gateClose:9,gateStop:11,slug:7,fizz:7,
-    hammer:11,valve:11,chain:11,creak:17,drag:20,wail:26,knock:22,howl:20};
+    hammer:11,valve:11,chain:11,creak:17,drag:20,wail:26,knock:22,howl:20,tread:8,nape:3,vent:8,hiss:3,ram:14,claw:6,cutoff:24,radio:8,loose:6};
   function voice(id,p,volume=1,pan=0,delay=0,variation=.057,options=null){
     if(active.size>=(p?spatialCap:totalCap))return null;
     const node=ctx.createBufferSource();node.buffer=clips.get(take(id));
@@ -1457,6 +1541,7 @@ export function makeSound(cover=[],baking=false,plan={}){
     }else node.connect(dry);
     if(id==='thunder')dry.connect(skyTone);
     else if(farOff.has(id))dry.connect(background);
+    else if(uncanny.has(id))dry.connect(airBus);
     else if(spatialVoice?.send)dry.connect(fxBus);
     else{
       dry.connect(fxBus);dry.connect(room.convolution);dry.connect(vault.convolution)
@@ -1572,7 +1657,7 @@ export function makeSound(cover=[],baking=false,plan={}){
       const heard=voice(id,position,(note?.gain??1)*(.9+.1*rand()),0,0,.061);
       if(heard&&note?.tune)heard.node.playbackRate.value*=note.tune
     }
-    if(id==='tear')duck(.2,.24,1.35,.8);
+    if(id==='tear'){lastMove=now;duck(.2,.24,1.35,.8)}
     else if(fxLevel>0&&(id==='shotgun'||id==='boom'||id==='blast'||id==='cannon'))duck(.28,.013,.104,.27);
     else if(fxLevel>0&&id==='plasma')duck(.56,.013,.104,.27)
   }
@@ -1601,9 +1686,95 @@ export function makeSound(cover=[],baking=false,plan={}){
       Math.abs(p.x)<30?{x:side*(21+rand()*6),y:6+rand()*8,z:19*white()}:{x:Math.sign(p.x)*(52+rand()*21),y:6,z:side*15};
     voice(id,source,.85+.15*rand(),0,0,.09)
   }
+  // What follows the player through the empty rooms. Each is a short script that starts out of sight
+  // and says whether it goes on. Most of them end the moment somebody looks.
+  let scare=null,scareAt=0,nextScare=0,lair=null,pace=0,driftX=0,driftZ=0;const tricks=[],cast=[];
+  const facing=()=>Math.atan2(head.fx,head.fz),aside=()=>rand()<.5?-1:1;
+  const around=(turn,far,up=0)=>({x:head.x+sin(turn)*far,y:head.y+up,z:head.z+Math.cos(turn)*far});
+  const seen=(p,limit)=>{
+    const x=p.x-head.x,z=p.z-head.z;
+    return x*head.fx+z*head.fz>limit*(Math.hypot(x,z)*Math.hypot(head.fx,head.fz)||1)
+  };
+  const utter=(id,p,volume=1,options=null)=>{const v=voice(id,p,volume*(.9+.1*rand()),0,0,.05,options);if(v)cast.push(v);return v};
+  function hush(slow=.05){for(const v of cast)if(active.has(v.node)){v.dry.gain.setTargetAtTime(0,ctx.currentTime,slow);v.node.stop(ctx.currentTime+slow*6)}cast.length=0}
+  const scripts={
+    // Steps that keep up. They stop when the player turns round, and one too late when he stops.
+    tread(now){
+      let left=4+3*rand()|0,far=13,next=now,late=false,turn=facing()+Math.PI+.5*white();const ran=pace>3;
+      return t=>{
+        if(t<next)return true;
+        if(pace>3)turn=Math.atan2(-driftX,-driftZ)+.2*white();
+        const p=around(turn,far,-1.5);
+        if(late||seen(p,.3))return false;
+        late=ran&&pace<1.5;utter('tread',p,.75+.25*(1-far/13));
+        far=Math.max(4.5,far-1.5-rand());next=t+(pace>3?.36:.62)*(1+.09*white());
+        return --left>0
+      }
+    },
+    nape(){
+      const from=facing(),turn=from+Math.PI-.65*aside(),p=around(turn,1.4,.05),v=utter('nape',p);
+      return ()=>{
+        Object.assign(p,around(turn,1.4,.05));
+        if(pace>5||Math.cos(facing()-from)<.55){hush(.03);return false}
+        return !!v&&active.has(v.node)
+      }
+    },
+    hiss(){
+      const side=1.8*aside(),p=around(facing()+side,.9,0),v=utter('hiss',p,.85);
+      return ()=>{Object.assign(p,around(facing()+side,.9,0));return !!v&&active.has(v.node)}
+    },
+    vent(now){
+      const turn=facing()+Math.PI/2*aside()+.6*white(),a=around(turn+Math.PI,10,6),b=around(turn,11,6),p={...a},v=utter('vent',p);
+      return t=>{const u=cap((t-now)/2.4);p.x=a.x+(b.x-a.x)*u;p.z=a.z+(b.z-a.z)*u;return !!v&&active.has(v.node)}
+    },
+    claw(now){
+      const turn=facing(),side=aside(),p=around(turn+Math.PI-.5*side,11,.4),v=utter('claw',p);
+      return t=>{
+        const u=cap((t-now)/3);Object.assign(p,around(turn+(Math.PI-.5-.75*u)*side,11-6*u,.4));
+        if(seen(p,.6)){hush(.03);return false}
+        return !!v&&active.has(v.node)
+      }
+    },
+    // The works hold their breath first.
+    ram(now){
+      duck(.1,.3,1.5,1.5);const turn=facing()+Math.PI+1.2*white();
+      return t=>{if(t<now+1.15)return true;utter('ram',around(turn,16,1.5));return false}
+    },
+    cutoff(){utter('cutoff',around(facing()+Math.PI+1.3*white(),30,3));return null},
+    radio(){utter('radio',around(facing()+1.9*aside(),9,4));return null},
+    loose(){utter('loose',around(facing()+Math.PI+.8*white(),7,-1.5));return null}
+  };
+  // These need a player who stands still.
+  const patient=new Set(['nape','loose','radio']);
+  // The next room is not empty. What waits there is heard down the passage before it is seen.
+  function omen(kind,x){lair=kind&&beasts[kind]?{kind,x}:null;if(lair&&ctx)nextScare=Math.min(nextScare,Math.max(scareAt+9,ctx.currentTime+2+1.6*rand()))}
+  function haunt(now){
+    if(scare){
+      if(lastMove>scareAt){hush();scare=null}
+      else if(!scare(now))scare=null;
+      return
+    }
+    if(!airLevel||now-lastMove<(lair?1.8:4))return;
+    if(cast.some(v=>active.has(v.node)))return;
+    if(lair&&Math.abs(head.x-lair.x)<36){
+      const {kind,x}=lair;lair=null;scareAt=now;nextScare=Math.max(nextScare,now+7);
+      utter(kind+'/'+(rand()<.5?'idle':'wind'),{x:x+5*white(),y:.4,z:head.z*.8},.95,{ref:17,lift:beasts[kind].lift,tune:.93});
+      return
+    }
+    if(now<nextScare)return;
+    const fits=id=>pace<3||!patient.has(id);
+    let i=tricks.findIndex(fits);
+    if(i<0){tricks.length=0;for(const id in scripts)tricks.splice(rand()*(tricks.length+1)|0,0,id);i=tricks.findIndex(fits)}
+    scareAt=now;nextScare=now+14+15*rand();lastAmbient=Math.max(lastAmbient,now+4.5+3*rand());
+    cast.length=0;scare=scripts[tricks.splice(i,1)[0]](now)
+  }
   function listener(camera,dt=.016){
     if(!ctx||failed||muted||!camera)return;
     const p=camera.position,{x,y,z,w}=camera.quaternion;
+    if(dt>0){
+      const k=1-Math.exp(-7*dt);driftX+=k*(cap((p.x-head.x)/dt,-40,40)-driftX);driftZ+=k*(cap((p.z-head.z)/dt,-40,40)-driftZ);
+      pace=Math.hypot(driftX,driftZ)
+    }
     Object.assign(head,{x:p.x,y:p.y,z:p.z,fx:-2*(x*z+w*y),fy:-2*(y*z-w*x),fz:2*(x*x+y*y)-1,
       rx:1-2*(y*y+z*z),ry:2*(x*y+w*z),rz:2*(x*z-w*y)});
     const now=ctx.currentTime;
@@ -1630,9 +1801,10 @@ export function makeSound(cover=[],baking=false,plan={}){
     }
     // The last cry fades, and a few seconds later the works answer.
     const calm=now-lastMove>4;if(calm&&!alone)lastAmbient=Math.min(lastAmbient,now+.8+3*rand());alone=calm;
-    if(now>lastAmbient)murmur(p,now)
+    haunt(now);
+    if(now>lastAmbient&&!scare)murmur(p,now)
   }
   function pause(v){muted=!!v;if(!muted)endPreview();gain()}
   function volume(v){if(Number.isFinite(v)){level=cap(v);gain()}}
-  return {start,volume,pause,listener,play,creature,mix,weather,preview,condition,ui};
+  return {start,volume,pause,listener,play,creature,mix,weather,preview,condition,ui,omen};
 }

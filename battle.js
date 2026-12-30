@@ -13,7 +13,7 @@ import {GATE,TEAR,emerge} from 'breach';
 import {floor,move,solid,stations,underpass,aperture,clearance} from 'terrain';
 import {route,sight,groundEffects} from 'tactics';
 const V=T.Vector3,UP=new V(0,1,0),R=Math.random,{min,max,abs,sin,cos,hypot,PI}=Math;
-const waves=['mh','shw','wmh','shwm','twh'];
+const waves=['mh','shw','wmh','shwm','twh'],kinds={m:'reaper',s:'seer',h:'hound',w:'weaver',t:'titan'};
 const intervals=[[4.8],[3.8,4.4],[3.6,4.1],[3.2,3.4,4.3],[5.3,6.2]];
 // Circles that cover the drawn body: distance ahead of the feet, then radius. Measured on the
 // skin in motion. The narrowest passage between machines is 3.06 m, so none is wider than 1.5.
@@ -144,7 +144,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
  let spawnAt=0,spawned=0,clock=0,checkpoint={},dx=0,dy=0,slow=0,fire=false,skill=1;
  function clearInputs(){for(let k in keys)keys[k]=false;fire=false;dx=dy=0}
  function destroy(a,i){let e=a[i];if(e.rig){scene.remove(e.rig.root,e.shade);e.rig.dispose()}else scene.remove(e.mesh);a.splice(i,1)}
- function cleanup(){rope.clear();snd.condition(100);for(let a of [enemies,bolts,supplies])while(a.length)destroy(a,0);fx.clear();zones.clear();vessels.reset();clearInputs();gun.reset();lights.muzzle.intensity=lights.flash.intensity=0;calm()}
+ function cleanup(){rope.clear();snd.condition(100);snd.omen?.();for(let a of [enemies,bolts,supplies])while(a.length)destroy(a,0);fx.clear();zones.clear();vessels.reset();clearInputs();gun.reset();lights.muzzle.intensity=lights.flash.intensity=0;calm()}
  function drop(type,x,z,y){
    const h=groundHeight(x,z,y??0),lift=pickupLift(type,x,z);
    const mesh=fx.supply(type,new V(x,h+lift,z));
@@ -175,8 +175,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end){
    slow=0;begin(num);look(0)
  }
  function spawn(code){
-  const flying=code==='s',boss=code==='t',hound=code==='h',weaver=code==='w';
-  const kind=boss?'titan':flying?'seer':hound?'hound':weaver?'weaver':'reaper';
+  const flying=code==='s',boss=code==='t',hound=code==='h',weaver=code==='w',kind=kinds[code];
   const rig=createDemon(kind,(spawned-1+s.stage)%3),pos=rig.root.position,center=s.lock;
   const body=boss?1.15:flying?.68:hound?.87:weaver?1.03:.69, stride=boss?2.44:hound?1.25:weaver?1.12:1.78;
   // Prefer sightlines with a distant fallback so no unit spawns inside a tank or bay.
@@ -1042,7 +1041,7 @@ function enemy(e,dt){
     while(bolts.length)destroy(bolts,0);
     if(s.stage===4){s.alive=false;snd.play('victory');end(true);return}
     s.travel=true;s.danger=0;s.wing=Math.sign(stations[s.stage+1]||stations[s.stage]);gateEvent(s.wing,true);s.lock=null;s.ammo=min(24,s.ammo+8);s.charge=100;
-    zones.clear();calm();s.venom=0;snd.play('clear')
+    zones.clear();calm();s.venom=0;snd.play('clear');snd.omen?.(kinds[waves[s.stage+1][0]],stations[s.stage+1])
    }
  }
  function advance(dt){

@@ -418,6 +418,7 @@ async function main(){
  await require('./tools/seer-test.cjs')(M,g);
  await require('./tools/breach-test.cjs')(M,g);
  require('./tools/ground-test.cjs')(M,m,g);
+ await require('./tools/scare-test.cjs')();
  console.log(audio.length+' synthesized sources / '+count+' valid samples');
 
 }
