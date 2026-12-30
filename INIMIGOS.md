@@ -84,6 +84,7 @@ As propostas de feixe do Seer, canhão do Warden e estilhaços do Reaper foram l
 | 12. Portal de chegada | O ar rasga, costelas saem da fenda e a forçam a abrir, tendões arrebentam e o bicho vem andando por um túnel de carne até sair coberto de sangue. Leva de 1,9 s (Hound) a 3,7 s (Warden). Jogado em 29/12/2026. Na `main`. |
 | 13. Vozes e sons | Cada espécie tem voz própria. O bicho não grita mais a cada gesto: só nos golpes pesados e de vez em quando nos outros, um de cada vez. Quase todo som tem várias versões. Jogado em 29/12/2026. Na `main`. |
 | 14. Corpo fora das máquinas | Cada bicho mantém distância conforme o tamanho do corpo desenhado, sem mudar ataques nem dano. Um braço do Warden ainda pode entrar em uma máquina de vez em quando. Na `main`. |
+| 15. Aviso da próxima sala | Entre uma sala e outra, o primeiro bicho da próxima onda é ouvido antes de aparecer. Nas pausas, sustos só de som tocam fora da vista. Nenhum ataque muda. Jogado em 30/12/2026. Na `main`. |
 
 Cada inimigo passa por prévia no cenário escuro antes de publicar.
 
