@@ -367,18 +367,29 @@ async function main(){
  }
  console.log('120,000 randomized capsule steps, overlaps:',fails);
  assert.equal(fails,0);
- const audio=M.sound.makeSound([],true).waves;
+ const audio=M.sound.makeSound([],true).waves,takes=new Map();
+ for(const [id] of audio)if(id)takes.set(id.split('~')[0],1+(takes.get(id.split('~')[0])||0));
  let count=0;
  for(const [id,channels] of audio)for(const ch of channels){
    let peak=0;
    for(let i=0;i<ch.length;i++)peak=Math.max(peak,Math.abs(ch[i]));
    assert(peak>0&&Number.isFinite(peak),'Invalid clip '+id);count+=ch.length
  }
- for(const id of ['rupture','clamp','hook','unhook','dryHook','flux','pulse','airway'])assert(audio.some(([a])=>a===id),id);
+ // Every sound the game asks for by name has to be in the bank, and so does what this run asked for.
+ for(const file of ['battle.js','tactics.js','tether.js','game.js'])
+   for(const [,call] of fs.readFileSync(file,'utf8').matchAll(/(?:snd|sound)\.(?:play|ui)\(([^;]*?)[,;)]/g))
+     for(const [,id] of call.matchAll(/'([a-zA-Z]+)'/g))if(!['pause','close','quit'].includes(id))assert(takes.has(id),file+' '+id);
+ for(const id of played)assert(takes.has(id),'played '+id);
+ for(const id of ['hit','crit'])for(const skin of ['','Shell','Plate'])assert(takes.get(id+skin)>1,id+skin);
  for(const k of ['reaper','seer','hound','weaver','titan'])
    for(const cue of ['death','spawn','pain','wind','strike','stagger','idle','step','guard'])
-     assert.equal(audio.filter(([id])=>id?.startsWith(k+'/'+cue+'/')).length,4,k+' '+cue);
- assert(audio.some(([id])=>id==='knees'));
+     if(k+cue!=='seerstep')assert(takes.get(k+'/'+cue)>2,k+' '+cue);
+ // Two threads split the work. Together they have to make the same bank, sample by sample.
+ const print=([id,[a]])=>id+' '+a.length+' '+a[a.length>>1]+' '+a[a.length>>2];
+ const halves=[0,1].flatMap(share=>M.sound.makeSound([],true,{share,crew:2}).waves);
+ assert.deepEqual(halves.map(print).sort(),audio.map(print).sort());
+ const small=M.sound.makeSound([],true,{lean:true}).waves;
+ assert(small.length<audio.length);for(const id of takes.keys())assert(small.some(([a])=>a===id),'lean '+id);
  await require('./tools/reaper-test.cjs')(M,g,snd);
  await require('./tools/warden-test.cjs')(M,g,fx);
  await require('./tools/weaver-test.cjs')(M,g);

@@ -2,7 +2,7 @@
 // The export below exists in the test module only. No audio assets are read.
 const {chromium}=require('playwright'),fs=require('node:fs'),assert=require('node:assert/strict');
 const audio=fs.readFileSync('sound.js','utf8').replace('return {start,volume,pause,',
- 'return {diagnostics:{clips,choose,emitters,active,absorption,actors,get pending(){return !!worker},jobs},start,volume,pause,');
+ 'return {diagnostics:{clips,take,calls,gestures,emitters,active,absorption,actors,get pending(){return hands.size>0},get left(){return left.length},get yard(){return gameplay?gameplay.gain.value:-1}},start,volume,pause,');
 fs.mkdirSync('work',{recursive:true});
 (async()=>{
  const browser=await chromium.launch({channel:process.env.QA_BROWSER||'chrome',headless:true});
@@ -13,6 +13,18 @@ fs.mkdirSync('work',{recursive:true});
    const result=await p.evaluate(async ({source,noWorker})=>{
      if(noWorker)window.Worker=undefined;
      const {makeSound}=await import(source);
+     const check=(ok,what)=>{if(!ok)throw Error(what)};
+     if(noWorker){
+       // A menu button wakes the audio and nothing else.
+       const menu=makeSound([]);menu.ui('uiMove');check(menu.diagnostics.yard===-1,'Sound before the first press');
+       menu.ui('uiPress');check(menu.diagnostics.yard===0,'The yard plays behind the menu');
+     }else{
+       // A run started before the bank is ready gets its sound as soon as it is.
+       const early=makeSound([]);early.start();check(early.diagnostics.pending&&early.diagnostics.yard===-1,'Bank ready too soon to test');
+       for(let i=0;i<900&&early.diagnostics.pending;i++)await new Promise(done=>setTimeout(done,20));
+       check(early.diagnostics.yard===1,'Early start lost its sound');
+       early.play('hit');check(early.diagnostics.active.size===1,'Early start is silent');
+     }
      const rate=32000,seconds=33,ctx=new OfflineAudioContext(2,rate*seconds,rate);
      const resume=ctx.resume.bind(ctx);
      window.AudioContext=function(){ctx.resume=async()=>{};return ctx};
@@ -21,22 +33,24 @@ fs.mkdirSync('work',{recursive:true});
      const background=snd.diagnostics.pending;
      if(background===noWorker)throw Error('Unexpected worker status');
      while(snd.diagnostics.pending&&performance.now()-start<15000)await new Promise(done=>setTimeout(done,20));
-     if(background&&snd.diagnostics.jobs.length)throw Error('Background bank generation failed');
+     if(background&&snd.diagnostics.left)throw Error('Background bank generation failed');
      const readyMs=performance.now()-start;
      snd.mix(1,0);snd.volume(.78);snd.start();ctx.resume=resume;snd.listener(cam);
      const startMs=performance.now()-start-readyMs;
-     const {clips,choose,emitters,active,absorption}=snd.diagnostics;
+     const {clips,take,emitters,active,absorption}=snd.diagnostics;
      const kinds=['reaper','seer','titan','hound','weaver'],cues=['spawn','idle','step','wind','strike','pain','stagger','death','guard'];
-     const gestures=['sweep','leap','charge','volley','hex','slam','guard'];
-     const keys=kinds.flatMap(kind=>cues.map(cue=>[kind+'/'+cue+'/',4]))
-       .concat(gestures.flatMap(action=>['wind','strike'].map(cue=>[action+':'+cue+':',3])));
-     const check=(ok,what)=>{if(!ok)throw Error(what)};
+     // The Seer flies and has no footfall. The cannon only warns: its shot is a sound of its own.
+     const count=key=>{let n=0;while(clips.has(n?key+'~'+n:key))n++;return n};
+     const keys=kinds.flatMap(kind=>cues.map(cue=>kind+'/'+cue)).filter(key=>key!=='seer/step')
+       .concat(['sweep','leap','charge','volley','hex','slam','sunder','guard'].flatMap(action=>[action+':wind',action+':strike']),'cannon:wind')
+       .map(key=>[key,count(key)]);
      const traits={},hashes=new Set();
      let samples=0,minimum=1,maximum=0,lowest=1,highest=0;
      for(const [key,n] of keys){
+       check(n>2,'Too few takes '+key);
        const rms=[],bass=[],air=[];
        for(let j=0;j<n;j++){
-         const buffer=clips.get(key+j);
+         const buffer=clips.get(j?key+'~'+j:key);
          check(!!buffer,'Missing '+key+j);
          const data=buffer.getChannelData(0);
          let peak=0,power=0,sub=0,top=0,low=0,prev=0,hash=0;
@@ -60,7 +74,7 @@ fs.mkdirSync('work',{recursive:true});
        for(let bag=0;bag<4;bag++){
          const heard=new Set();
          for(let i=0;i<n;i++){
-           const clip=choose(key,n);
+           const clip=take(key);
            check(!heard.has(clip)&&clip!==last&&clips.has(clip),'Bad shuffle '+key);
            heard.add(clip);last=clip;
          }
@@ -139,11 +153,11 @@ fs.mkdirSync('work',{recursive:true});
    console.log(stats);
    assert.deepEqual(errors,[]);
    const [a,b,c,d]=stats.direct;
-   assert(stats.count===222&&stats.stopped);
+   assert(stats.count>240&&stats.stopped);
    assert(a.gain>b.gain&&b.gain>c.gain&&c.gain>3*d.gain&&c.cutoff>1.7*d.cutoff);
    assert(c.wet/c.gain>2*a.wet/a.gain&&stats.mix.peak<=1);
    assert(stats.pan[0].left>1.3*stats.pan[0].right&&stats.pan[1].right>1.3*stats.pan[1].left);
-   assert(traits['titan/spawn/'].bass>traits['seer/spawn/'].bass);
+   assert(traits['titan/spawn'].bass>traits['seer/spawn'].bass);
    console.log('Verified unique clips, shuffle, spatial falloff, cover, attack cooldown, stereo delivery and levels.');
  }finally{await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});

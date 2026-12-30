@@ -24,7 +24,7 @@ const progress=async phase=>{
   $('phase').textContent=phase;
   await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))
 };
-const snd=makeSound(boxes),preparingAA=device.handheld?null:clarity(canvas);
+const snd=makeSound(boxes,false,{lean:device.handheld}),preparingAA=device.handheld?null:clarity(canvas);
 await progress('FORGING STEEL');
 const m=finishes(r);sc.userData.field=m.field;
 await progress("BUILDING THE FOUNDRY");
@@ -114,6 +114,12 @@ function popup(controls){
 }
 $('controls').onclick=()=>popup(true);$('settings').onclick=()=>popup(false);$('close').onclick=()=>modal.hidden=true;
 modal.onclick=e=>{if(e.target===modal)modal.hidden=true};
+// The menu answers. Start has a sound of its own, in start().
+let touched=null;
+for(const box of [menu,modal]){
+ box.addEventListener('pointerover',e=>{const b=e.target.closest?.('button');if(b&&b!==touched)snd.ui('uiMove');touched=b});
+ box.addEventListener('click',e=>{const b=e.target.closest?.('button');if(b&&b.id!=='start')snd.ui(b.id==='close'||b.id==='quit'?'uiBack':'uiPress')},true)
+}
 function scar(){
  let d='',seed=31,rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
  for(let i=0;i<2200;i++){
@@ -146,7 +152,7 @@ if(!document.fullscreenEnabled)$('full').hidden=true;
 document.addEventListener('fullscreenchange',()=>{if(device.handheld&&!document.fullscreenElement&&state==='play')showMenu('pause')});
 function start(){
  if(state==='play'||!modal.hidden)return;
- let prevState=state;finale=0;nextDue=0;state='play';if(device.touch){if(device.handheld)immerse()}else lock();pace.reset();snd.start();snd.pause(false);volume();
+ let prevState=state;finale=0;nextDue=0;state='play';if(device.touch){if(device.handheld)immerse()}else lock();pace.reset();snd.start();snd.pause(false);volume();snd.ui(prevState==='pause'?'uiPress':'uiStart');
  document.body.dataset.mode='play';
  if(prevState!=='pause')game.reset(prevState==='dead',hard);
  menu.hidden=$('shade').hidden=true;document.activeElement?.blur();canvas.style.cursor='crosshair';
