@@ -4,7 +4,7 @@ import {agedMetal,chamferBox,share} from 'terrain';
 import {castings} from 'architecture';
 import {fleshMaterial,carrion} from 'storm';
 import {blight} from 'blight';
-import {YARD,STORE,QUARTERS,HALL,NEST,CISTERN,MESS,rng,roomAt} from 'atlas';
+import {YARD,STORE,QUARTERS,HALL,NEST,CISTERN,MESS,rng,roomAt,slide,shift,inside,drawn,drawnSolids} from 'atlas';
 import {makeLoose} from 'loose';
 import {litter} from 'collision';
 import {MARK,surface,piece,markMaterial,shadeMaterial,plain,noise3,tube,sheet,bag,weld} from 'props';
@@ -20,21 +20,21 @@ export function makeRooms(scene,m,pics,plan){
  for(const id of ['black','dark','steel','trim','paint','rust','deck'])mats[id]=agedMetal(m[id],m.field,id==='deck');
  const photo=(id,name,o)=>mats[id]=surface(m,pics,name,{box:true,...o});
  // Every room has its own skin, and under each skin the older one that shows where it broke.
- photo('wall','concrete_wall_008',{gain:1.25,span:4.6,tint:0xe6ded0,grime:1.05,lift:1.3,under:{name:'brick',span:1.84,tint:0xa8948a,gone:.36,fade:.45}});
+ photo('wall','concrete_wall_008',{gain:1.25,span:4.6,tint:0xe6ded0,grime:1.05,lift:1.3,under:{name:'damaged_concrete_floor',span:3.6,tint:0xb4aca0,gone:.02,low:.16}});
  photo('peel','plaster',{span:2.6,tint:0xd8c9a6,grime:1.0,lift:1.2,gain:1.15,under:{name:'cracked_concrete_wall',span:3.1,gone:.50,tint:0xd8d0c4}});
  photo('pier','cracked_concrete_wall',{span:3.1,tint:0xd2cabd,grime:1.1,lift:1.35});
  photo('slab','damaged_concrete_floor',{span:3.6,tint:0xe0d6c8,grime:.8,wet:.55,lift:1.2});
  photo('tile','dirty_tiles',{span:2.7,tint:0xe4d8d0,grime:.7,wet:.45,fade:.80,lift:1.15,under:{name:'damaged_concrete_floor',span:3.6,gone:.24,low:0}});
- photo('tileWall','dirty_tiles',{span:2.7,tint:0xf2fff2,grime:.72,fade:.96,lift:1.6,gain:2.5,under:{name:'cracked_concrete_wall',span:3.1,tint:0xd2c6b6,gone:.42,low:.18}});
- photo('ward','plaster',{span:2.6,tint:0xb6cbb4,grime:1.0,lift:1.2,gain:1.2,under:{name:'brick',span:1.84,tint:0xa08c82,gone:.34,low:0,fade:.45}});
+ photo('tileWall','dirty_tiles',{span:2.7,tint:0xf2fff2,grime:.72,fade:.96,lift:1.6,gain:2.5,under:{name:'cracked_concrete_wall',span:3.1,tint:0xd2c6b6,gone:.05,low:.12}});
+ photo('ward','plaster',{span:2.6,tint:0xb6cbb4,grime:1.0,lift:1.2,gain:1.2,under:{name:'cracked_concrete_wall',span:3.1,tint:0xbcb4a6,gone:.06,low:0}});
  photo('plate','green_metal_rust',{span:2.3,tint:0xe0e6dc,grime:1.15,fade:.45,lift:1.3});
  photo('sheet','sheet',{span:1.22,tint:0xd4d8d2,grime:1.1,fade:.18,lift:1.0,gain:1.1});
  photo('gridiron','metal_grate_rusty',{span:1.25,tint:0xc8c0b8,grime:.8,wet:.5,fade:.82,lift:1.2});
- photo('brick','brick',{span:1.84,tint:0xa89186,grime:1.15,fade:.42,lift:1.35,gain:1.15,under:{name:'plaster',span:2.6,tint:0x9fa694,gone:.22,low:-.3,gain:.8}});
+ photo('brick','brick',{span:1.84,tint:0xa89186,grime:1.15,fade:.42,lift:1.35,gain:1.15,under:{name:'broken_brick_wall',span:2.0,tint:0xa8988e,gone:.05,low:.05,gain:1.1}});
  photo('vault','brick',{span:1.84,tint:0x8f8078,grime:1.2,fade:.55,lift:1.3,gain:.95});
- photo('metro','metro',{span:1.2,tint:0xf4f3e8,grime:.55,fade:.40,lift:1.1,gain:2.3,under:{name:'cracked_concrete_wall',span:3.1,tint:0xcabfae,gone:.16,low:.06}});
- photo('cream','plaster',{span:2.6,tint:0xe8dcb8,grime:.85,fade:.2,lift:1.2,gain:1.45,under:{name:'brick',span:1.84,tint:0xa08c82,gone:.20,low:-.1,fade:.45}});
- photo('oxide','plaster',{span:2.6,tint:0x7f9a86,grime:.9,fade:.0,lift:1.2,gain:.95,under:{name:'cracked_concrete_wall',span:3.1,tint:0xd0c4b4,gone:.44,low:.2}});
+ photo('metro','metro',{span:1.2,tint:0xf4f3e8,grime:.55,fade:.40,lift:1.1,gain:2.3,under:{name:'cracked_concrete_wall',span:3.1,tint:0xcabfae,gone:.04,low:.06}});
+ photo('cream','plaster',{span:2.6,tint:0xe8dcb8,grime:.85,fade:.2,lift:1.2,gain:1.45,under:{name:'cracked_concrete_wall',span:3.1,tint:0xbcb09c,gone:.05,low:-.05}});
+ photo('oxide','plaster',{span:2.6,tint:0x7f9a86,grime:.9,fade:.0,lift:1.2,gain:.95,under:{name:'cracked_concrete_wall',span:3.1,tint:0xc8bca8,gone:.05,low:.14}});
  // The second lot: walls that were hit, plates that rusted through, and what water does in a cellar.
  photo('rebar','rebar_reinforced_concrete',{span:2.6,tint:0xc8c2ba,grime:.85,fade:.72,lift:1.35,gain:1.45});
  photo('ruin','broken_brick_wall',{span:2.0,tint:0xa8988e,grime:.85,fade:.5,lift:1.25,gain:1.45});
@@ -54,7 +54,7 @@ export function makeRooms(scene,m,pics,plan){
  const skinOf=name=>{const {mat}=get(name),lamp=/^(tube|hanglamp|walllamp)/.test(name),key=mat+lamp;if(!skins.has(key))skins.set(key,surface(m,pics,mat,{grime:.8,fade:.4,tint:0xa09c96,...stuff[mat],glow:lamp}));return skins.get(key)};
  const pipeSkin=surface(m,pics,'green_metal_rust',{tint:0x8b8781,grime:1.1,fade:.8,lift:1}),rubber=plain(m,0x0b0b0c,.52,{bump:.0012,name:'Rubber'}),vinyl=plain(m,0x141715,.34,{bump:.0016,name:'Vinyl'});
  const cloth=plain(m,0x3a332a,.94,{bump:.0035,scale:2.2,name:'Cloth'}),copper=plain(m,0x7a3f22,.42,{metal:.8,name:'Copper'}),pit=new T.MeshBasicMaterial({color:0x010101});
- const flesh=fleshMaterial(m),marks=markMaterial(pics),shade=shadeMaterial(),cast=castings(m),glass=new T.MeshBasicMaterial({color:0xffffff});
+ const flesh=fleshMaterial(m,true),hung_=fleshMaterial(m),marks=markMaterial(pics),shade=shadeMaterial(),cast=castings(m),glass=new T.MeshBasicMaterial({color:0xffffff});
  drown(marks);
  const loose={pipe:pipeSkin,rubber,vinyl,cloth,copper,flesh};
 
@@ -70,9 +70,26 @@ export function makeRooms(scene,m,pics,plan){
  const shapeOf=name=>own_[name]?own_[name][0]:get(name).geometry;
  // ---- Lists per room, turned into meshes at the end ---------------------------------------------
  const lots=new Map(),geos=new Map(),lamps=plan.lamps,fixtures=[],loose_=makeLoose();let own=STORE,base=0,tag='';
+ // The rooms are written the size they were first drawn. `warping` is on while one of them is being filled:
+ // everything that leaves a hand then moves out past the cuts of the atlas, a long thing that crosses a cut
+ // grows by as much, and whatever stands at a machine goes with the machine. `rigid` keeps a group together.
+ const was=new Map([...plan.rooms.keys()].map(k=>[k,drawn(k,plan)]));let warping=false,hold=null;
+ const here=()=>warping?was.get(own):plan.rooms.get(own),away=(x,z,y=0,u=0,v=0)=>!warping?[0,0]:hold||shift(own,x,z,y-was.get(own).y,u,v);
+ const real=fn=>{const w=warping,h=hold;warping=false;hold=null;const out=fn();warping=w;hold=h;return out};
+ const rigid=(x,z,fn)=>{if(!warping||hold)return fn();hold=shift(own,x,z);const out=fn();hold=null;return out};
+ const moved=([x,y,z])=>{const [u,v]=away(x,z,y);return [x+u,y,z+v]};
+ function carry(kind,matrix){
+   if(!warping)return matrix;
+   const e=matrix.elements,x=e[12],z=e[14],y=e[13]-was.get(own).y,u=(abs(e[0])+abs(e[4])+abs(e[8]))/2,v=(abs(e[2])+abs(e[6])+abs(e[10]))/2;
+   if(!hold&&(kind==='box'&&max(u,v)>1.2||kind==='edge')&&!inside(own,x,z,y,u,v)){
+     const a=slide(own,x-u,z)[0],b=slide(own,x+u,z)[0],c=slide(own,x,z-v)[1],d=slide(own,x,z+v)[1],f=u>.6?1+(b-a)/(2*u):1,g=v>.6?1+(d-c)/(2*v):1,[p,q]=slide(own,x,z);
+     for(const i of [0,4,8]){e[i]*=f;e[i+2]*=g}e[12]+=f!==1?(a+b)/2:p;e[14]+=g!==1?(c+d)/2:q;return matrix
+   }
+   const [p,q]=hold||shift(own,x,z,y,kind==='box'?u:0,kind==='box'?v:0);e[12]+=p;e[14]+=q;return matrix
+ }
  const euler=new T.Euler(0,0,0,'YXZ'),scale=new V(),lay=(x,y,z,rx,ry,rz,w,h,d)=>new T.Matrix4().makeRotationFromEuler(euler.set(rx,ry,rz)).scale(scale.set(w,h,d)).setPosition(x,y,z);
- const add=(kind,id,matrix,color)=>{const key=own+'|'+kind+'|'+id+'|'+tag;if(!lots.has(key))lots.set(key,[]);lots.get(key).push([matrix,color])};
- const room=k=>{own=k;base=plan.rooms.get(k).y/8;return plan.rooms.get(k)};
+ const add=(kind,id,matrix,color)=>{carry(kind,matrix);const key=own+'|'+kind+'|'+id+'|'+tag;if(!lots.has(key))lots.set(key,[]);lots.get(key).push([matrix,color])};
+ const room=k=>{own=k;base=plan.rooms.get(k).y/8;warping=k!==YARD;return was.get(k)};
  let gore=0;
  const box=(id,x,y,z,w,h,d,{ry=0,rx=0,rz=0,k=1,g=gore}={})=>add('box',id,lay(x,y,z,rx,ry,rz,w,h,d),pics_[id]?[k,base,g]:[k,k,k]);
  const pics_=Object.fromEntries(['wall','peel','pier','slab','tile','tileWall','ward','plate','sheet','gridiron','brick','vault','metro','cream','oxide','rebar','ruin','flake','panel','lattice','flag','moss','shutter'].map(k=>[k,1]));
@@ -80,10 +97,11 @@ export function makeRooms(scene,m,pics,plan){
  // The same piece lying on its side: `y` is what it lies on, and its lowest corner is brought down to it.
  const low=new V(),laid=(name,x,y,z,ry,s,o={})=>{const g=get(name).geometry.attributes.position,m=lay(0,0,0,o.rx||0,ry,o.rz||0,s,s,s);let h=1e9;for(let i=0;i<g.count;i+=2){low.fromBufferAttribute(g,i).applyMatrix4(m);if(low.y<h)h=low.y}prop(name,x,y-h-.004,z,ry,s,o)};
  // Something nobody fixed to the floor. It is let go at the given height and lies where it falls.
- const free=(name,x,y,z,ry=0,s=1,{rx=0,rz=0,k=.82+.3*R(),g=gore*.8}={})=>loose_.add(own,name,shapeOf(name),new V(x,y+.02,z),new T.Euler(rx,ry,rz,'YXZ'),s,own_[name]?[k,k*(1-.45*g),k*(1-.5*g)]:[k,base,g]);
+ const free=(name,x,y,z,ry=0,s=1,{rx=0,rz=0,k=.82+.3*R(),g=gore*.8}={})=>loose_.add(own,name,shapeOf(name),new V(...moved([x,y+.02,z])),new T.Euler(rx,ry,rz,'YXZ'),s,own_[name]?[k,k*(1-.45*g),k*(1-.5*g)]:[k,base,g]);
  const cyl=(id,x,y,z,r,long,rx=0,ry=0,rz=0,k=1)=>add('rod',id,lay(x,y,z,rx,ry,rz,r,long,r),[k,k,k]);
  // `face` is 'up', 'down', or the heading of a wall.
  const mark=(id,x,y,z,face,w,h=w,spin=0,power=1,tone=1)=>{
+   if(warping){const [a,,b]=moved([x,y,z]);return real(()=>mark(id,a,y,b,face,w,h,spin,power,tone))}
    // Pools belong to the liquid on the floors. The rest is dry and stays a picture.
    if(face==='up'&&(id===MARK.pool||id===MARK.spill)&&abs(y-plan.rooms.get(own).y)<.13){gore_.past(own,x,z,w*.30,h*.30,spin,.55+.45*power);return}
    if(id>=MARK.shots&&id<=MARK.rage)tone*=.6;else if(id===MARK.drag||id===MARK.crawl||id===MARK.hands||id===MARK.steps)tone*=.46;else if(id===MARK.wall||id===MARK.spray)tone*=.62;
@@ -91,9 +109,9 @@ export function makeRooms(scene,m,pics,plan){
    euler.order='YXZ';q.scale(scale.set(w,h,1)).setPosition(x+(flat?0:sin(a)*e),y+(face==='up'?e:face==='down'?-e:0),z+(flat?0:cos(a)*e));add('mark','m',q,[id/16+.001,power,tone])
  };
  const blob=(x,y,z,w,d=w,ry=0)=>add('blob','b',new T.Matrix4().makeRotationFromEuler(euler.set(-PI/2,ry,0)).scale(scale.set(w,d,1)).setPosition(x,y+.006,z),[1,1,1]);
- const geo=(id,g)=>{const key=own+'|'+id;if(!geos.has(key))geos.set(key,[]);geos.get(key).push(g)};
- const lamp=o=>{const i=lamps.length;lamps.push({fault:0,cone:0,reach:15,k:own,...o});return i};
- const lit=(i,kind,id,matrix)=>{fixtures.push([i,own,kind,id,matrix])};
+ const geo=(id,g)=>{if(warping){g.computeBoundingBox();const {min:a,max:b}=g.boundingBox,[u,v]=away((a.x+b.x)/2,(a.z+b.z)/2,a.y);g.translate(u,0,v)}const key=own+'|'+id;if(!geos.has(key))geos.set(key,[]);geos.get(key).push(g)};
+ const lamp=o=>{const i=lamps.length,[x,,z]=moved([o.x,o.y,o.z]);lamps.push({fault:0,cone:0,reach:15,k:own,...o,x,z});return i};
+ const lit=(i,kind,id,matrix)=>{fixtures.push([i,own,kind,id,carry('prop',matrix)])};
  let failing=0;for(const l of cast.lamps){const [x,y,z,tone,power,reach,was,cone]=l,fault=was===2?2:was===1&&!failing++?1:0;own=YARD;lamp({x,y,z,tone,power,reach,fault,cone,cast:1+cast.all.indexOf(l)})}
 
  // ---- Shell --------------------------------------------------------------------------------------
@@ -128,10 +146,10 @@ export function makeRooms(scene,m,pics,plan){
  };
  // Three rules keep the rooms together. What hangs reaches the ceiling, what runs along a wall is held by
  // it, and the end of a cable is fixed to something.
- const ceiling=()=>{const r=plan.rooms.get(own);return r.y+r.head};
+ const ceiling=()=>{const r=here();return r.y+r.head};
  // The nearest face of the room: which way it lies and how far. Openings do not count.
  function nearest(x,y,z){
-   const r=plan.rooms.get(own);let best=[0,1,0,r.y+r.head-y];
+   const r=here();let best=[0,1,0,r.y+r.head-y];
    for(const [dx,dz] of SIDES){const d=dx?r.hx-(x-r.x)*dx:r.hz-(z-r.z)*dz;if(d<best[3]&&!r.doors.some(o=>o.across===!!dx&&(dx?o.x-r.x:o.z-r.z)*(dx+dz)>0&&y<o.top+.3&&(dx?z>o.z0-.3&&z<o.z1+.3:x>o.x0-.3&&x<o.x1+.3)))best=[dx,0,dz,d]}
    return best
  }
@@ -139,9 +157,10 @@ export function makeRooms(scene,m,pics,plan){
  const ends=new Map(),fixed=p=>{const k=p.join();if(ends.has(k))return ends.get(k);const [dx,dy,dz,d]=nearest(...p),q=d<.62?[p[0]+dx*(d+.01),p[1]+dy*(d+.01),p[2]+dz*(d+.01)]:p;ends.set(k,q);
    // Too far below the ceiling to be fixed to it, too high to stand on anything: it hangs from a strap.
    if(q===p&&ceiling()-p[1]<1.75)strap(p[0],p[1]-.02,p[2],.022);return q};
- const sag=(a,b,drop,r,id='rubber',steps=18)=>{a=fixed(a);b=fixed(b);const p=[];for(let i=0;i<=6;i++){const t=i/6;p.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t-drop*4*t*(1-t)+swing(.02),a[2]+(b[2]-a[2])*t])}geo(id,tube(p,r,steps,6))};
+ const sag=(a,b,drop,r,id='rubber',steps=18)=>{if(warping){const p=moved(a),q=moved(b);return real(()=>sag(p,q,drop,r,id,steps))}a=fixed(a);b=fixed(b);const p=[];for(let i=0;i<=6;i++){const t=i/6;p.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t-drop*4*t*(1-t)+swing(.02),a[2]+(b[2]-a[2])*t])}geo(id,tube(p,r,steps,6))};
  // A pipe along a list of corners, with a collar at every joint.
  function pipe(points,r,id='pipe'){
+   if(warping){const p=points.map(moved);return real(()=>pipe(p,r,id))}
    for(let i=1;i<points.length;i++){
      const a=new V(...points[i-1]),b=new V(...points[i]),d=b.clone().sub(a),l=d.length();
      geo(id,tube([a,a.clone().lerp(b,.33),a.clone().lerp(b,.66),b],r,2,12));
@@ -150,14 +169,17 @@ export function makeRooms(scene,m,pics,plan){
      for(let t=.35;t<l;t+=2.4){ring(t,1.22,.09);grip(t)}ring(0,1.12,r*2);ring(l,1.12,r*2)
    }
  }
- const torn=(x,y,z,n=5)=>{const e=ends.get([x,y,z].join());if(e)[x,y,z]=e;for(let i=0;i<n;i++){const a=R()*TAU,l=.10+.16*R();geo(i%3?'copper':'rubber',tube([[x,y,z],[x+cos(a)*l*.4,y-l*.5,z+sin(a)*l*.4],[x+cos(a)*l,y-l*(.6+.8*R()),z+sin(a)*l]],.0065,5,4))}};
+ const torn=(x,y,z,n=5)=>{if(warping){const p=moved([x,y,z]);return real(()=>torn(...p,n))}const e=ends.get([x,y,z].join());if(e)[x,y,z]=e;for(let i=0;i<n;i++){const a=R()*TAU,l=.10+.16*R();geo(i%3?'copper':'rubber',tube([[x,y,z],[x+cos(a)*l*.4,y-l*.5,z+sin(a)*l*.4],[x+cos(a)*l,y-l*(.6+.8*R()),z+sin(a)*l]],.0065,5,4))}};
  // Loose bits: plaster, glass and spent cases. Small, flat, and everywhere people fought.
- const rubble=(x,z,y,n,wide)=>{for(let i=0;i<n;i++){const a=R()*TAU,l=wide*R()**.7,s=.03+.15*R()**3;box(R()<.7?'peel':'slab',x+cos(a)*l,y+s*.22,z+sin(a)*l,s*(1+R()),s*.5,s*(.7+R()),{ry:R()*3,rx:swing(.4),rz:swing(.4),g:0,k:.6+.5*R()})}};
- const cases=(x,z,y,n,wide)=>{for(let i=0;i<n;i++){const a=R()*TAU,l=wide*R()**.8;add('rod','brass',lay(x+cos(a)*l,y+.013,z+sin(a)*l,PI/2,R()*TAU,0,.0125,.066,.0125),[1,1,1])}};
+ // A row of equal pieces. Where a cut pulled it apart, more of them close the gap.
+ const row=(n,step,at,put)=>{let last=null;for(let i=0;i<n;i++){const p=moved(at(i)),q=last;last=p;if(q){const l=hypot(p[0]-q[0],p[2]-q[2]),m=round(l/step);for(let j=1;j<m;j++)real(()=>put(q[0]+(p[0]-q[0])*j/m,p[1],q[2]+(p[2]-q[2])*j/m,-1))}real(()=>put(...p,i))}};
+ const rubble=(x,z,y,n,wide)=>{if(warping&&!hold)return rigid(x,z,()=>rubble(x,z,y,n,wide));for(let i=0;i<n;i++){const a=R()*TAU,l=wide*R()**.7,s=.03+.15*R()**3;box(R()<.7?'peel':'slab',x+cos(a)*l,y+s*.22,z+sin(a)*l,s*(1+R()),s*.5,s*(.7+R()),{ry:R()*3,rx:swing(.4),rz:swing(.4),g:0,k:.6+.5*R()})}};
+ const cases=(x,z,y,n,wide)=>{if(warping&&!hold)return rigid(x,z,()=>cases(x,z,y,n,wide));for(let i=0;i<n;i++){const a=R()*TAU,l=wide*R()**.8;add('rod','brass',lay(x+cos(a)*l,y+.013,z+sin(a)*l,PI/2,R()*TAU,0,.0125,.066,.0125),[1,1,1])}};
  mats.cloth=cloth;mats.brass=new T.MeshStandardMaterial({color:0x7d5a2c,roughness:.42,metalness:.9});
 
  // Lamps with a body. A hanging tube throws a cone, a wall lamp a plain glow.
  function hung(x,y,z,o={}){
+   if(warping&&!hold)return rigid(x,z,()=>hung(x,y,z,o));
    const {ry=0,drop,tilt=0,...rest}=o,i=lamp({x,y:y-.12,z,cone:1.12,power:620,reach:20,tone:'dfe6df',...rest});
    for(const q of [-.55,.55]){const a=x+cos(ry)*q,b=z-sin(ry)*q,low=y+.09+tilt*q;strap(a,low,b,.022)}
    box('steel',x,y+.055,z,1.5,.055,.30,{ry,rz:tilt,k:.7});box('dark',x,y+.10,z,1.36,.07,.16,{ry,rz:tilt});
@@ -166,22 +188,29 @@ export function makeRooms(scene,m,pics,plan){
  }
  // `off` is how far the wall already stands out where the lamp goes: a pilaster, a pier.
  function mounted(s,u,v,{off=0,...o}={}){
+   if(warping&&!hold){const [x,z]=s.at(u,0);return rigid(x,z,()=>mounted(s,u,v,{off,...o}))}
    const [x,z]=s.at(u,.19+off),i=lamp({x:x+sin(s.yaw)*.12,y:v+plan.rooms.get(own).y,z:z+cos(s.yaw)*.12,power:120,reach:13,tone:'ffbf80',...o}),y=v+plan.rooms.get(own).y;
    const [a,b]=s.at(u,.05+off);box('dark',a,y,b,s.dx?.10:.30,.46,s.dx?.30:.10);prop('sconce',x,y-.19,z,s.yaw,1,{k:.9,g:0});lit(i,'bulb','g',lay(x,y+.02,z,0,0,0,.055,.085,.055));return i
  }
 
  // The bare room: two bands of wall, floor, ceiling, a dirty foot, and a frame round every opening.
- function shell(r,{low,high=low,split=3,ground='slab',top='slab',foot='dark',every=4,post='dark',band='steel',floor:laidFloor=true,vary={}}){
-   const faces=[],usual=[low,high];
-   walls(r,s=>{
-     // Each wall may wear its own skin: east, west, south and north in that order.
-     [low,high]=vary['ewsn'[faces.length]]||usual;faces.push(s);const end=u=>abs(abs(u)-s.half)<.01?Math.sign(u)*.3:0;
-     for(const [a0,b0] of s.runs){
-       const a=a0+end(a0),b=b0+end(b0),c=(a+b)/2,w=b-a;
-       s.on(low,c,split/2-.1,w,split+.2,.6,-.3,{k:.92+.12*R()});s.on(high,c,(split+r.head)/2,w,r.head-split,.6,-.3,{k:.86+.12*R()});
+ function shell(r,{low,high=low,split=3,ground='slab',top='slab',foot='dark',every=4,post='dark',band='steel',floor:laidFloor=true}){
+   const drawn_=[],faces=[],R_=plan.rooms.get(r.k);walls(r,s=>drawn_.push(s));
+   const end=(u,half)=>abs(abs(u)-half)<.01?Math.sign(u)*.3:0;
+   real(()=>walls(R_,s=>{
+     // One skin below and one above for the whole room. `was_` is the same wall as it was drawn.
+     const was_=drawn_[faces.length];faces.push(s);s.posts=[];
+     s.runs.forEach(([a0,b0],i)=>{
+       const a=a0+end(a0,s.half),b=b0+end(b0,s.half),c=(a+b)/2,w=b-a;
+       if(low===high)s.on(low,c,r.head/2-.1,w,r.head+.2,.6,-.3,{k:.9+.1*R()});
+       else{s.on(low,c,split/2-.1,w,split+.2,.6,-.3,{k:.92+.12*R()});s.on(high,c,(split+r.head)/2,w,r.head-split,.6,-.3,{k:.86+.12*R()})}
        s.on(foot,c,.13,w,.26,.07,.035,{k:.7});if(band){s.on(band,c,split,w,.16,.10,.04,{k:.62});s.on('dark',c,split-.11,w,.05,.13,.05)}
-       const n=max(1,round(w/every));for(let i=0;i<=n;i++){const u=a0+(b0-a0)*i/n;if(abs(abs(u)-s.half)>.4&&w>2.2)column(s,r,u+(i===0?.2:i===n?-.2:0),post,r.head,.75+.3*R())}
-     }
+       // The columns keep their places between what hangs on the walls. New ones stand where the wall grew.
+       const [p0,q0]=was_.runs[i],n=max(1,round((q0-p0)/every)),list=[];
+       for(let j=0;j<=n;j++){const u=p0+(q0-p0)*j/n,[x,z]=was_.at(u,0),[p,q]=slide(r.k,x,z);list.push(j===0?a0:j===n?b0:s.dx?z+q-R_.z:x+p-R_.x)}
+       for(let j=1;j<list.length;j++){const gap=list[j]-list[j-1],m=every<40?round(gap/every):1;if(m>1){list.splice(j,0,...Array.from({length:m-1},(_,k)=>list[j-1]+gap*(k+1)/m));j+=m-1}}
+       s.posts.push(list);list.forEach((u,j)=>{if(abs(abs(u)-s.half)>.4&&w>2.2)column(s,R_,u+(j===0?.2:j===list.length-1?-.2:0),post,r.head,.75+.3*R())})
+     });
      for(const {d,a,b} of s.cuts){
        const t=d.top-r.y,sill=(d.a===r.k?d.la:d.lb)-r.y+(d.ramp&&d.a===r.k?d.lb-d.la:0),c=(a+b)/2,w=b-a;
        s.on(high,c,(t+r.head)/2,w,r.head-t,.6,-.3);
@@ -190,12 +219,19 @@ export function makeRooms(scene,m,pics,plan){
        for(const [u,m] of [[a,-1],[b,1]]){s.on('dark',u+m*.17,t/2+sill/2,.34,t-sill,.42,.12);s.on('rust',u+m*.05,t/2+sill/2,.08,t-sill,.5,.12,{k:.7});for(let v=sill+.5;v<t;v+=1.1)s.on('trim',u+m*.2,v,.09,.09,.05,.35,{k:.5})}
        s.on('dark',c,t+.2,w+.68,.42,.46,.12);s.on('rust',c,t+.02,w+.1,.07,.54,.12,{k:.7});s.on('steel',c,t+.52,w*.7,.16,.3,.1,{k:.6})
      }
-   });
-   if(laidFloor)box(ground,r.x,r.y-.2,r.z,2*r.hx+.6,.4,2*r.hz+.6);box(top,r.x,r.y+r.head+.2,r.z,2*r.hx+.6,.4,2*r.hz+.6,{k:.55});strips(r,faces);return faces
+     if(faces.length===4){if(laidFloor)box(ground,R_.x,r.y-.2,R_.z,2*R_.hx+.6,.4,2*R_.hz+.6);box(top,R_.x,r.y+r.head+.2,R_.z,2*R_.hx+.6,.4,2*R_.hz+.6,{k:.55});strips(R_,faces)}
+   }));
+   drawn_.now=faces;return drawn_
  }
- // The passage through the wall and the ramp that climbs to it.
+ // The passage through the wall and the ramp that climbs to it. A steel lining runs from one room to the other,
+ // so the cut through the wall never shows the coats of both.
+ function lining(d){
+   const h=d.top-d.lb,mid=(d.top+d.lb)/2,t=.05,sx=Math.sign(d.x),x0=d.across?min(sx*30.2,sx*36.1):d.x0,x1=d.across?max(sx*30.2,sx*36.1):d.x1,z0=d.across?d.z0:d.z0-.1,z1=d.across?d.z1:d.z1+.1,long=d.across?x1-x0:z1-z0,n=max(1,round(long/1.5));
+   for(let i=0;i<n;i++){const u=(i+.5)*long/n,w=long/n-.02,k=.62+.14*R();for(const e of [0,1]){if(d.across)box('panel',x0+u,mid,e?z1-t/2:z0+t/2,w,h,t,{k,g:0});else box('panel',e?x1-t/2:x0+t/2,mid,z0+u,t,h,w,{k,g:0})}
+     if(d.across)box('panel',x0+u,d.top-t/2,(z0+z1)/2,w,t,z1-z0,{k:k*.8,g:0});else box('panel',(x0+x1)/2,d.top-t/2,z0+u,x1-x0,t,w,{k:k*.8,g:0})}
+ }
  function way(d){
-   const h=d.top-d.lb,mid=(d.top+d.lb)/2,x0=d.across?Math.sign(d.x)*32.6:d.x0,x1=d.across?Math.sign(d.x)*36:d.x1,cx=(x0+x1)/2,cz=(d.z0+d.z1)/2,lx=abs(x1-x0),lz=d.z1-d.z0;
+   lining(d);const h=d.top-d.lb,mid=(d.top+d.lb)/2,x0=d.across?Math.sign(d.x)*32.6:d.x0,x1=d.across?Math.sign(d.x)*36:d.x1,cx=(x0+x1)/2,cz=(d.z0+d.z1)/2,lx=abs(x1-x0),lz=d.z1-d.z0;
    if(d.across){const xs=Math.sign(d.x)*30.45;for(const t of [-1,1])box('wall',(xs+x1)/2,mid,cz+t*(lz/2+.25),abs(x1-xs),h+.6,.5,{k:.7});for(const t of [-1,1])box('wall',Math.sign(d.x)*30.75,mid+.4,cz+t*(lz/2+1.25),.5,h+1.4,2.5,{k:.55});box('slab',cx,d.top+.2,cz,lx,.4,lz+.6,{k:.5});box('slab',cx,d.lb-.2,cz,lx,.4,lz+.4,{k:.8});box('dark',Math.sign(d.x)*31.3,d.lb-.216,cz,2.8,.4,lz+2.4,{k:.6});for(const q of [.3,.7]){box('dark',x0+(x1-x0)*q,mid,cz-lz/2+.09,.28,h,.18);box('dark',x0+(x1-x0)*q,mid,cz+lz/2-.09,.28,h,.18);box('dark',x0+(x1-x0)*q,d.top-.1,cz,.28,.2,lz)}}
    else{for(const t of [-1,1])box('wall',cx+t*(lx/2+.25),mid,cz,.5,h+.6,lz,{k:.7});box('slab',cx,d.top+.2,cz,lx+.6,.4,lz,{k:.5});box('slab',cx,d.lb-.2,cz,lx+.4,.4,lz,{k:.8})}
    if(!d.ramp)return;
@@ -227,7 +263,7 @@ export function makeRooms(scene,m,pics,plan){
    }
    tag=''
  }
- const trail=(points,wide,id=MARK.drag,power=.9)=>{for(let i=1;i<points.length;i++){const [a,b]=points[i-1],[c,d]=points[i],l=hypot(c-a,d-b);mark(id,(a+c)/2,plan.rooms.get(own).y+.003,(b+d)/2,'up',wide*(.85+.3*R()),l*1.22,atan2(-(c-a),-(d-b)),power*(.8+.2*R()))}};
+ const trail=(points,wide,id=MARK.drag,power=.9)=>{if(warping){const p=points.map(([x,z])=>{const [a,,b]=moved([x,here().y,z]);return [a,b]});return real(()=>trail(p,wide,id,power))}for(let i=1;i<points.length;i++){const [a,b]=points[i-1],[c,d]=points[i],l=hypot(c-a,d-b);mark(id,(a+c)/2,plan.rooms.get(own).y+.003,(b+d)/2,'up',wide*(.85+.3*R()),l*1.22,atan2(-(c-a),-(d-b)),power*(.8+.2*R()))}};
  // A pile of crates that fills the footprint of its solid, some of them open, none quite straight.
  function crates(s,{size=1.22,open=.16,g=0}={}){
    const w=.81*size,h=.30*size,d=.47*size,long=s.w>=s.d,L=2*max(s.w,s.d),D=2*min(s.w,s.d),nl=max(1,floor(L/w)),nd=max(1,floor(D/d));gore=g;let y=s.base;
@@ -263,21 +299,22 @@ export function makeRooms(scene,m,pics,plan){
    gore=0
  }
  // Low things a boot climbs over: they lift whoever walks there, and nothing sinks into them.
- const lump=(x,z,w,d,h)=>plan.lumps.push([x-w,x+w,z-d,z+d,plan.rooms.get(own).y+h]);
+ const lump=(x,z,w,d,h)=>{const [a,,b]=moved([x,here().y,z]);[x,z]=[a,b];plan.lumps.push([x-w,x+w,z-d,z+d,plan.rooms.get(own).y+h])};
  // A wall inside a room, dressed like the ones around it, with steel at its ends.
  function partition(p,low_,high_,split){
+   if(warping&&!hold)return rigid(p.x,p.z,()=>partition(p,low_,high_,split));
    const r=plan.rooms.get(own),long=p.w>p.d,L=2*max(p.w,p.d),T_=2*min(p.w,p.d),at=(id,u,v,w,h,t,o)=>long?box(id,p.x+u,r.y+v,p.z,w,h,t,o):box(id,p.x,r.y+v,p.z+u,t,h,w,o);
    at(low_,0,split/2,L,split,T_);at(high_,0,(split+r.head)/2,L,r.head-split,T_,{k:.95});at('trim',0,split,L,.10,T_+.07,{k:.6});at('dark',0,.09,L,.18,T_+.09);for(const e of [-1,1])at('dark',e*(L/2+.02),r.head/2,.12,r.head,T_+.12);
    for(const e of [-1,1]){const a=long?(e>0?0:PI):(e>0?PI/2:-PI/2),q=e*(T_/2+.02),put=(y,h,flip)=>add('edge','e',new T.Matrix4().makeRotationFromEuler(euler.set(0,a,flip?PI:0)).scale(scale.set(L,h,1)).setPosition(p.x+(long?0:q),r.y+y,p.z+(long?q:0)),[1,1,1]);put(.6,1.2,false);put(r.head-.6,1.2,true)}
  }
- const solids=k=>plan.solids.filter(s=>s.k===k),turnTo=(from,to)=>atan2(to[0]-from[0],to[1]-from[1]);
+ const solids=k=>k===YARD||!warping?plan.solids.filter(s=>s.k===k):drawnSolids(k,plan),turnTo=(from,to)=>atan2(to[0]-from[0],to[1]-from[1]);
  // Converters and drives of the first map, standing in a closed room.
  const castPlaces=[];
- const engine=(name,x,y,z,ry,s=1)=>castPlaces.push([own,name,lay(x,y,z,0,ry,0,s,s,s)]);
+ const engine=(name,x,y,z,ry,s=1)=>castPlaces.push([own,name,carry('prop',lay(x,y,z,0,ry,0,s,s,s))]);
  const meat=(id,x,y,z,ry,s,h=s,rx=0)=>add('meat',id,lay(x,y,z,rx,ry,0,s,h,s),[1,1,1]);
 
  function store(){
-   const r=room(STORE),faces=shell(r,{low:'wall',high:'peel',split:3.1,every:5.4,post:'pier',vary:{s:['ruin','peel'],w:['wall','rebar']}}),[east,west,south,north]=faces,[A,B,F,D,E1,E2,W1,W2,P3]=solids(STORE);
+   const r=room(STORE),faces=shell(r,{low:'wall',split:3.1,every:5.4,post:'pier'}),[east,west,south,north]=faces,[A,B,F,D,E1,E2,W1,W2,P3]=solids(STORE);
    for(let i=-2;i<=2;i++)beam(r.x+i*4.7,r.y+r.head-.34,r.z,2*r.hz,true,'dark',1.25,.8);for(const t of [-1,1])beam(r.x,r.y+r.head-.85,r.z+t*5.4,2*r.hx,false,'rust',1,.55);
    // Air duct under the ceiling. One length came down.
    for(let i=0;i<11;i++)if(i!==6)prop('duct',-41.2,6.35,-9.8+i*1.8,0,1);prop('duct',-41.0,4.9,1.4,.18,1,{rx:.62});for(const q of [-.24,.24])strap(-41.13+q,5.62,.72);strap(-40.95,5.2,1.5);for(const q of [-.31,.31])strap(-41.2+q,6.7,9.6);prop('ductdrop',-41.2,6.35,9.6,0,1);torn(-41.2,6.42,.32,7);torn(-41.1,6.42,1.98,5);
@@ -318,7 +355,7 @@ export function makeRooms(scene,m,pics,plan){
    const r=room(QUARTERS),faces=shell(r,{low:'tileWall',high:'ward',split:2.05,ground:'flag',every:50,post:'none',band:'trim'}),[east,west,south,north]=faces,y=r.y,[lockers,part,bunk,bed,table]=solids(QUARTERS);
    for(let i=-1;i<=1;i++)beam(r.x+i*6.4,y+r.head-.24,r.z,2*r.hz,true,'dark',.95,.7);
    pipe([[-57.6,y+4.9,-32.6],[-36.4,y+4.9,-32.6]],.11);pipe([[-57.6,y+4.55,-32.65],[-44,y+4.55,-32.65],[-44,y+.2,-32.65]],.07);prop('valve',-44,y+1.4,-32.5,0,.9);
-   for(let i=0;i<6;i++){prop('duct',-56+i*1.8,y+4.75,-14.1,PI/2,.95);for(const q of [-.33,.33])strap(-56+i*1.8,y+4.78,-14.1+q)}strap(-45.2,y+5.0,-14.1);prop('ductdrop',-45.2,y+4.75,-14.1,PI/2,.95);
+   row(6,1.8,i=>[-56+i*1.8,y+4.75,-14.1],(a,b,c)=>{prop('duct',a,b,c,PI/2,.95);for(const q of [-.33,.33])strap(a,b+.03,c+q)});strap(-45.2,y+5.0,-14.1);prop('ductdrop',-45.2,y+4.75,-14.1,PI/2,.95);
    // Lockers: doors forced, some torn off.
    partition(part,'tileWall','ward',2.05);
    {const L=2*lockers.d,n=13,lw=L/n,x=lockers.x,at=(id,u,v,off,w,h,t,o={})=>box(id,x+off,y+v,lockers.z+u,t,h,w,{...o,ry:o.turn||0});blob(x,y,lockers.z,2,L+1);
@@ -364,11 +401,11 @@ export function makeRooms(scene,m,pics,plan){
  }
 
  function hall(){
-   const r=room(HALL),faces=shell(r,{low:'pier',high:'sheet',split:2.2,ground:'panel',top:'sheet',every:4.3,post:'rust',vary:{s:['rebar','sheet'],w:['lattice','sheet']}}),[east,west,south,north]=faces,[g1,g2,g3,bench,tanks]=solids(HALL);
+   const r=room(HALL),faces=shell(r,{low:'sheet',split:2.2,ground:'panel',top:'sheet',every:4.3,post:'dark'}),[east,west,south,north]=faces,[g1,g2,g3,bench,tanks]=solids(HALL);
    for(let i=-2;i<=2;i++){beam(r.x+i*5.2,r.head-.4,r.z,2*r.hz,true,'dark',1.5,.7);for(let j=-2;j<2;j++)box('dark',r.x+i*5.2,r.head-1.05,r.z+(j+.5)*6.2,.09,.09,6.3,{rx:(j&1?1:-1)*.19})}
    beam(r.x,7.36,-4.3,2*r.hx,false,'rust',1.3,.6);beam(r.x,7.36,5.5,2*r.hx,false,'rust',1.3,.6);for(const z of [-4.3,5.5])for(let i=-2;i<=2;i++)box('dark',r.x+i*5.2,8.75,z,.16,2.4,.10,{k:.6});
    // Steel channels in the floor carry what leaks to the corner.
-   for(const z of [-3.6,8.6]){box('black',49,-.02,z,25.6,.05,1.0);for(let i=0;i<16;i++)if(i!==5||z>0)box('gridiron',37.0+i*1.6,.012,z,1.54,.05,.94,{k:.8+.3*R(),ry:i===9?.05:0})}
+   for(const z of [-3.6,8.6]){box('black',49,-.02,z,25.6,.05,1.0);row(16,1.6,i=>[37.0+i*1.6,.012,z],(a,b,c,i)=>{if(i!==5||z>0)box('gridiron',a,b,c,1.54,.05,.94,{k:.8+.3*R(),ry:i===9?.05:0})})}
    box('gridiron',46.4,.10,-2.5,1.54,.05,.94,{ry:.7,rz:.10});
    for(const [name,s,a] of [['Arc converter',g1,0],['Belt drive',g2,0],['Arc converter',g3,PI/2]]){engine(name,s.x,s.base,s.z,a);blob(s.x,0,s.z,s.w*2.9,s.d*2.9)}
    // The pipe wall: mains, bypasses and valves over the east and north sides.
@@ -396,33 +433,46 @@ export function makeRooms(scene,m,pics,plan){
  }
 
  function nest(){
-   const r=room(NEST),faces=shell(r,{low:'pier',high:'vault',split:3,ground:'slab',top:'slab',every:4.6}),y=r.y,[m1,gear,m2]=solids(NEST),hurt=plan.alcove(NEST),up=new V(0,1,0);
+   const r=room(NEST),faces=shell(r,{low:'pier',split:3,ground:'slab',top:'slab',every:4.6}),y=r.y,[m1,gear,m2]=solids(NEST),hurt=plan.alcove(NEST),up=new V(0,1,0);
    for(let i=-1;i<=1;i++)beam(r.x+i*6.6,y+r.head-.34,r.z,2*r.hz,true,'rust',1.25,.6);
    engine('Arc converter',gear.x,y,gear.z,PI/2);blob(gear.x,y,gear.z,5,6);pipe([[59.4,y+3.9,14.5],[59.4,y+3.9,35.5]],.24);pipe([[36.6,y+4.6,35.4],[59.6,y+4.6,35.4]],.2);
    // It grew out of the south wall and is taking the room from there.
    const soft=(a,b,v)=>{v=min(1,max(0,(v-a)/(b-a)));return v*v*(3-2*v)};
    // Pale sinew runs along the ridges of the folds.
    const tone=(x,h,z)=>{const v=field.fbm(x*1.3,h*1.3,z*1.3),c=field.cord(x*1.7,h*1.1,z*1.7),w=field(x*3.1,h*3.1,z*3.1),q=soft(.90,.985,c)*soft(.36,.66,w);return [.12+.26*v+.08*q,.012+.15*q,.010+.01*v+.11*q]};
-   const near=(x,h,z)=>max(0,1-hypot(x-hurt.x,(h-y-2)*.9,z-hurt.z)/11.5);
+   real(()=>{const r=plan.rooms.get(NEST),hurt=plan.alcove(NEST),[m1,,m2]=solids(NEST);
+   const near=(x,h,z)=>max(0,1-hypot(x-hurt.x,(h-y-2)*.9,z-hurt.z)/14);
    const bulge=(x,h,z)=>{const c=field.cord(x*.42+3,h*.42,z*.42),f=field.fbm(x*1.15,h*1.15,z*1.15+9),q=field.cord(x*1.7,h*1.1,z*1.7);return .62*c*c+.36*f+.15*q*q};
-   for(const s of faces)for(const [a,b] of s.runs){
+   for(const s of faces.now)for(const [a,b] of s.runs){
      const n=new V(-s.dx,0,-s.dz),dir=new V().crossVectors(up,n),flip=(s.dz?dir.x:dir.z)<0,u0=flip?b:a,[x0,z0]=s.at(u0,0);
-     geo('flesh',sheet(new V(x0,y-.05,z0),dir,up,b-a,r.head,.19,(p,q)=>{const x=x0+dir.x*p,z=z0+dir.z*p,k=near(x,y+q,z);const free=s.dz>0?1.5*exp(-((((x-hurt.x)/1.9)**2+((q-2.4)/2.7)**2)**2)):0;return bulge(x,y+q,z)*(.70+.95*k)-.62+.95*k+.40*exp(-q*.8)-free+.16*exp(-(r.head-q)*.8)-.5*max(0,1-min(p,b-a-p)/.8)*(abs(abs(a)-s.half)<.1&&p<1||abs(abs(b)-s.half)<.1&&b-a-p<1?0:1)},(p,q)=>tone(x0+dir.x*p,y+q,z0+dir.z*p)))
+     geo('flesh',sheet(new V(x0,y-.05,z0),dir,up,b-a,r.head,.13,(p,q)=>{const x=x0+dir.x*p,z=z0+dir.z*p,k=near(x,y+q,z);const free=s.dz>0?1.5*exp(-((((x-hurt.x)/1.9)**2+((q-2.4)/2.7)**2)**2)):0;return bulge(x,y+q,z)*(.70+.95*k)-.62+.95*k+.40*exp(-q*.8)-free+.16*exp(-(r.head-q)*.8)-.5*max(0,1-min(p,b-a-p)/.8)*(abs(abs(a)-s.half)<.1&&p<1||abs(abs(b)-s.half)<.1&&b-a-p<1?0:1)},(p,q)=>tone(x0+dir.x*p,y+q,z0+dir.z*p)))
    }
    const covered=(x,z)=>max(near(x,y+2,z),.62*max(0,1-hypot(x-m1.x,z-m1.z)/3.6),.62*max(0,1-hypot(x-m2.x,z-m2.z)/3.2),.55*exp(-min(r.x+r.hx-x,x-r.x+r.hx,r.z+r.hz-z,z-r.z+r.hz)*.9));
-   geo('flesh',sheet(new V(r.x-r.hx,y,r.z-r.hz),new V(0,0,1),new V(1,0,0),2*r.hz,2*r.hx,.21,(p,q)=>{const x=r.x-r.hx+q,z=r.z-r.hz+p,k=covered(x,z),v=field.cord(x*.62,1,z*.62),f=field.fbm(x*1.5,4,z*1.5),e=min(r.x+r.hx-x,x-r.x+r.hx,r.z+r.hz-z,z-r.z+r.hz);return min(.10+.30*exp(-e*1.6),(v*v*.30+f*.22)-.36+.52*k)},(p,q)=>tone(r.x-r.hx+q,y,r.z-r.hz+p)));
-   geo('flesh',sheet(new V(r.x-r.hx,y+r.head,r.z-r.hz),new V(1,0,0),new V(0,0,1),2*r.hx,2*r.hz,.24,(p,q)=>{const x=r.x-r.hx+p,z=r.z-r.hz+q,k=near(x,y+r.head-1,z);return bulge(x,2,z)*1.0-.66+1.0*k+.45*max(0,field(x*.35,8,z*.35)-.55)},(p,q)=>tone(r.x-r.hx+p,y+r.head,r.z-r.hz+q)));
+   geo('flesh',sheet(new V(r.x-r.hx,y,r.z-r.hz),new V(0,0,1),new V(1,0,0),2*r.hz,2*r.hx,.15,(p,q)=>{const x=r.x-r.hx+q,z=r.z-r.hz+p,k=covered(x,z),v=field.cord(x*.62,1,z*.62),f=field.fbm(x*1.5,4,z*1.5),e=min(r.x+r.hx-x,x-r.x+r.hx,r.z+r.hz-z,z-r.z+r.hz);return min(.10+.30*exp(-e*1.6),(v*v*.30+f*.22)-.36+.52*k)},(p,q,d)=>{const s=.12+.88*soft(-.03,.17,d);return tone(r.x-r.hx+q,y,r.z-r.hz+p).map(v=>v*s)}));
+   geo('flesh',sheet(new V(r.x-r.hx,y+r.head,r.z-r.hz),new V(1,0,0),new V(0,0,1),2*r.hx,2*r.hz,.19,(p,q)=>{const x=r.x-r.hx+p,z=r.z-r.hz+q,k=near(x,y+r.head-1,z);return bulge(x,2,z)*1.0-.66+1.0*k+.45*max(0,field(x*.35,8,z*.35)-.55)},(p,q)=>tone(r.x-r.hx+p,y+r.head,r.z-r.hz+q)));
+   });
+   // The two ends of every ring are one place, so they face one way.
+   const closed=(g,rows,round_)=>{const q=g.attributes.normal;for(let i=0;i<=rows;i++){const a=i*(round_+1),b=a+round_,x=q.getX(a)+q.getX(b),y=q.getY(a)+q.getY(b),z=q.getZ(a)+q.getZ(b),l=Math.hypot(x,y,z)||1;q.setXYZ(a,x/l,y/l,z/l);q.setXYZ(b,x/l,y/l,z/l)}};
    // Mounds over whatever the crew left standing.
    const x0=cos,raw=(x,h,z)=>{const [a,b,c]=tone(x,h,z);return [a*2.1+.08,b*.9,c]},mound=(s,extra=0)=>{
-     const p=[],c=[],iron=[],idx=[],na=72,nr=26;
-     for(let i=0;i<=nr;i++)for(let k=0;k<=na;k++){const t=i/nr,a=k/na*TAU,q=1/Math.pow(Math.pow(abs(cos(a)),3.2)+Math.pow(abs(sin(a)),3.2),1/3.2),f=field.cord(cos(a)*1.6+s.x,t*2.2,sin(a)*1.6+s.z),e=field.fbm(cos(a)*2.4+s.x,t*4,sin(a)*2.4),g2=field.cord(x0(a)*3.1+s.x,t*3.4+s.z,sin(a)*3.1),rad=(t**.75)*q*(.96+.26*(f-.5)+.20*(g2-.5)+.55*t**7),x=s.x+cos(a)*s.w*rad,z=s.z+sin(a)*s.d*rad,h=(s.top+extra)*Math.pow(max(0,1-t**4.2),.62)*(.66+.42*e+.30*(g2-.4))+.20*f*g2*(1-t)-.06*(t>.98);p.push(x,s.base+h,z);c.push(...raw(x,s.base+h,z));iron.push(0);if(i&&k<na){const b=i*(na+1)+k,d=b-na-1;idx.push(d,d+1,b,d+1,b+1,b)}}
-     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('color',new T.Float32BufferAttribute(c,3));g.setAttribute('iron',new T.Float32BufferAttribute(iron,1));g.setIndex(idx);g.computeVertexNormals();geo('flesh',g)
+     const p=[],c=[],iron=[],idx=[],uv=[],na=112,nr=40,round_=max(1,Math.round(1.6*(s.w+s.d)));
+     for(let i=0;i<=nr;i++)for(let k=0;k<=na;k++){const t=i/nr,a=k/na*TAU,q=1/Math.pow(Math.pow(abs(cos(a)),3.2)+Math.pow(abs(sin(a)),3.2),1/3.2),f=field.cord(cos(a)*1.6+s.x,t*2.2,sin(a)*1.6+s.z),e=field.fbm(cos(a)*2.4+s.x,t*4,sin(a)*2.4),g2=field.cord(x0(a)*3.1+s.x,t*3.4+s.z,sin(a)*3.1),rad=(t**.75)*q*(.96+.26*(f-.5)+.20*(g2-.5)+.55*t**7),x=s.x+cos(a)*s.w*rad,z=s.z+sin(a)*s.d*rad,h=(s.top+extra)*Math.pow(max(0,1-t**4.2),.62)*(.66+.42*e+.30*(g2-.4))+.20*f*g2*(1-t)-.06*(t>.98);p.push(x,s.base+h,z);c.push(...raw(x,s.base+h,z));iron.push(0);uv.push(k/na*round_/.62,t*(max(s.w,s.d)+s.top));if(i&&k<na){const b=i*(na+1)+k,d=b-na-1;idx.push(d,d+1,b,d+1,b+1,b)}}
+     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('color',new T.Float32BufferAttribute(c,3));g.setAttribute('iron',new T.Float32BufferAttribute(iron,1));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();closed(g,nr,na);geo('flesh',g)
    };
-   mound(m1,.12);mound(m2,.1);prop('barrel',m1.x+1.25,y+.35,m1.z-1.1,.4,1.05,{rx:1.1,g:.7});prop('crate',m2.x-1.15,y+.1,m2.z+.6,.8,1.2,{rz:.35,g:.8});free('chair',52.6,y+.2,17.4,.6,1,{rz:1.2,g:.6});free('barrel',57.4,y,18.4,1,1.05,{g:.5});free('crate',50.9,y+.1,16.0,1.2,1.1,{g:.5});prop('generator',m1.x-1.3,y+.05,m1.z+1.2,.9,1.1,{rz:.3,g:.7});
+   real(()=>{const [a,,b]=solids(NEST);mound(a,.12);mound(b,.1)});prop('barrel',m1.x+1.25,y+.35,m1.z-1.1,.4,1.05,{rx:1.1,g:.7});prop('crate',m2.x-1.15,y+.1,m2.z+.6,.8,1.2,{rz:.35,g:.8});free('chair',52.6,y+.2,17.4,.6,1,{rz:1.2,g:.6});free('barrel',57.4,y,18.4,1,1.05,{g:.5});free('crate',50.9,y+.1,16.0,1.2,1.1,{g:.5});prop('generator',m1.x-1.3,y+.05,m1.z+1.2,.9,1.1,{rz:.3,g:.7});
    // Roots: off the wall, over the floor, up the beams. Thick where they start.
-   const hue=(x,h,z)=>()=>[.17+.12*R(),.018,.014],root=(pts,w0,w1=.02,n=30)=>{const salt=R()*9;geo('flesh',tube(pts,t=>max(.012,(w0+(w1-w0)*t**.8)*(.82+.42*field(t*13+salt,salt,2))),n,9,(t,a)=>{const v=field(t*17+salt,a*4,salt);return [.12+.26*v,.012+.02*v,.012]}))};
-   for(let i=0;i<13;i++){const a=PI*(.06+.88*i/12)+swing(.08),l=4.5+7*R(),pts=[[hurt.x+cos(a)*(2.3+.5*R()),y+.12+2.2*abs(cos(a))*R(),hurt.z+(abs(cos(a))<.45?-.5:.3)]];for(let k=1;k<=5;k++){const d=2.6+l*k/5,b=a+swing(.22);pts.push([min(59.6,max(36.4,hurt.x+cos(b)*d)),y+.04+.12*R()*(k<5),max(14.6,hurt.z-sin(b)*d*.9)])}root(pts,.17+.13*R(),.02,34)}
-   for(let i=0;i<9;i++){const x=hurt.x+swing(8),h=y+r.head-.3,z=hurt.z-.3;root([[hurt.x+Math.sign(x-hurt.x)*(1.8+R()),y+3.4+swing(.8),z],[(hurt.x+x)/2,y+4.6,z-.25],[x,h-.3,z-.6],[x+swing(1.2),h,z-3-3*R()],[x+swing(2),h+.05,z-7-6*R()]],.20+.10*R(),.03,34)}
+   const hue=(x,h,z)=>()=>[.17+.12*R(),.018,.014],root=(pts,w0,w1=.02,n=30)=>{
+     const salt=R()*9,sides=18,thick=t=>max(.012,(w0+(w1-w0)*t**.8)*(.82+.42*field(t*13+salt,salt,2)));n=Math.round(n*1.8);
+     const g=tube(pts,thick,n,sides,(t,a)=>{const v=field(t*17+salt,cos(a*TAU)*2,sin(a*TAU)*2+salt);return [.12+.26*v,.012+.02*v,.012]}),p=g.attributes.position,q=g.attributes.normal,u=g.attributes.uv,round_=max(1,Math.round(w0*3.9));
+     // Never a hose: cords run along it, it swells and pinches, and it lies heavy on what is below.
+     for(let i=0;i<=n;i++)for(let k=0;k<=sides;k++){const j=i*(sides+1)+k,a=k/sides*TAU+i*.045,t=i/n,w=thick(t),d=w*(.34*field.cord(cos(a)*1.5+salt,sin(a)*1.5,t*3.1)+.30*field(cos(a)*1.3+salt,sin(a)*1.3+4,t*15)-.27);
+       p.setXYZ(j,p.getX(j)+q.getX(j)*d,p.getY(j)+q.getY(j)*d*(q.getY(j)<0?.4:1),p.getZ(j)+q.getZ(j)*d);u.setX(j,k/sides*round_/.62)}
+     g.computeVertexNormals();closed(g,n,sides);geo('flesh',g)
+   };
+   real(()=>{const r=plan.rooms.get(NEST),hurt=plan.alcove(NEST);
+   for(let i=0;i<17;i++){const a=PI*(.06+.88*i/16)+swing(.08),l=5.5+9*R(),pts=[[hurt.x+cos(a)*(2.3+.5*R()),y+.12+2.2*abs(cos(a))*R(),hurt.z+(abs(cos(a))<.45?-.5:.3)]];for(let k=1;k<=5;k++){const d=2.6+l*k/5,b=a+swing(.22);pts.push([min(r.x+r.hx-.4,max(r.x-r.hx+.4,hurt.x+cos(b)*d)),y+.04+.12*R()*(k<5),max(r.z-r.hz+.6,hurt.z-sin(b)*d*.9)])}root(pts,.17+.13*R(),.02,34)}
+   for(let i=0;i<12;i++){const x=hurt.x+swing(11),h=y+r.head-.3,z=hurt.z-.3;root([[hurt.x+Math.sign(x-hurt.x)*(1.8+R()),y+3.4+swing(.8),z],[(hurt.x+x)/2,y+4.6,z-.25],[x,h-.3,z-.6],[x+swing(1.2),h,z-3-3*R()],[x+swing(2),h+.05,z-7-6*R()]],.20+.10*R(),.03,34)}
+   });
    for(const [x,z] of [[41,22],[52,31],[56,20],[44,31],[39,30]]){const h=y+r.head-.2,t=R();root([[x,h,z],[x+.15,h-1.2,z+.1],[x+.05+swing(.2),h-2.5-1.6*t,z+swing(.2)]],.09,.012,14)}
    root([[gear.x-1.7,y+.05,gear.z-2.2],[gear.x-1.9,y+1.1,gear.z-.9],[gear.x-1.2,y+2.5,gear.z],[gear.x+.4,y+2.65,gear.z+.8],[gear.x+1.9,y+1.2,gear.z+1.6],[gear.x+2.2,y+.05,gear.z+2.6]],.16,.05);root([[gear.x-2.2,y+.04,gear.z+1.6],[gear.x-1.8,y+1.6,gear.z+1.2],[gear.x-.6,y+2.6,gear.z-.6],[gear.x+1.2,y+2.5,gear.z-1.4],[gear.x+2.1,y+.6,gear.z-2.2]],.12,.04);
    // The crew.
@@ -444,7 +494,7 @@ export function makeRooms(scene,m,pics,plan){
  const wheel=(x,y,z,yaw,r,id='pipe',w=.03)=>{const g=new T.TorusGeometry(r,w,8,26);g.rotateY(yaw);g.translate(x,y,z);geo(id,g)};
 
  function cistern(){
-   const r=room(CISTERN),faces=shell(r,{low:'brick',high:'vault',vary:{e:['moss','vault'],n:['ruin','vault']},split:4.7,every:5.6,post:'brick',band:null,floor:false,top:'vault'}),[east,west,south,north]=faces,y=r.y,{x0,x1,z0,z1,step}=r.pit,[p1,p2,p3,p4,pump,pile,stack]=solids(CISTERN);
+   const r=room(CISTERN),faces=shell(r,{low:'brick',split:4.7,every:5.6,post:'brick',band:null,floor:false,top:'vault'}),[east,west,south,north]=faces,y=r.y,{x0,x1,z0,z1,step}=r.pit,[p1,p2,p3,p4,pump,pile,stack]=solids(CISTERN);
    // The floor around the basin, and the two steps that go down into it.
    const slab=(a,b,c,d,top,id='slab')=>box(id,(a+b)/2,top-.45,(c+d)/2,b-a,.9,d-c,{k:.9+.1*R()});
    slab(-60.3,x0,13.7,36.3,y);slab(x1,-35.7,13.7,36.3,y);slab(x0,x1,13.7,z0,y);slab(x0,x1,z1,36.3,y);
@@ -454,8 +504,8 @@ export function makeRooms(scene,m,pics,plan){
    for(const [a,b] of [[p1,p3],[p2,p4]]){const top=span(a.x,a.z,b.x,b.z,y+5.25);box('vault',(a.x+b.x)/2,(top+y+r.head)/2-.1,a.z,7,y+r.head-top+.3,.8,{k:.8})}
    for(const [a,b] of [[p1,p2],[p3,p4]]){const top=span(a.x,a.z,b.x,b.z,y+5.25);box('vault',a.x,(top+y+r.head)/2-.1,(a.z+b.z)/2,.8,y+r.head-top+.3,5.5,{k:.8})}
    // Niches between the pilasters. Two of them hold the mouths of the drains.
-   for(const s of [south,west,north])for(const [a,b] of s.runs){const n=max(1,round((b-a)/5.6)),w=(b-a)/n;if(w>3.4)for(let i=0;i<n;i++)blind(s,a+(i+.5)*w,4.2,min(2.0,w/2-.62))}
-   for(const [s,u,v] of [[south,-6.0,2.5],[south,6.2,2.5]]){const [x,z]=s.at(u,.05),yaw=s.yaw;wheel(x,y+v,z,yaw,.92,'pipe',.13);add('pit','p',lay(x+sin(yaw)*.06,y+v,z+cos(yaw)*.06,0,yaw,0,1.55,1.55,1),[1,1,1]);for(let i=-2;i<=2;i++)box('rust',x+cos(yaw)*i*.32,y+v,z+.12*cos(yaw)-sin(yaw)*i*.32,.05,1.7,.05,{k:.7});mark(MARK.grime,x+sin(yaw)*.02,y+.9,z+cos(yaw)*.02,yaw,2.2,2.6,0,1)}
+   const drains=[];real(()=>{for(const s of [faces.now[2],faces.now[1],faces.now[3]])for(const list of s.posts)for(let i=1;i<list.length;i++){const w=list[i]-list[i-1],u=(list[i]+list[i-1])/2;if(w>3.4){blind(s,u,4.2,min(2.0,w/2-.62));if(s===faces.now[2])drains.push([s,u,2.5])}}});
+   real(()=>{for(const [s,u,v] of [drains[0],drains.at(-1)]){const [x,z]=s.at(u,.05),yaw=s.yaw;wheel(x,y+v,z,yaw,.92,'pipe',.13);add('pit','p',lay(x+sin(yaw)*.06,y+v,z+cos(yaw)*.06,0,yaw,0,1.55,1.55,1),[1,1,1]);for(let i=-2;i<=2;i++)box('rust',x+cos(yaw)*i*.32,y+v,z+.12*cos(yaw)-sin(yaw)*i*.32,.05,1.7,.05,{k:.7});mark(MARK.grime,x+sin(yaw)*.02,y+.9,z+cos(yaw)*.02,yaw,2.2,2.6,0,1)}});
    // Mains along the ceiling, and the pump that gave up.
    pipe([[-59.3,y+6.9,14.6],[-59.3,y+6.9,35.4]],.30);pipe([[-36.7,y+6.6,20],[-36.7,y+6.6,35.4],[-58,y+6.6,35.4]],.24);pipe([[-38.2,y+1.0,26.2],[-36.7,y+1.0,26.2],[-36.7,y+6.6,26.2]],.18);pipe([[-40.5,y+.15,23.2],[-42.6,y+.15,23.2],[-42.6,y-.7,23.2]],.13);lump(-41.55,23.2,1.15,.16,.28);
    {const {x,z}=pump;blob(x,y,z,3.8,5.6);box('pier',x,y+.16,z,2.3,.34,3.7,{k:.8});cyl('rust',x,y+.98,z-.35,.60,1.7,PI/2,0,0,.9);for(const q of [-.85,.85])cyl('dark',x,y+.98,z-.35+q,.70,.14,PI/2);cyl('dark',x,y+.86,z+1.15,.40,1.15,PI/2);for(let i=0;i<6;i++)box('black',x,y+.86,z+.72+i*.17,.86,.86,.05,{k:.8});box('plate',x-.7,y+.7,z+1.2,.4,.7,.7,{k:.8});wheel(x-.72,y+1.15,z-.35,PI/2,.34,'copper',.028);prop('valve',x-.55,y+1.55,z-1.0,-PI/2,1.4);prop('powerbox',x+.95,y+.35,z+1.3,-PI/2,1.4);torn(x-.7,y+1.05,z+1.2,7)}
@@ -509,7 +559,7 @@ export function makeRooms(scene,m,pics,plan){
    {const [x,z]=west.at(8.6,.02);mark(MARK.wall,x,1.6,z,west.yaw,2.3,2.6);const [a,b]=south.at(-7,.02);mark(MARK.spray,a,1.6,b,south.yaw,2.4,2.2);const [c,d]=south.at(-2.2,.02);mark(MARK.grime,c,2.6,d,south.yaw,3.4,4.2);const [e,f]=east.at(7.4,.02);mark(MARK.rage,e,1.5,f,east.yaw,1.6,1.9);mark(MARK.hands,52.8,1.3,-28.83,0,.9,1.2);mark(MARK.wall,41.4+2.0,1.5,-28.83,0,1.9,2.2)}
    rubble(38.0,-18.0,0,16,.9);rubble(41.6,-29,0,16,1.0);rubble(59.6,-18.2,0,12,.7);
    // Low ceiling: ducts, mains and one panel that let go.
-   for(let i=0;i<10;i++)if(i!==4)prop('duct',38.6+i*1.8,h-.53,-22.2,PI/2,1);prop('duct',45.9,h-1.1,-22.1,PI/2+.1,1,{rx:.5});for(const q of [-.24,.24])strap(45.2,h-.62,-22.15+q);torn(45.0,h-.4,-22.2,6);torn(46.9,h-.4,-22.2,6);
+   row(10,1.8,i=>[38.6+i*1.8,h-.53,-22.2],(a,b,c,i)=>{if(i!==4)prop('duct',a,b,c,PI/2,1)});prop('duct',45.9,h-1.1,-22.1,PI/2+.1,1,{rx:.5});for(const q of [-.24,.24])strap(45.2,h-.62,-22.15+q);torn(45.0,h-.4,-22.2,6);torn(46.9,h-.4,-22.2,6);
    pipe([[37.4,h-.35,-16.5],[60.6,h-.35,-16.5]],.11);pipe([[37.4,h-.30,-16.95],[54,h-.30,-16.95],[54,h-.30,-28.7]],.07);pipe([[60.6,h-.4,-17],[60.6,h-.4,-24.4]],.16);for(let i=-2;i<=2;i++)beam(r.x+i*4.8,h-.13,r.z+3.2,13.4,true,'dark',.6,.6);
    prop('powerbox',37.25,1.1,-19.6,PI/2,1.5);sag([37.3,1.85,-19.6],[37.3,h-.2,-19.2],-.1,.02);prop('switch',60.95,1.2,-19.4,-PI/2,1.2);
    hung(45.4,2.95,-20.4,{power:330,tone:'f0dcae',drop:1.9,reach:15,ry:.05,cone:1.18});hung(52.4,2.9,-22.6,{power:300,tone:'ecd6a4',drop:1.9,reach:15,tilt:.14,cone:1.18});hung(49.6,3.05,-33.0,{power:360,tone:'d6e2da',drop:1.7,reach:14,fault:1,cone:1.2});
@@ -518,11 +568,11 @@ export function makeRooms(scene,m,pics,plan){
  for(const make of [store,quarters,hall,nest,cistern,mess])make();
  // The two walls of a yard corner do not quite meet.
  own=YARD;base=0;gore=0;for(const s of [-1,1])for(const t of [-1,1])box('dark',s*29.7,6.5,t*33.25,1.6,15,.9,{k:.5});
- plan.doors.forEach(gate);
- for(const d of plan.doors){room(d.a===YARD?d.b:d.a);way(d)}
+ warping=false;plan.doors.forEach(gate);
+ for(const d of plan.doors){room(d.a===YARD?d.b:d.a);real(()=>way(d))}
 
  const flow={value:0},fires=[];
- dress({plan,R,swing,room,walls,box,prop,laid,free,mark,blob,cyl,geo,tube,lamp,lit,lay,add,meat,strap,pipe,sag,torn,rubble,cases,trail,solids,fires});gore=0;
+ dress({plan,R,swing,room,walls,box,prop,laid,free,mark,blob,cyl,geo,tube,lamp,lit,lay,add,meat,strap,pipe,sag,torn,rubble,cases,trail,solids,fires,rigid,row,real,hung});gore=0;warping=false;
  // ---- What a rift does to the wall it opens in ----------------------------------------------------
  const patches=new Map();
  for(const k of [STORE,QUARTERS,HALL,NEST,CISTERN,MESS]){
@@ -557,7 +607,7 @@ export function makeRooms(scene,m,pics,plan){
    else if(kind==='edge')place(k,'corners',plane,shade.edge,list,{receive:false,order:1,tinted:false});
    else if(kind==='mark')place(k,'marks',plane,marks,list,{order:2});
    else if(kind==='pit')place(k,'openings',plane,pit,list,{receive:false,tinted:false});
-   else if(kind==='meat'){if(!pieceMeat.has(id))pieceMeat.set(id,carrion(blight[id][0]));place(k,id,pieceMeat.get(id),flesh,list,{tinted:false})}
+   else if(kind==='meat'){if(!pieceMeat.has(id))pieceMeat.set(id,carrion(blight[id][0]));place(k,id,pieceMeat.get(id),hung_,list,{tinted:false})}
    if(on)for(const mesh of groups.get(k).children.slice(before))leaves.push([plan.doors[+on.slice(1)],mesh])
  }
  for(const [key,list] of geos){

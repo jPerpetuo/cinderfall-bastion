@@ -68,8 +68,10 @@ export function load(plan){
      // One of the four upper lanes is shut for good.
      if(s>0&&t<0)block(s*30,s*36,t*12.8,t*19.2,-3,18,'seal');
      else block(s*30,s*36,t*12.8,t*(t>0?14.2:13),-3,18);
-     block(s*20.89,s*30,t*4,t*20,-3,4.2,'deck');
-     block(s*21,s*30,t*20,t*30,-3,4.2,'ramp',{across:false,from:t*30,base:0,slope:-t*.42,lo:0,hi:4.2});
+     // The ramp runs on level for a step past its top. Two bodies meeting right at the crest stop
+     // whoever is wide: its flank reaches the edge of the deck before its middle is up.
+     block(s*20.89,s*30,t*4,t*18.4,-3,4.2,'deck');
+     block(s*21,s*30,t*18.4,t*30,-3,4.2,'ramp',{across:false,from:t*30,to:t*20,base:0,slope:-t*.42,lo:0,hi:4.2});
      for(const z of [6,10,14,18]){
        if(z<12)block(s*20.98,s*21.32,t*z-1.96,t*z+1.96,4.2,5.046,'rail');
        else for(const u of [-1,1]){const post=t*z+u*1.811;block(s*21.003,s*21.297,post-.134,post+.134,4.2,5.046,'rail')}

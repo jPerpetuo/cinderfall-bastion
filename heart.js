@@ -2,17 +2,20 @@
 // to the eyes, so the gloves, the halves and the threads between them share one light and one camera.
 import * as T from 'three';
 import {plain} from 'props';
+import {tissue,form} from 'hide';
+import {relief} from 'surfaces';
 const V=T.Vector3,{min,max,abs,sin,cos,hypot,exp,PI}=Math,R=Math.random;
 // Where it gives way. The same line in both languages.
 const SEAM=`float seam(vec2 p){return .085*sin(p.x*5.3+1.1)+.055*sin(p.y*6.1+p.x*3.)+.032*sin(p.x*17.+p.y*13.);}
 `,seam=(y,z)=>.085*sin(y*5.3+1.1)+.055*sin(z*6.1+y*3)+.032*sin(y*17+z*13);
 // The slope of `relief` from three taps: with screen derivatives of the height itself every block of four
-// pixels gets one slope, and wet skin turns into little tiles.
-export const SLOPE=`vec3 slope(vec3 at,vec3 n,vec3 q){vec3 sx=dFdx(at),sy=dFdy(at),a=cross(sy,n),b=cross(n,sx);float d=dot(sx,a),h=relief(q);return normalize(abs(d)*n-sign(d)*((relief(q+dFdx(q))-h)*a+(relief(q+dFdy(q))-h)*b));}
+// pixels gets one slope, and wet skin turns into little tiles. The taps stay a few texels apart, or a close
+// look finds the steps between two bytes and the skin turns porous.
+export const SLOPE=`vec3 slope(vec3 at,vec3 n,vec3 q){vec3 sx=dFdx(at),sy=dFdy(at),a=cross(sy,n),b=cross(n,sx);float d=dot(sx,a),h=relief(q);vec3 x=dFdx(q),y=dFdy(q);float k=max(1.,.007/max(length(x),1e-6)),l=max(1.,.007/max(length(y),1e-6));return normalize(abs(d)*n-sign(d)*((relief(q+x*k)-h)/k*a+(relief(q+y*l)-h)/l*b));}
 `;
 // A knot of muscle that hangs in the mouth of the wound. The organs it leaves are cut from the same cloth.
 export function heartMesh(m,{squash=1.16,knots=1,tone=[1,1,1],cut=0,glow=.75}={}){
- const geo=new T.IcosahedronGeometry(1,knots===1?14:9),p=geo.attributes.position,n=geo.attributes.normal,v=new V(),a=new V(),b=new V(),c=new V(),rows=[];
+ const geo=new T.IcosahedronGeometry(1,knots===1?26:12),p=geo.attributes.position,n=geo.attributes.normal,v=new V(),a=new V(),b=new V(),c=new V(),rows=[];
  const ridge=v=>abs(sin(v.x*5.1*knots+2.2*sin(v.y*3.7))*cos(v.z*4.3*knots+1.7*sin(v.x*2.9))),lump=v=>.5+.5*sin(v.y*6+v.x*4)*sin(v.z*5-v.y*2);
  const skin=(d,out)=>{d.normalize();const r=.80+.21*lump(d)-.17*(1-ridge(d))**5+.018*sin(d.x*23+3*sin(d.y*17))*sin(d.z*19+d.y*11);return out.set(d.x*r,d.y*r*squash,d.z*r)};
  for(let i=0;i<p.count;i++){
@@ -25,19 +28,27 @@ export function heartMesh(m,{squash=1.16,knots=1,tone=[1,1,1],cut=0,glow=.75}={}
  geo.setAttribute('color',new T.Float32BufferAttribute(rows,3));
  const beat={value:0},mat=new T.MeshStandardMaterial({color:new T.Color(...tone),vertexColors:true,roughness:.34,metalness:0});
  mat.onBeforeCompile=shader=>{
-   shader.uniforms.beat=beat;shader.uniforms.grime={value:m.field};
-   shader.vertexShader='varying vec3 raw;uniform float beat;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n raw=position;transformed*=1.+.07*beat*sin(position.y*3.+position.x*2.);');
-   shader.fragmentShader='varying vec3 raw;uniform float beat;uniform sampler2D grime;\nfloat relief(vec3 q){return '+(cut?'.0040':'.0085')+'*texture2D(grime,q.zy*2.1+q.x*.4).g+'+(cut?'.0058':'.0135')+'*pow(1.-abs(2.*texture2D(grime,q.xy*.7+q.z*.31).r-1.),4.);}\n'+SLOPE+(cut?SEAM:'')+shader.fragmentShader
+   shader.uniforms.beat=beat;shader.uniforms.grime={value:m.field};shader.uniforms.tissueSet=tissue();
+   shader.vertexShader='varying vec3 raw,rawN;uniform float beat;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n raw=position;rawN=normal;transformed*=1.+.07*beat*sin(position.y*3.+position.x*2.);');
+   shader.fragmentShader='varying vec3 raw,rawN;uniform float beat;uniform sampler2D grime;\n'+relief+form+`
+     // The vessels that feed it: they stand on the muscle and fork over it.
+     float vessel(vec3 q){float a=1.-abs(2.*texture2D(grime,q.xy*.42+q.z*.31).r-1.),b=1.-abs(2.*texture2D(grime,q.zy*.71+q.x*.4+.3).g-1.);return max(smoothstep(.86,.985,a),.6*smoothstep(.90,.99,b));}
+     vec3 dents(vec3 n,vec3 P,vec3 at,vec2 rise,float side){vec3 x=dFdx(at),y=dFdy(at);float h=vessel(at),k=max(1.,.012/max(length(x),1e-6)),l=max(1.,.012/max(length(y),1e-6));
+       return reliefAlong(n,P,rise+${cut?'.006':'.011'}*vec2((vessel(at+x*k)-h)/k,(vessel(at+y*l)-h)/l),side);}\n`+(cut?SEAM:'')+shader.fragmentShader
      .replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\n'+(cut?'if('+cut.toFixed(1)+'*(raw.x-seam(raw.yz))<0.)discard;':''))
-     .replace('#include <color_fragment>',`vec3 g=texture2D(grime,raw.xy*.7+raw.z*.31).rgb,f=texture2D(grime,raw.zy*2.1+raw.x*.4).rgb,own=diffuseColor.rgb;
-      float cleft=1.-smoothstep(.10,.52,vColor.r+.18*(f.g-.5));
-      diffuseColor.rgb=${cut?'2.1*':''}mix(vec3(.070,.009,.008),vec3(.135,.046,.034),smoothstep(.35,.75,f.r*.6+vColor.g*.5))*(.35+.8*g.g)*own;
+     .replace('#include <color_fragment>',`vec3 f=texture2D(grime,raw.zy*2.1+raw.x*.4).rgb,own=diffuseColor.rgb;
+      // Bundles of muscle that wind around it, and a film of fat where they do not work.
+      vec3 X,Y,Z,wound=raw*.92+.05*sin(raw.yzx*4.1+raw.zxy*2.3);vec4 H=tissueForm(wound,normalize(rawN),X,Y,Z);
+      float cleft=1.-smoothstep(.10,.52,vColor.r+.18*(f.g-.5)),fat=smoothstep(.50,.66,H.a*.6+vColor.g*.4)*(1.-cleft),vein=vessel(raw);
+      vec3 climb=mix(vec3(.0018,.0095,0.),vec3(.0058,.0020,0.),fat)*(1.-.5*cleft)${cut?'*.7':''},px=dFdx(wound),py=dFdy(wound),run_=vec3(dot(X,climb),dot(Y,climb),dot(Z,climb));
+      diffuseColor.rgb=${cut?'2.1*':''}mix(mix(vec3(.022,.0025,.0022),vec3(.135,.019,.014),smoothstep(.08,.80,H.g)),mix(vec3(.085,.022,.016),vec3(.185,.080,.058),smoothstep(.1,.8,H.r)),fat*.8)*own;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.040,.0040,.0085)*own,vein*.8);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.010,.001,.001),cleft*.85);`)
-     .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n normal=slope(-vViewPosition,normal,raw);')
-     .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=clamp(roughnessFactor+.42*(f.b-.42),.22,.8);')
+     .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n normal=dents(normal,-vViewPosition,raw,vec2(dot(run_,px),dot(run_,py)),faceDirection);')
+     .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=clamp(mix(.34,.27,fat)+.22*(f.b-.42)-.10*vein,.18,.6);')
      .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance+='+(cut?.085:glow).toFixed(3)+'*vec3(1.5,.11,.024)*own*cleft*(.35+1.9*beat)*(.4+f.b);')
  };
- mat.customProgramCacheKey=()=>'heart-v5'+cut+glow;
+ mat.customProgramCacheKey=()=>'heart-v7'+cut+glow;
  const mesh=new T.Mesh(geo,mat);mesh.name='Rift / heart';mesh.castShadow=mesh.receiveShadow=false;mesh.visible=false;mesh.frustumCulled=false;
  return {mesh,beat,skin}
 }
@@ -64,7 +75,7 @@ export function makeRip(view,m){
      diffuseColor.rgb*=.30+1.05*strand*(.45+.8*thread);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.045,.0016,.0012),.8*blood);`)
    .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(.44+.4*fine.b,.28,blood);')
    .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n normal=slope(-vViewPosition,normal,raw);')};
- meat.customProgramCacheKey=()=>'torn-v2';
+ meat.customProgramCacheKey=()=>'torn-v3';
  const halves=[-1,1].map(s=>{
    const g=new T.Group(),skin=heartMesh(m,{cut:s}),p=[],c=[],index=[],a=new V(),d=new V(),rings=16,n=56;skin.mesh.visible=true;g.add(skin.mesh);
    // The torn face: fibres that run outwards and two chambers that the blood left.

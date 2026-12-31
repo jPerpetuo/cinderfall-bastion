@@ -1,7 +1,8 @@
 import {bytes} from 'packed';
 import * as T from 'three';
 import {blight} from 'blight';
-import {flay} from 'hide';
+import {tissue,form} from 'hide';
+import {relief} from 'surfaces';
 const tau=Math.PI*2,V=T.Vector3;
 
 // A rain seed denotes a collision, not a point on a moving camera rig.
@@ -239,41 +240,63 @@ function bloodMap(rnd,vertical){
  }
  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;return map
 }
-// The meat of the nests. Bodies and roots in the closed rooms share it.
-export function fleshMaterial(m){
- const flesh=new T.MeshStandardMaterial({vertexColors:true,roughness:.34,metalness:.016});
+// The meat of the nests and of what hangs in the rooms: bundles of muscle, a pale skin that still covers
+// part of them, sinew on the ridges and old blood in between. `laid` is for shapes that carry their own
+// lengths in metres (uv), so the bundles follow a root or a wall. Anything else is wrapped from three sides.
+export function fleshMaterial(m,laid=false){
+ const flesh=new T.MeshStandardMaterial({vertexColors:true,roughness:.34,metalness:0});flesh.name='Meat';
  flesh.onBeforeCompile=s=>{
-   s.uniforms.bile={value:m.field};
-   s.vertexShader='attribute float iron; varying float castIron; varying vec3 dermis;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+   s.uniforms.bile={value:m.field};s.uniforms.tissueSet=tissue();
+   s.vertexShader='attribute float iron;varying float castIron;varying vec3 dermis,restN;varying vec2 along;\n'+s.vertexShader.replace('#include <begin_vertex>',`
      #include <begin_vertex>
-     castIron=iron;dermis=position;
+     castIron=iron;dermis=position;restN=normal;${laid?'along=uv;':'along=vec2(0.);'}
    `);
-   s.fragmentShader='varying float castIron; varying vec3 dermis; uniform sampler2D bile;\n'+s.fragmentShader
+   s.fragmentShader='varying float castIron;varying vec3 dermis,restN;varying vec2 along;uniform sampler2D bile;\n'+relief+form+(laid?`
+     // Two sizes of the same tissue. \`rise\` gets the change per pixel of folds and of fibres.
+     vec4 lay(vec2 q,out vec4 rise){
+       float e=max(.003,.6*length(fwidth(q)));vec4 h=texture2D(tissueSet,q);
+       vec2 u=(texture2D(tissueSet,q+vec2(e,0.)).rg-h.rg)/e,v=(texture2D(tissueSet,q+vec2(0.,e)).rg-h.rg)/e,x=dFdx(q),y=dFdy(q);
+       rise=vec4(u*x.x+v*x.y,u*y.x+v*y.y);return h;
+     }
+`:'')+s.fragmentShader
    .replace('#include <map_fragment>',`
      #include <map_fragment>
-     vec2 st=dermis.xy+dermis.z*vec2(.54,-.74);
-     vec3 clots=texture2D(bile,st*vec2(4.,2.)).rgb;
-     vec3 scales=texture2D(bile,st+vec2(clots.r)*.044).rgb;
-     diffuseColor.rgb*=clamp(1.+(clots.b-.5)*1.8+(scales.g-.5)*2.,.32,1.53);
-     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.056,.003,.002),smoothstep(.58,.72,scales.r)*.79);
-     // Old remains: the blood has browned and only the torn face is still red.
-     float marrow=(1.-castIron)*smoothstep(.10,.30,vColor.g);
-     float clot=smoothstep(.36,.62,clots.g*.55+scales.b*.45);
-     vec3 rot=mix(vec3(.016,.004,.004),vec3(.105,.013,.008),clot)*(.55+1.6*dot(vColor.rgb,vec3(.8,.2,0.)));
-     vec3 dry=diffuseColor.rgb*vec3(.40,.31,.24);
-     diffuseColor.rgb=mix(rot,dry,max(marrow,castIron));
+     vec4 big,small,H,F;
+     ${laid?`vec2 q=along*.62;q+=.035*vec2(sin(6.2832*q.y+2.*sin(6.2832*q.x)),sin(6.2832*q.x+1.7*q.y));
+     H=lay(q,big);F=lay(q*vec2(3.,2.)+.37,small);`:`vec3 X,Y,Z,p=dermis*2.1;H=tissueForm(p,normalize(restN),X,Y,Z);vec3 px=dFdx(p),py=dFdy(p);
+     big=vec4(X.rg*px.x+Y.rg*px.y+Z.rg*px.z,X.rg*py.x+Y.rg*py.y+Z.rg*py.z);F=H.grba;small=vec4(0.);`}
+     vec3 clots=texture2D(bile,${laid?'along*.31':'dermis.xy*.8+dermis.z*vec2(.54,-.74)'}).rgb;
+     float marrow=(1.-castIron)*smoothstep(.10,.30,vColor.g),bare=(1.-castIron)*(1.-marrow);
+     float skinned=bare*smoothstep(.47,.60,H.a*.55+clots.g*.45),clot=bare*(1.-smoothstep(.36,.47,H.a*.5+clots.r*.5));
+     float strand=H.g*(.62+.38*F.g),fold=H.r*(.72+.28*F.r),body=mix(strand,.35+.65*fold,skinned);
+     float vein=skinned*pow(1.-abs(2.*texture2D(bile,${laid?'along*.62+H.rg*.03':'dermis.zy*1.4+dermis.x*.6'}).g-1.),16.);
+     float tone=.34+2.5*dot(vColor.rgb,vec3(.8,.2,0.));
+     vec3 muscle=mix(vec3(.020,.0034,.0028),vec3(.172,.031,.022),smoothstep(.10,.85,strand))*tone;
+     vec3 veil=mix(vec3(.108,.026,.020),vec3(.205,.080,.060),smoothstep(.10,.80,fold))*tone;
+     vec3 meat=mix(mix(muscle,veil,skinned*.86),vec3(.024,.0022,.0050),vein*.75);
+     meat=mix(meat,vec3(.0085,.0009,.0008),clot*.88);
+     vec3 old=diffuseColor.rgb*vec3(.44,.33,.25)*(.35+.9*mix(H.b,H.g,.4));
+     diffuseColor.rgb=mix(meat,old,max(marrow,castIron));
    `).replace('#include <roughnessmap_fragment>',`
-     #include <roughnessmap_fragment>
-     roughnessFactor=clamp(.36+castIron*.12+clots.g*.20+(scales.r-.5)*.42,.24,.78);
+     // Wet everywhere, but never evenly: the film is thin on the ridges and stands in the folds.
+     float roughnessFactor=mix(mix(mix(.46,.27,smoothstep(.35,.62,F.a)),.24+.16*F.r,skinned),.15,clot);
+     roughnessFactor=mix(roughnessFactor,.50+.20*(F.b-.5),max(marrow,castIron));
+     // Folds too small for a pixel still scatter the light. Without this they glitter.
+     roughnessFactor=mix(roughnessFactor,.62,smoothstep(.006,.05,length(fwidth(dermis))));
    `).replace('#include <metalnessmap_fragment>',`
-     #include <metalnessmap_fragment>
-     metalnessFactor=.013+.76*castIron;
+     float metalnessFactor=.76*castIron;
    `).replace('#include <normal_fragment_maps>',`
      #include <normal_fragment_maps>
-     normal=normalize(normal+(clots-.5)*vec3(.24,.22,.19));
-   `);
-   flay(s,'dermis','float mineral=marrow,forged=castIron,living=(1.-castIron)*(1.-marrow),soak=.38;')
+     {vec2 k=mix(vec2(.0020,.0100),vec2(.0070,.0022),skinned)*(1.-.7*clot)*(1.-castIron*.8)${laid?'':'*.42'},f=k*vec2(.12,.13);
+      normal=reliefAlong(normal,-vViewPosition,vec2(dot(big.xy,k)+dot(small.xy,f),dot(big.zw,k)+dot(small.zw,f)),faceDirection);}
+   `).replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+     // Nothing shines from the bottom of a fold.
+     float open_=mix(.30,1.,smoothstep(.08,.50,body));reflectedLight.directSpecular*=open_;reflectedLight.indirectSpecular*=open_;
+     // Light enters thin tissue and comes back red at the rim.
+     reflectedLight.directDiffuse+=reflectedLight.directDiffuse*vec3(1.2,.16,.10)*bare*pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.5);
+   `)
  };
+ flesh.customProgramCacheKey=()=>'flesh-v2'+(laid?'-laid':'');
  return flesh
 }
 export function carrion([raw,rgb,faces]){

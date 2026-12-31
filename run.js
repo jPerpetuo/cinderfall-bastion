@@ -8,7 +8,6 @@ import {floor} from 'terrain';
 import {sight,walk} from 'tactics';
 import {cell,wx,wz,roomAt,walkRooms} from 'atlas';
 import {tube,plain,noise3,weld} from 'props';
-import {fleshMaterial} from 'storm';
 import {heartMesh,makeRip,RIP} from 'heart';
 import {PASS} from 'passage';
 import {organ} from 'organs';
@@ -16,8 +15,8 @@ import {GAINS} from 'gains';
 // How high the organs hang.
 const HIGH=1.46;
 const V=T.Vector3,{min,max,abs,sin,cos,hypot,PI}=Math,R=Math.random;
-const STAGES=3,TENDONS=4,RIBS=8;
-const COST={h:3,s:3,m:4,w:4,t:12},CAP=[9,12,15,18],NEED=[21,28,35],BODIES=16;
+const STAGES=3,RIBS=8;
+const COST={h:3,s:3,m:4,w:4,t:12},CAP=[9,11,13,16],NEED=[20,26,32],BODIES=16;
 const MIX=[['m','h','h','m'],['m','h','s','w','h'],['m','h','s','w','m'],['m','h','s','w']];
 
 // Eight ribs, four on each side, that lock over the heart. Each one hangs from its own root.
@@ -31,26 +30,11 @@ function cageMesh(m){
  }
  cage.visible=false;cage.name='Rift / ribs';return {cage,ribs}
 }
-// Four tendons hold the mouth of the furnace shut. The stumps stay when they snap.
-function tendonMesh(m){
- const out=[],noise=noise3(31),mat=fleshMaterial(m);
- for(let i=0;i<TENDONS;i++){
-   const s=i%2?1:-1,far=i>1?1:0,top=[s*(5.2+5.6*far),10.6-1.5*far,-31.0],foot=[-s*(2.1+3.4*far),.05,-28.6+.9*far],at=t=>[top[0]+(foot[0]-top[0])*t,top[1]+(foot[1]-top[1])*t-1.5*sin(t*PI)+.22*sin(t*13+i),top[2]+(foot[2]-top[2])*t+1.1*sin(t*PI)];
-   const tone=(t,a)=>{const v=noise(t*15,a*5,i);return [.55+.55*v,.03+.05*v,.03]};
-   const cord=(a,b,w)=>{const list=[];for(let k=0;k<3;k++){const off=k*2.1;list.push(tube(Array.from({length:7},(_,j)=>{const t=a+(b-a)*j/6,p=at(t),w=.10+.26*Math.pow(abs(2*t-1),3),q=w*sin(t*7+off);return [p[0]+q,p[1]+w*cos(t*7+off),p[2]+.5*w*sin(t*8+off)]}),w(k),40,8,tone))}return weld(list)};
-   const whole=new T.Mesh(cord(0,1,k=>t=>(.10+.05*k)*(1+1.6*(2*t-1)**6)*(.60+.85*noise(t*16,k,i))),mat);
-   const torn=new T.Mesh(weld([cord(0,.19,k=>t=>max(.012,(.15+.04*k)*(1-t*t))),cord(1,.87,k=>t=>max(.012,(.17+.04*k)*(1-t*t)))]),mat);
-   for(const o of [whole,torn]){o.castShadow=o.receiveShadow=true;o.frustumCulled=false}torn.visible=false;out.push({whole,torn,mid:new V(...at(.5))})
- }
- return out
-}
-
 export function makeRun(s,{scene,mat,enemies,level,spawn,remove,drop,fx,snd,weight,lights,kit,clean,rip,pass,cam}){
- const heart=heartMesh(mat),{cage,ribs}=cageMesh(mat),tendons=tendonMesh(mat),organs={};scene.add(heart.mesh,cage);
- for(const t of tendons)level.yard.add(t.whole,t.torn);
+ const heart=heartMesh(mat),{cage,ribs}=cageMesh(mat),organs={};scene.add(heart.mesh,cage);
  for(const {id} of GAINS){organs[id]=organ(id,mat);scene.add(organs[id].mesh)}
  const r={map:0,closed:0,total:0,phase:'idle',clock:0,wait:0,used:new Set(),seen:new Set(),here:0,spot:null,gate:null,offer:null,choice:null,
-   left:0,started:false,next:0,calls:0,age:0,hunt:0,out:0,last:false,beat:0,boss:null,bare:0,path:60,calm:1,snap:0,look:null,next:null,through:0,log:[]};
+   left:0,started:false,next:0,calls:0,age:0,hunt:0,out:0,last:false,beat:0,boss:null,bare:0,path:60,calm:1,meet:0,ahead:false,look:null,next:null,through:0,log:[]};
  const eye=new V(),spot=new V(),away=new V();let plan=null,think=0,load=0,bodies=0,guards=0,held=0;
  const alive=()=>{load=bodies=guards=held=0;for(const e of enemies)if(!e.dead){load+=COST[e.code];bodies++;if(e.guards){guards++;held+=COST[e.code]*min(1,e.hp/e.max)}}};
  const cap=()=>CAP[min(3,r.closed)]+2*(r.map-1)+(r.phase==='guard'||r.phase==='heart'?min(3,Math.floor(r.age/45)):0);
@@ -70,17 +54,29 @@ export function makeRun(s,{scene,mat,enemies,level,spawn,remove,drop,fx,snd,weig
    return top>-900?best:null
  }
  const strength=()=>1+.06*r.total;
+ // Counted at once: a hunter and a guard can be due in the same moment.
+ const send=(code,at)=>{load+=COST[code];bodies++;return spawn(code,at,strength())};
+ // How far in front of the eyes a place is: 1 ahead, 0 beside, -1 behind. In a fight nothing opens at the back.
+ const ahead=(x,z)=>{x-=s.p.x;z-=s.p.z;return -(x*sin(s.yaw)+z*cos(s.yaw))/(hypot(x,z)||1)};
+ const pressed=(reach=18)=>enemies.reduce((n,e)=>n+(!e.dead&&!e.veiled&&hypot(e.pos.x-s.p.x,e.pos.z-s.p.z)<reach),0);
  // The guard comes out around the rift, where the player can see it happen.
  function guard(code){
-   const o=r.spot,at=find([o.k],(x,y,z)=>{const a=hypot(x-o.x,z-o.z),b=hypot(x-s.p.x,z-s.p.z);return -abs(a-6.5)*.8-(b<6.5?60:abs(b-11)*.25)-(a<3?40:0)},code==='t'?2:1);
-   if(!at)return null;const e=spawn(code,at,strength());e.guards=true;return e
+   const o=r.spot,at=find([o.k],(x,y,z)=>{const a=hypot(x-o.x,z-o.z),b=hypot(x-s.p.x,z-s.p.z);return -abs(a-6.5)*.8-(b<8?60:abs(b-13)*.25)-(a<3?40:0)-(ahead(x,z)<.2?30:0)},code==='t'?2:1);
+   if(!at)return null;const e=send(code,at);e.guards=true;return e
  }
  // Hunters come out where nobody looks, close enough to matter. In a place without corners they
  // come out far off, and the wound that brings them is seen and heard.
  function lurk(){
+   const fight=pressed()>0,back=(x,z)=>fight&&ahead(x,z)<.2;
    const w=walkRooms(plan,r.here),near=[...w.d.keys()].filter(k=>w.d.get(k)<3),from={x:s.p.x,y:s.p.y,z:s.p.z};
-   return find(near,(x,y,z)=>{const far=hypot(x-s.p.x,z-s.p.z);return far<11||sight(from,{x,y,z},null,1.6,1.4)?-1000:-abs(far-20)*.3})||
-     find(near,(x,y,z)=>{const far=hypot(x-s.p.x,z-s.p.z);return far<13?-1000:-abs(far-17)*.3})
+   return find(near,(x,y,z)=>{const far=hypot(x-s.p.x,z-s.p.z);return far<12||back(x,z)||sight(from,{x,y,z},null,1.6,1.4)?-1000:-abs(far-22)*.3})||
+     find(near,(x,y,z)=>{const far=hypot(x-s.p.x,z-s.p.z);return far<15||back(x,z)?-1000:-abs(far-20)*.3})
+ }
+ // Some of the guard of the rift is met on the way: it comes out in the room between, well ahead.
+ function meet(){
+   const code=bodies<BODIES&&kindFor(min(cap()-load,r.left-8));if(!code)return false;
+   const from={x:s.p.x,y:s.p.y,z:s.p.z},at=find([r.here],(x,y,z)=>{const far=hypot(x-s.p.x,z-s.p.z);return far<11||ahead(x,z)<.3?-1000:-abs(far-17)*.4-(sight(from,{x,y,z},null,1.6,1.4)?0:3)});if(!at)return false;
+   send(code,at).guards=true;r.left-=COST[code];r.log.push([Math.round(s.elapsed),'met',code]);return true
  }
  function kindFor(limit){
    const seers=enemies.filter(e=>!e.dead&&e.code==='s').length,list=MIX[min(3,r.closed)].filter(c=>COST[c]<=limit&&(c!=='s'||seers<2));
@@ -89,7 +85,7 @@ export function makeRun(s,{scene,mat,enemies,level,spawn,remove,drop,fx,snd,weig
  function hunt(){
    const mine=load-(guards?enemies.reduce((n,e)=>n+(!e.dead&&e.guards?COST[e.code]:0),0):0),room=min(cap()-load,max(4,cap()*.45)-mine);
    const code=bodies<BODIES&&kindFor(room);if(!code)return false;
-   const at=lurk();if(!at)return false;spawn(code,at,strength());r.log.push([Math.round(s.elapsed),'hunter',code]);return true
+   const at=lurk();if(!at)return false;send(code,at);r.log.push([Math.round(s.elapsed),'hunter',code]);return true
  }
  // Whoever is left far behind comes up again nearby, with the life it had.
  function gather(dt){
@@ -98,7 +94,7 @@ export function makeRun(s,{scene,mat,enemies,level,spawn,remove,drop,fx,snd,weig
      const e=enemies[i];if(e.dead||e.boss||e.arrival>0)continue;
      const far=(w.d.get(roomAt(e.pos.x,e.pos.z))??9)>2&&!sight({x:s.p.x,y:s.p.y,z:s.p.z},e.pos,null,1.6,1.4);
      e.lost=far?(e.lost||0)+dt:0;if(e.lost<8)continue;
-     const at=lurk();if(!at)continue;const {code,guards}=e,hp=e.hp;remove(i);const o=spawn(code,at,1);o.hp=hp;o.max=e.max;o.guards=guards
+     const at=lurk();if(!at){e.lost=6;continue}const {code,guards}=e,hp=e.hp;remove(i);const o=spawn(code,at,1);o.hp=hp;o.max=e.max;o.guards=guards
    }
  }
  function openRift(){
@@ -167,16 +163,16 @@ export function makeRun(s,{scene,mat,enemies,level,spawn,remove,drop,fx,snd,weig
      s.p.x=mix_(f.x0,f.gx+f.wx*1.02,far)+f.wx*(d-1.02);s.p.z=mix_(f.z0,f.gz+f.wz*1.02,far)+f.wz*(d-1.02);
      s.yaw=f.yaw0+f.turn*a;s.pitch=mix_(f.pitch0,.03,a)
    }else{
-     const k=1-(1-min(1,f.after/.95))**2.2;s.p.x=plan.start.x+f.bx*1.05*(1-k);s.p.z=plan.start.z+f.bz*1.05*(1-k);s.pitch=0
+     const k=1-(1-min(1,f.after/.95))**2.2;s.p.x=plan.start.x+f.bx*1.05*(1-k);s.p.z=plan.start.z+f.bz*1.05*(1-k);s.pitch=.03*(1-k)
    }
-   const o=pass.step(f.t,dt,f.after,cam.aspect);f.hands=o.hands;f.stow=o.stow;f.strain=o.strain;f.zoom=f.after<0?-9*o.strain.k:-5*o.strain.k;
+   const o=pass.step(f.t,dt,f.after,r.view,cam);f.hands=o.hands;f.stow=o.stow;f.strain=o.strain;f.zoom=f.after<0?-9*o.strain.k:-5*o.strain.k;
    if(o.strain.k>.05)weight.hum(.16+.30*o.strain.k);
    for(const e of o.events){
      if(e==='touch'){
        const g=r.gate,h=new V(.16,-.03,-1).applyQuaternion(cam.quaternion).multiplyScalar(1.0).add(cam.position);g.root.worldToLocal(h);g.u.touch.value.set(h.x,h.y,0,1);
        snd.play('stab',null,{tune:.62,gain:.55});weight.jar(.25)
      }else if(e==='edge'){snd.play('rip',null,{tune:.78,gain:.6});weight.jar(.35);const v=r.gate.u.touch.value;v.z=0;v.w=.8}
-     else if(e==='cover'){snd.play('gib',null,{tune:.6,gain:.8});s.soak=max(s.soak||0,.6);enter(r.next.n,r.next.fresh);f.after=0;f.drawn=0;f.bx=sin(plan.face);f.bz=cos(plan.face);s.finish=f;s.p.x+=f.bx*1.05;s.p.z+=f.bz*1.05;s.inv=3}
+     else if(e==='cover'){enter(r.next.n,r.next.fresh);f.after=0;f.drawn=0;f.bx=sin(plan.face);f.bz=cos(plan.face);s.finish=f;s.p.x+=f.bx*1.05;s.p.z+=f.bz*1.05;s.inv=3}
    }
    if(f.after>PASS.end){pass.hide();s.finish=null;s.inv=max(s.inv,1);s.p.x=plan.start.x;s.p.z=plan.start.z}
  }
@@ -186,19 +182,18 @@ export function makeRun(s,{scene,mat,enemies,level,spawn,remove,drop,fx,snd,weig
  function die(p,dir){
    s.kill=true;s.score+=600;s.spray++;s.soak=1;smear(5,.95);weight.jar(1.2);s.shake=.09;
    fx.burst(p.clone().addScaledVector(dir,-.8),'gib',34,dir);fx.gush(p,dir,1.2);fx.splat(new V(p.x,r.spot.y+.02,p.z),2.2,dir);for(let i=0;i<3;i++)fx.plume(p.clone().add(new V(R()-.5,R()-.4,R()-.5)).addScaledVector(dir,.3*i),'gore',.42);snd.play('gib',null,{tune:.72,gain:1.1});snd.play('sunder',null,{tune:.8,gain:.7});snd.play('boom',p);weight.blast(p,1,18);
-   seal();r.closed++;r.total++;s.stage=min(4,r.closed);r.phase='prize';r.wait=1.35;r.last=false;r.log.push([Math.round(s.elapsed),'closed',r.closed]);
-   for(const [t,a] of [['ammo',-3.2],['shield',3.2],['ammo',3.9]])drop(t,r.spot.x+sin(r.spot.yaw)*2.4+cos(r.spot.yaw)*a,r.spot.z+cos(r.spot.yaw)*2.4-sin(r.spot.yaw)*a,r.spot.y+.3)
+   seal();r.closed++;r.total++;s.stage=min(4,r.closed);r.phase='prize';r.wait=1.35;r.last=false;look();r.log.push([Math.round(s.elapsed),'closed',r.closed]);
+   for(const [t,a] of [['ammo',-3.2],['shield',3.2]])drop(t,r.spot.x+sin(r.spot.yaw)*2.4+cos(r.spot.yaw)*a,r.spot.z+cos(r.spot.yaw)*2.4-sin(r.spot.yaw)*a,r.spot.y+.3)
  }
  // Step into a place: its doors, its supplies, and the wound that closes behind.
  function enter(n,fresh=false){
-   if(fresh)r.map++;clean();plan=level.enter(n);r.closed=n;s.stage=n;r.seen=new Set([plan.home]);r.here=plan.home;r.phase='rest';r.wait=n<STAGES?3.2:1.2;r.gate=r.spot=r.boss=r.offer=r.look=r.next=null;r.last=false;r.snap=r.through=0;r.path=60;s.glance=s.prompt=s.finish=null;level.lead(null,-1);
-   for(const t of tendons){t.whole.visible=true;t.torn.visible=false}
+   if(fresh)r.map++;clean();plan=level.enter(n);r.closed=n;s.stage=n;r.seen=new Set([plan.home]);r.here=plan.home;r.phase='rest';r.wait=n<STAGES?3.2:1.2;r.gate=r.spot=r.boss=r.offer=r.look=r.next=null;r.last=r.ahead=false;r.meet=r.through=0;r.path=60;s.glance=s.prompt=s.finish=null;level.lead(null,-1);
    s.p.set(plan.start.x,plan.start.y,plan.start.z);s.v.set(0,0,0);s.boost.set(0,0,0);s.dash=0;s.grounded=true;
    s.yaw=plan.face;s.pitch=0;s.inv=1.3;
    const back=fx.arrive(spot.set(s.p.x+sin(s.yaw)*1.5,s.p.y,s.p.z+cos(s.yaw)*1.5),s.yaw+PI,'titan',0);back.age=2.2;fx.shut(back);snd.play('seal',new V(back.at.x,s.p.y+2,back.at.z),{tune:.8});
    for(const k of plan.live){
-     const room=plan.rooms.get(k);for(let i=0;i<(room.head?2:4);i++){const at=find([k],()=>0);if(at)drop('ammo',at.x,at.z,at.y+.3)}
-     const b=find([k],()=>0);if(b)drop('shield',b.x,b.z,b.y+.3)
+     const room=plan.rooms.get(k);const at=(k!==plan.home||n===STAGES)&&find([k],()=>0);if(at)drop('ammo',at.x,at.z,at.y+.3);
+     const b=k!==plan.home&&find([k],()=>0);if(b)drop('shield',b.x,b.z,b.y+.3)
    }
  }
  function start(){Object.assign(r,{map:0,total:0,log:[]});kit.clear();level.deal();enter(0,true)}
@@ -208,9 +203,10 @@ export function makeRun(s,{scene,mat,enemies,level,spawn,remove,drop,fx,snd,weig
    if(!list.length)settle();else snd.play('gib',new V(o.x,o.y+1,o.z),{tune:1.2,gain:.6})
  }
  // With the organ in hand the wound opens once more. This time there is a place on the other side.
- function settle(){r.offer=r.look=null;s.glance=null;r.phase='open';r.wait=1.1;r.next=r.last?{n:0,fresh:true}:{n:r.closed,fresh:false};if(r.last)level.deal()}
+ function settle(){r.offer=r.look=null;s.glance=null;r.phase='open';r.wait=1.1}
+ function look(){r.next=r.last?{n:0,fresh:true}:{n:r.closed,fresh:false};if(r.last)level.deal();r.view=level.glimpse.open(r.next.n);r.seen_=false}
  function lead(){
-   const back=r.spot.k;wound(back);const o=level.glimpse.open(r.next.n),u=r.gate.u;u.place.value=o.place;u.lo.value.copy(o.lo);u.hi.value.copy(o.hi);u.there.value.set(sin(o.yaw),cos(o.yaw),r.spot.y+1.64-r.gate.mouth.y,0);r.through=.001;r.seen_=false
+   const back=r.spot.k;wound(back);const o=r.view,u=r.gate.u;u.place.value=o.place;u.lo.value.copy(o.lo);u.hi.value.copy(o.hi);u.there.value.set(sin(o.yaw),cos(o.yaw),r.spot.y+1.64-r.gate.mouth.y,o.rain);r.through=.001
  }
  function take(c){
    kit.take(c.id);r.log.push([Math.round(s.elapsed),'gain',c.id]);snd.play('gib',null,{tune:1.35,gain:.5});snd.play('pickup');s.pickupFlash=.2;s.gained={id:c.id,level:c.level,title:c.name,text:c.text,t:3.4};
@@ -228,11 +224,13 @@ export function makeRun(s,{scene,mat,enemies,level,spawn,remove,drop,fx,snd,weig
    m.x=goal.x;m.y=goal.y+2.6;m.z=goal.z;m.door=false
  }
  function decide(dt){
-   alive();const here=roomAt(s.p.x,s.p.z);if(plan.live.has(here)){r.here=here;r.seen.add(here)}
+   alive();const here=roomAt(s.p.x,s.p.z);if(plan.live.has(here)){if(!r.seen.has(here)&&r.phase==='guard'&&here!==r.spot.k){r.meet=2;r.next=.7}r.here=here;if(r.phase!=='rest')r.seen.add(here)}
+   if(r.meet&&r.phase==='guard'&&!r.started&&(r.next-=dt)<=0){r.next=meet()&&--r.meet?2.6:1.2;if(r.here===plan.home||r.here===r.spot.k)r.meet=0}
    gather(dt);guide();
-   if(r.phase==='rest'){if((r.wait-=dt)<=0){if(r.closed<STAGES)openRift();else{r.spot=plan.alcove(plan.lair);r.phase='lair';r.hunt=16;r.age=0;r.wait=.9}}return}
+   if(r.phase==='rest'){if((r.wait-=dt)<=0){if(r.closed<STAGES)openRift();else{r.spot=plan.alcove(plan.lair);r.phase='lair';r.hunt=16;r.age=0;r.wait=1.6}}return}
    if(r.phase==='guard'||r.phase==='heart'||r.phase==='boss'){
-     r.age+=dt;if((r.hunt-=dt)<=0)r.hunt=hunt()?(r.phase==='boss'?16:18-1.5*r.closed):2.5
+     // Two at the throat are enough. The next hunter waits its turn, but not for ever.
+     r.age+=dt;if((r.hunt-=dt)<=0&&(pressed(14)<2||r.hunt<-10))r.hunt=hunt()?(r.phase==='boss'?16:18-1.5*r.closed):2.5
    }
    const o=r.spot,near=o&&(r.here===o.k&&(o.k!==plan.lair||hypot(s.p.x-o.x,s.p.z-o.z)<34)||hypot(s.p.x-o.x,s.p.z-o.z)<17&&sight({x:s.p.x,y:s.p.y,z:s.p.z},o,null,1.6,2.2));
    if(r.phase==='guard'){
@@ -245,14 +243,14 @@ export function makeRun(s,{scene,mat,enemies,level,spawn,remove,drop,fx,snd,weig
        r.left-=COST[code];if(r.left<3)r.left=0;r.next=++r.calls<2?.9:3.5
      }else if(!guards){r.phase='heart';r.bare=1;snd.play('sunder',new V(o.x,o.y+2,o.z))}
    }else if(r.phase==='lair'){
-     // The four tendons over the furnace go one after another. Then there is nothing left to hold him.
+     // The wall gives way once, with a crack heard across the yard. He comes out of it a moment later.
      if((r.wait-=dt)>0)return;
-     if(r.snap<TENDONS){const t=tendons[r.snap++];t.whole.visible=false;t.torn.visible=true;snd.play('sunder',t.mid,{tune:.62+.05*r.snap,gain:1.2});fx.gush(t.mid,new V(0,-1,.3),1.6);weight.thump(t.mid,.8,60);r.wait=r.snap<TENDONS?1.15-.15*r.snap:.7;if(r.snap===TENDONS)wound(plan.lair);return}
+     if(!r.gate){wound(plan.lair);const p=new V(o.x,o.y+3,o.z);snd.play('sunder',p,{tune:.72,gain:1.2});weight.thump(p,.9,60);r.wait=1.7;return}
      if(!r.boss)r.boss=guard('t');if(!r.boss)return;r.boss.hp=r.boss.max=r.boss.hp*1.6;r.boss.guards=false;r.phase='boss';r.hunt=16;r.log.push([Math.round(s.elapsed),'warden'])
    }else if(r.phase==='boss'){
-     if(r.boss.dead&&r.boss.deathTime>1.7){seal();r.phase='prize';r.wait=.6;r.last=true;snd.play('victory');r.log.push([Math.round(s.elapsed),'warden down'])}
+     if(r.boss.dead&&r.boss.deathTime>1.7){seal();r.phase='prize';r.wait=.9;r.last=true;look();snd.play('victory');r.log.push([Math.round(s.elapsed),'warden down'])}
    }else if(r.phase==='open'){
-     if(r.gate&&r.gate.age>1.5&&r.seen_&&!s.finish&&hypot(s.p.x-o.x,s.p.z-o.z)<1.9&&abs(s.p.y-o.y)<1.2)cross()
+     if(r.gate&&r.through>=1&&r.seen_&&!s.finish&&hypot(s.p.x-o.x,s.p.z-o.z)<1.9&&abs(s.p.y-o.y)<1.2)cross()
    }
  }
  function tick(dt){
@@ -274,7 +272,7 @@ export function makeRun(s,{scene,mat,enemies,level,spawn,remove,drop,fx,snd,weig
  // Runs once per picture: heart, ribs, organs, and the red light that leaks out of the room.
  function show(dt){
    hands(dt);
-   const open=r.gate&&r.spot,rift=open&&(r.phase==='guard'||r.phase==='heart'),before=r.beat;if(r.phase==='open'&&r.gate&&!r.seen_&&dt)r.seen_=level.glimpse.side();r.beat+=dt*(r.phase==='heart'?5.6:r.phase==='guard'?3.1+1.7*r.bare:2.4);
+   const open=r.gate&&r.spot,rift=open&&(r.phase==='guard'||r.phase==='heart'),before=r.beat;if(r.view&&!r.seen_&&dt)r.seen_=level.glimpse.side();r.beat+=dt*(r.phase==='heart'?5.6:r.phase==='guard'?3.1+1.7*r.bare:2.4);
    const pulse=max(0,sin(r.beat))**5;r.flinch=max(0,(r.flinch||0)-dt*5);
    lights.rift.cold=r.phase==='open'||r.phase==='leave'?r.through:0;
    if(open)Object.assign(lights.rift,{x:r.spot.x+sin(r.spot.yaw)*1.9,y:r.spot.y+3,z:r.spot.z+cos(r.spot.yaw)*1.9});
@@ -303,7 +301,7 @@ export function makeRun(s,{scene,mat,enemies,level,spawn,remove,drop,fx,snd,weig
    }
    for(const g in organs)if(!used.has(g))organs[g].mesh.visible=false
  }
- function stop(){r.phase='idle';r.offer=r.look=null;s.glance=s.prompt=s.finish=s.gained=null;rip.hide();pass.hide();r.gate=null;s.mark=null;heart.mesh.visible=cage.visible=false;for(const g in organs)organs[g].mesh.visible=false;lights.rift.power=0;s.veil=0;level.lead(null,-1)}
+ function stop(){r.phase='idle';r.offer=r.look=null;s.glance=s.prompt=s.finish=s.gained=null;rip.hide();pass.hide();r.gate=r.view=null;s.mark=null;heart.mesh.visible=cage.visible=false;for(const g in organs)organs[g].mesh.visible=false;lights.rift.power=0;s.veil=0;level.lead(null,-1)}
  // Every organ, the heart and its cage, once before the first run.
  function warm(on,at){let i=0;for(const g in organs){const o=organs[g].mesh;o.visible=on;o.position.set(at.x-1.4+.25*i++,at.y,at.z);o.scale.setScalar(.2)}heart.mesh.visible=cage.visible=on;heart.mesh.position.copy(at);cage.position.copy(at);cage.scale.setScalar(.5);if(on){rip.warm();pass.warm()}else{rip.hide();pass.hide()}}
  return {r,start,stop,tick,show,warm,probe,strike,take,use,enter,get plan(){return plan},cap,count:()=>{alive();return {load,bodies,guards}},killed(e){r.log.push([Math.round(s.elapsed),'kill',e.code])}}

@@ -13,7 +13,7 @@ Uma publicação posterior feita diretamente pela `main` substitui o site comple
 
 ## Simulação
 
-`npm test` roda tudo em sequência. Para dividir o trabalho, abra as quatro partes ao mesmo tempo: `node simulation-test.cjs --part=runs`, `map`, `foes` e `rest`. A primeira joga partidas completas em quatro mapas. A segunda confere os mapas, as melhorias, as rampas e a colisão. A terceira cuida dos inimigos e a última do restante.
+`npm test` roda tudo em sequência. Para dividir o trabalho, abra as cinco partes ao mesmo tempo: `node simulation-test.cjs --part=runs`, `doors`, `map`, `foes` e `rest`. A parte `doors` faz cada inimigo atravessar todas as portas nos dois sentidos. A primeira joga partidas completas em quatro mapas. A segunda confere os mapas, as melhorias, as rampas e a colisão. A terceira cuida dos inimigos e a última do restante.
 
 `node tools/arcade-view.cjs --gpu` faz no computador o mesmo teste de Chrome do GitHub, usando a placa de vídeo.
 

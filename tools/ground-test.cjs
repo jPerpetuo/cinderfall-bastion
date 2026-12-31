@@ -116,8 +116,8 @@ module.exports=function groundTest(M,m,g){
   }
 
   // Exercise the real magnet across the gallery crest.
-  g.yard();
-  const a=g.supplies.find(it=>it.type==='ammo');
+  // Nothing lies about in the room one arrives in, so borrow the box of the next one.
+  g.yard([0,2]);const a=g.supplies.find(it=>it.type==='ammo');
   a.h=groundHeight(25,22,4);a.lift=pickupLift('ammo',25,22);
   a.home.set(25,a.h+a.lift,22);a.mesh.position.copy(a.home);
   g.s.p.set(25,4.2,18);g.s.ammo=10;
@@ -128,7 +128,7 @@ module.exports=function groundTest(M,m,g){
     if(a.magnet>0)pulled=true;
     assert(p.y>groundHeight(p.x,p.z,p.y)+.34*a.mesh.scale.x)
   }
-  assert(pulled&&!g.supplies.includes(a));assert.equal(g.s.ammo,16);
+  assert(pulled&&!g.supplies.includes(a));assert.equal(g.s.ammo,18);
   g.cleanup();
   console.log('Ground effects passed on all 10 ramps, ledges, jumping, broken deck, thorns, pickup lights and magnetic pickup')
 };

@@ -10,12 +10,29 @@ const NOISE=`
 float goreHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float goreNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(goreHash(i),goreHash(i+vec2(1.,0.)),f.x),mix(goreHash(i+vec2(0.,1.)),goreHash(i+vec2(1.)),f.x),f.y);}
 `;
+// The thickness and how it changes over the floor, through a curve instead of straight lines between
+// texels. A texel is a few centimetres wide, and straight lines give a pool corners.
+const CURVE=`
+vec3 goreRead(sampler2D map,vec2 uv,vec2 grow){
+  vec2 full=vec2(textureSize(map,0));int lod=int(clamp(floor(log2(max(1.,max(grow.x*full.x,grow.y*full.y)))),0.,6.));
+  ivec2 size=textureSize(map,lod);vec2 p=uv*vec2(size)-.5,f=fract(p),g=1.-f;ivec2 i=ivec2(floor(p))-1;
+  vec4 wx=vec4(g.x*g.x*g.x,4.-6.*f.x*f.x+3.*f.x*f.x*f.x,4.-6.*g.x*g.x+3.*g.x*g.x*g.x,f.x*f.x*f.x)/6.;
+  vec4 wy=vec4(g.y*g.y*g.y,4.-6.*f.y*f.y+3.*f.y*f.y*f.y,4.-6.*g.y*g.y+3.*g.y*g.y*g.y,f.y*f.y*f.y)/6.;
+  vec4 dx=vec4(-.5*g.x*g.x,1.5*f.x*f.x-2.*f.x,-1.5*f.x*f.x+f.x+.5,.5*f.x*f.x),dy=vec4(-.5*g.y*g.y,1.5*f.y*f.y-2.*f.y,-1.5*f.y*f.y+f.y+.5,.5*f.y*f.y);
+  vec3 sum=vec3(0.);
+  for(int r=0;r<4;r++){vec4 row;for(int c=0;c<4;c++)row[c]=texelFetch(map,clamp(i+ivec2(c,r),ivec2(0),size-1),lod).r;sum+=vec3(dot(row,wx)*wy[r],dot(row,dx)*wy[r],dot(row,wx)*dy[r]);}
+  return vec3(sum.x,sum.yz*vec2(size));
+}
+`;
 // `t` is the thickness, `at` a place on the surface in metres, `slope` how the thickness changes there.
 const LIQUID=`
 void goreLay(float t,vec2 at,vec3 flatN,vec3 slope,inout vec3 paint,inout float rough,inout float metal,inout vec3 bent,out float cover){
-  float broad=goreNoise(at*3.1),n=broad*.40+goreNoise(at*9.)*.36+goreNoise(at*31.)*.24;
-  float h=t+(n-.5)*.36*smoothstep(.03,.17,t)*(1.-smoothstep(.40,.80,t));
-  float wet=smoothstep(.185,.210,h),film=smoothstep(.06,.19,h),deep=smoothstep(.20,.52,h);
+  // Every size of noise lies at its own angle, so none shows its grid. The fine one only frays the film:
+  // in the liquid itself it would punch holes, and blood closes over a hole.
+  vec2 turned=mat2(.80,.60,-.60,.80)*at,askew=mat2(.28,.96,-.96,.28)*at;
+  float broad=goreNoise(turned*2.7),mid=goreNoise(askew*7.3),n=broad*.60+mid*.40;
+  float h=t+(n-.5)*.26*smoothstep(.03,.15,t)*(1.-smoothstep(.34,.70,t));
+  float wet=smoothstep(.180,.212,h),film=smoothstep(.06,.19,h+(goreNoise(turned*27.)-.5)*.05),deep=smoothstep(.20,.52,h);
   // Around the liquid the floor has drunk some of it.
   paint=mix(paint,paint*vec3(.27,.052,.042)+vec3(.0012,.0001,.0001),film*.88);
   paint=mix(paint,mix(vec3(.040,.0017,.0013),vec3(.0095,.0005,.0004),deep),wet*mix(.88,.995,deep));
@@ -40,17 +57,17 @@ export function soak(mat){
        q=instanceMatrix*q;
      #endif
      vSoak=(modelMatrix*q).xyz;}`);
-   s.fragmentShader='varying vec3 vSoak;uniform sampler2D goreMap;uniform vec4 goreBox;\n'+NOISE+LIQUID+s.fragmentShader.replace('#include <lights_physical_fragment>',`{
-     vec2 g=texture2D(goreMap,(vSoak.xz-goreBox.xy)*goreBox.zw).rg;
-     vec3 a=dFdx(vSoak),b=dFdy(vSoak),up=cross(a,b);float tx=dFdx(g.r),ty=dFdy(g.r);up/=max(length(up),1e-12);
-     if(g.r>.018&&up.y>.45&&abs(vSoak.y-(g.g*12.-1.))<.31){
-       vec3 r1=cross(b,up),r2=cross(up,a);float det=dot(a,r1),spare;
-       vec3 slope=(tx*r1+ty*r2)/(abs(det)>1e-12?det:1e-12);
-       goreLay(g.r,vSoak.xz,normalize((viewMatrix*vec4(up,0.)).xyz),(viewMatrix*vec4(slope,0.)).xyz,diffuseColor.rgb,roughnessFactor,metalnessFactor,normal,spare);
+   s.fragmentShader='varying vec3 vSoak;uniform sampler2D goreMap;uniform vec4 goreBox;\n'+NOISE+CURVE+LIQUID+s.fragmentShader.replace('#include <lights_physical_fragment>',`{
+     vec2 spot=(vSoak.xz-goreBox.xy)*goreBox.zw,g=texture2D(goreMap,spot).rg;
+     vec3 a=dFdx(vSoak),b=dFdy(vSoak),up=cross(a,b);up/=max(length(up),1e-12);
+     if(g.r>.010&&up.y>.45&&abs(vSoak.y-(g.g*12.-1.))<.31){
+       vec3 c=goreRead(goreMap,spot,max(abs(a.xz),abs(b.xz))*goreBox.zw);float spare;
+       vec3 slope=vec3(c.y*goreBox.z,0.,c.z*goreBox.w);slope-=up*dot(slope,up);
+       goreLay(c.x,vSoak.xz,normalize((viewMatrix*vec4(up,0.)).xyz),(viewMatrix*vec4(slope,0.)).xyz,diffuseColor.rgb,roughnessFactor,metalnessFactor,normal,spare);
      }}
      #include <lights_physical_fragment>`)
  };
- mat.customProgramCacheKey=()=>was+'|gore-v1'
+ mat.customProgramCacheKey=()=>was+'|gore-v2'
 }
 // Dry pictures on a floor drown where fresh blood stands.
 export function drown(mat){
@@ -189,14 +206,15 @@ function makeGore(){
    Object.assign(s.uniforms,{sheet:{value:sheet},goreNow:DIAL.now});
    s.vertexShader='attribute vec3 tag;varying vec2 vCell,vMetre;varying float vBorn;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
      float cell=abs(tag.x)-1.;vec2 f=vec2(tag.x<0.?1.-uv.x:uv.x,1.-uv.y);vCell=(vec2(mod(cell,2.),floor(cell*.5))+.004+f*.992)*.5;vBorn=tag.y;vMetre=(uv-.5)*tag.z+tag.y;`);
-   s.fragmentShader='varying vec2 vCell,vMetre;varying float vBorn;uniform sampler2D sheet;uniform float goreNow;\n'+NOISE+LIQUID+s.fragmentShader.replace('#include <lights_physical_fragment>',`{
-     vec3 g=texture2D(sheet,vCell).rgb;float ran=vBorn<0.?0.:1.-exp(-(goreNow-vBorn)*.55),t=g.r+g.g*(1.-smoothstep(ran-.03,ran,g.b))*.95;
+   s.fragmentShader='varying vec2 vCell,vMetre;varying float vBorn;uniform sampler2D sheet;uniform float goreNow;\nfloat thickAt(vec2 at,float ran){vec3 g=texture2D(sheet,at).rgb;return g.r+g.g*(1.-smoothstep(ran-.03,ran,g.b))*.95;}\n'+NOISE+LIQUID+s.fragmentShader.replace('#include <lights_physical_fragment>',`{
+     float ran=vBorn<0.?0.:1.-exp(-(goreNow-vBorn)*.55),t=thickAt(vCell,ran);
      vec3 a=dFdx(-vViewPosition),b=dFdy(-vViewPosition),up=cross(a,b);up/=max(length(up),1e-12);vec3 r1=cross(b,up),r2=cross(up,a);float det=dot(a,r1),cover;
-     vec3 slope=(dFdx(t)*r1+dFdy(t)*r2)/(abs(det)>1e-12?det:1e-12);if(t<.03)discard;
+     vec2 du=dFdx(vCell),dv=dFdy(vCell);float k=max(1.,.0022/max(length(du),1e-7)),l=max(1.,.0022/max(length(dv),1e-7));
+     vec3 slope=((thickAt(vCell+du*k,ran)-t)/k*r1+(thickAt(vCell+dv*l,ran)-t)/l*r2)/(abs(det)>1e-12?det:1e-12);if(t<.03)discard;
      diffuseColor.rgb=vec3(.02,.0018,.0014);roughnessFactor=.8;goreLay(t*.86,vMetre,up,slope,diffuseColor.rgb,roughnessFactor,metalnessFactor,normal,cover);diffuseColor.a=cover;
    }
    #include <lights_physical_fragment>`)
- };skin.customProgramCacheKey=()=>'gore-wall-v1';
+ };skin.customProgramCacheKey=()=>'gore-wall-v3';
  const walls=new T.InstancedMesh(face,skin,WALLS);walls.name='Blood / walls';walls.frustumCulled=false;walls.count=0;walls.renderOrder=2;walls.instanceMatrix.setUsage(T.DynamicDrawUsage);
  let slot=0;const n=new V(),u=new V(),w=new V(),o=new T.Matrix4(),q=new V(),probe=(x,y,z)=>solid(x,y,z);
  function wall(p,normal,size){

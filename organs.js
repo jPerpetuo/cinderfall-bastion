@@ -152,6 +152,6 @@ export function organ(id,m){
       float ember=smoothstep(.18,.95,hot)*hot*(1.-.75*clot)*smoothstep(.25,.62,f.b+.2*hot);
       totalEmissiveRadiance+=fire*(ember*(.30+.75*beat)+rim*(.022+.035*beat));`)
  };
- mat.customProgramCacheKey=()=>'organ-v3';
+ mat.customProgramCacheKey=()=>'organ-v4';
  const mesh=new T.Mesh(geo,mat);mesh.name='Rift / organ '+id;mesh.castShadow=mesh.receiveShadow=false;mesh.visible=false;mesh.frustumCulled=false;rate.value=id==='air'?2.2:1;return {mesh,beat}
 }

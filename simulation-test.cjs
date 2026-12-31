@@ -79,6 +79,8 @@ function mapTest(M,plan){
      assert(plan.ok,'no way through '+id);
      // The rain is at its nearest under the open sky, and further with every step inside.
      for(let c=0;c<W*H;c++)if(plan.open[c]){const x=c%W-W/2+.5,d=plan.sky[c];assert(Math.abs(x)<29?d===0:d>0,'sky '+x+' '+d);if(d>1&&plan.live.has(0))assert([1,-1,W,-W].some(k=>plan.sky[c+k]<d),'no way out of the rain at '+c)}
+     // The heart is never where one arrives nor in the next room.
+     if(i<3)assert.equal(M.atlas.walkRooms(plan,plan.stages[i][0]).d.get(plan.order[0]),2,id);
      const a=plan.alcove(plan.order[0]),far=plan.reach[cell(a.x+3.2*Math.sin(a.yaw),a.z+3.2*Math.cos(a.yaw))];
      assert(far>20&&far<260,id+' is '+far+' steps long')
    }
@@ -100,7 +102,7 @@ function walkTest(M,g,plan){
        if(ground&&Math.random()<.06){ground=false;vy=.04+Math.random()*.1}
        move(p,x,z,rad,null,height,null,null,ground?.295:.065);
        const contact=vertical(p,vy-=.002,rad,height,null,ground?.18:0);if(contact)vy=0;ground=contact<0;steps++;
-       assert(p.y>-.6&&p.y<16&&Math.abs(p.x)<72&&Math.abs(p.z)<48,'left the map at '+p.toArray());
+       assert(p.y>-.6&&p.y<16&&Math.abs(p.x)<80&&Math.abs(p.z)<48,'left the map at '+p.toArray());
        for(const h of [.003,height-.003])if(solid(p.x,p.y+h,p.z)){if(fails<3)console.log('overlap',stage,j,p.toArray(),h,rad);fails++}
      }
    }
@@ -167,11 +169,12 @@ async function main(){
    console.log('Vertical and horizontal visor, plate reuse and centered crosshair passed');
  }
  g.prepareEffects({x:0,y:0,z:7})();
- // The four parts do not need each other: `--part=runs` and so on splits them between processes.
+ // The five parts do not need each other: `--part=runs` and so on splits them between processes.
  // Without it everything runs, one after the other.
  const part=(process.argv.find(a=>a.startsWith('--part='))||'').slice(7),wants=name=>!part||part===name;
- assert(!part||['runs','map','foes','rest'].includes(part),'No part '+part);
+ assert(!part||['runs','doors','map','foes','rest'].includes(part),'No part '+part);
  if(wants('runs'))runTest(M,w);
+ if(wants('doors'))require('./tools/door-test.cjs')(M,w);
  if(wants('map')){mapTest(M,plan);organTest(M,g,s);walkTest(M,g,plan);require('./tools/ground-test.cjs')(M,m,g)}
  if(wants('foes')){
    await require('./tools/reaper-test.cjs')(M,g,snd);

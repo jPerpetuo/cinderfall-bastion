@@ -1,40 +1,49 @@
-// Walking through the wound. A palm on the skin of the opening, a shoulder behind it, and the flesh
-// closes over the visor for as long as the next place needs to be made. Then it lets go on the other
-// side. Nothing cuts and nothing goes black: the arms, the meat and the light carry the eye across.
+// Walking through the wound. A palm on the skin of the opening, the other hand at its edge, and the body
+// follows. What stands on the other side was already seen through it, from the very spot where one steps
+// out. That picture stays before the eyes for as long as the real place needs to be drawn, and then it is
+// gone. Nothing closes, nothing cuts and nothing goes black.
 import * as T from 'three';
 const {min,max,sin,exp,PI}=Math;
 const ease=(a,b,t)=>{const x=min(1,max(0,(t-a)/(b-a)));return x*x*(3-2*x)},mix=(a,b,k)=>a+(b-a)*k;
 // Seconds: the palm lands, the other hand finds the edge, the body goes, the visor is covered.
-// `out` and `end` count from the first picture of the other side.
-export const PASS={touch:.40,edge:.66,go:.70,cover:1.10,out:-.08,end:1.05};
+// `end` counts from the first picture of the other side.
+export const PASS={touch:.40,edge:.66,go:.70,cover:1.10,end:.95};
+// Rain in a picture that was taken once: three curtains of streaks around the eye. `d` is a direction.
+export const RAIN=`
+   float streaks(vec3 d,float time){
+     float flat_=max(.08,length(d.xz)),sum=0.;
+     for(int i=0;i<3;i++){
+       float k=float(i),far=3.+k*k*2.4+k*1.6,h=d.y/flat_*far,u=atan(d.x,d.z)*(11.+9.*k)+h*.05+k*.37,id=floor(u);
+       float r=fract(sin(id*12.9898+k*7.31)*43758.5453),f=(h+time*9.5)/3.4+r*9.,n=floor(f);f=fract(f);
+       float seen=step(.42,fract(sin(n*78.233+id*3.17+k)*24634.63)),thin=1.-smoothstep(.0,.055+.02*k,abs(fract(u)-.5));
+       sum+=seen*thin*smoothstep(0.,.02,f)*(1.-smoothstep(.03,.24,f))/(1.+.55*k);
+     }
+     return sum*smoothstep(-.75,-.35,d.y);
+   }`;
 export function makePassage(view,m){
- const u={field:{value:m.field},shut:{value:0},run:{value:0},ratio:{value:1.78},far:{value:0}};
- const skin=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({name:'Passage / skin',transparent:true,depthTest:false,depthWrite:false,uniforms:u,
+ const u={place:{value:null},turn:{value:new T.Matrix3()},at:{value:new T.Vector3()},lo:{value:new T.Vector3()},hi:{value:new T.Vector3()},lens:{value:new T.Vector2(1,1)},time:{value:0},rain:{value:0},show:{value:0}};
+ const skin=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({name:'Passage / other side',transparent:true,depthTest:false,depthWrite:false,uniforms:u,
   vertexShader:'varying vec2 q;void main(){q=position.xy;gl_Position=vec4(position.xy,0.,1.);}',
-  fragmentShader:`uniform sampler2D field;uniform float shut,run,ratio,far;varying vec2 q;
+  fragmentShader:RAIN+`uniform samplerCube place;uniform mat3 turn;uniform vec3 at,lo,hi;uniform vec2 lens;uniform float time,rain,show;varying vec2 q;
    void main(){
-     vec2 p=q*vec2(ratio*.72,1.);p+=vec2(.05*sin(run*2.1),.04*sin(run*1.7+1.));float r=length(p),a=atan(p.y,p.x)*.15915;
-     // The walls slide past: the farther out, the faster.
-     float depth=log(max(r,.03))*.55-run*.42;
-     vec3 slow=textureLod(field,vec2(a*2.+.2*sin(depth*2.),depth*.35),1.5).rgb,fine=textureLod(field,vec2(a*7.+slow.r*.3,depth*.9),.5).rgb,cord=textureLod(field,vec2(a*15.+slow.g*.6,depth*.22),.5).rgb;
-     float hole=mix(2.6,-.55,shut),lip=r+.75*(slow.g-.5)+.22*(cord.r-.5)-hole,cover=smoothstep(.0,.16,lip);
-     if(cover<.004)discard;
-     float strand=pow(1.-abs(2.*cord.g-1.),2.),fold=.5+.5*sin(depth*12.+slow.r*21.+slow.b*9.+1.6*sin(a*6.2832+slow.g*6.)),body=(.22+.9*strand)*(.35+.9*fine.g)*(.30+.85*fold);
-     float near=exp(-max(0.,lip)*2.6);
-     vec3 c=mix(vec3(.0032,.0010,.0009),vec3(.105,.019,.013),body)*(.52+.95*near);
-     c+=vec3(.42,.050,.018)*near*near*(.18+.55*fine.b)*(1.-.75*far)+vec3(.20,.21,.22)*near*near*far*.35;
-     c+=vec3(.36,.27,.24)*pow(max(0.,.55*fold*strand+.62*fine.r),11.)*(.25+near);
-     gl_FragColor=vec4(c,cover);
+     vec3 to=normalize(turn*vec3(q*lens,-1.)),rate=1./(abs(to)+1e-4)*sign(to+1e-6),reach=max((lo-at)*rate,(hi-at)*rate);
+     vec3 c=textureCube(place,at+to*min(reach.x,min(reach.y,reach.z))).rgb*.80;
+     if(rain>0.)c+=vec3(.050,.058,.066)*rain*streaks(to,time);
+     gl_FragColor=vec4(c,show);
    }`}));
- skin.frustumCulled=false;skin.renderOrder=60;skin.visible=false;view.add(skin);
+ skin.frustumCulled=false;skin.renderOrder=-60;skin.visible=false;view.add(skin);
  const lamp=new T.PointLight(0xffb79a,0,2.4,1.6);lamp.position.set(.05,.20,-.55);view.add(lamp);
  let was=0;
  // `t` seconds since it began, `after` seconds on the other side or -1 while there is none.
- function step(t,dt,after,ratio){
-   const events=[],at=x=>was<x&&t>=x&&after<0;if(t<=dt)was=0;u.ratio.value=ratio;
+ function step(t,dt,after,seen,cam){
+   const events=[],at=x=>was<x&&t>=x&&after<0;if(t<=dt)was=0;
    for(const [n,x] of [['touch',PASS.touch],['edge',PASS.edge],['cover',PASS.cover]])if(at(x))events.push(n);was=t;
-   const there=after>=0,go=ease(PASS.go,PASS.cover,t),out=there?ease(PASS.out,PASS.out+.55,after):0;
-   u.shut.value=there?1-out:ease(PASS.go-.10,PASS.cover-.03,t);u.run.value+=dt*(there?1.1+1.6*(1-out):.35+3.1*go);u.far.value=there?1:0;skin.visible=u.shut.value>.002;
+   const there=after>=0,go=ease(PASS.go,PASS.cover,t);u.time.value+=dt;
+   u.show.value=there&&seen?1-ease(.03,.40,after):0;skin.visible=u.show.value>.002;
+   if(skin.visible){
+     u.place.value=seen.place;u.lo.value.copy(seen.lo);u.hi.value.copy(seen.hi);u.rain.value=seen.rain;u.turn.value.setFromMatrix4(cam.matrixWorld);u.at.value.copy(cam.position).sub(seen.at);
+     const k=Math.tan(cam.fov*PI/360);u.lens.value.set(k*cam.aspect,k)
+   }
    const tap=t<PASS.touch?0:exp(-(t-PASS.touch)*7)*sin((t-PASS.touch)*24),grab=t<PASS.edge?0:exp(-(t-PASS.edge)*7)*sin((t-PASS.edge)*26);
    lamp.intensity=there?.55*(1-ease(.35,.9,after)):.75*ease(.1,.4,t);
    let hands,stow;const S={x:0,y:0,z:0,p:0,r:0,k:0};
@@ -47,15 +56,19 @@ export function makePassage(view,m){
      stow=ease(0,.24,t);
      S.z=-.05*ease(.1,.34,t)*(1-press)+.05*press;S.x=.045*rise*(1-go)-.03*go;S.r=-.050*rise*(1-other)+.060*other*(1-go)-.05*go;S.y=-.05*press-.09*go;S.p=.02*rise-.05*go+.02*tap;S.k=.25*press+.5*go
    }else{
-     const o=after,part=ease(.04,.40,o),down=ease(.42,.82,o),shake=.0025*(1-part)*(sin(o*61)+.6*sin(o*97));
-     hands=[-1,1].map(s=>({x:s*(mix(.10,.31,part)+.10*down)+shake,y:mix(mix(.02,.07,part),-.66,down),z:mix(mix(-.52,-.50,part),-.36,down),rx:.30-.35*down,ry:-s*mix(.62,1.05,part),rz:s*(mix(.35,-.35,part)-.2*down),grip:mix(.02,.12,part)}));
+     // The hands come through where they went in, and sink out of sight.
+     const o=after,down=ease(.0,.50,o);
+     hands=[
+       {x:mix(-.60,-.52,down),y:mix(.02,-.74,down),z:-.34,rx:-.10-.3*down,ry:mix(.55,1.0,down),rz:mix(-.9,-.1,down),grip:mix(.55,.2,down)},
+       {x:mix(.20,.42,down),y:mix(.05,-.72,down),z:mix(-.52,-.34,down),rx:.27-.45*down,ry:mix(-.66,-1.0,down),rz:mix(.15,-.15,down),grip:mix(.0,.2,down)}
+     ];
      // He comes out bent, finds the floor with one foot, then the other.
-     const foot=exp(-(((o-.34)/.11)**2)),next=exp(-(((o-.66)/.12)**2));stow=1-ease(.56,PASS.end,o);
-     S.y=-.17*(1-ease(.05,.62,o))-.050*foot-.030*next;S.p=-.10*(1-ease(.10,.60,o))-.022*foot;S.r=.055*(1-ease(0,.5,o))-.028*foot+.020*next;S.x=.03*sin(min(1,o/.8)*PI);S.k=.45*(1-ease(0,.5,o))
+     const foot=exp(-(((o-.34)/.11)**2)),next=exp(-(((o-.66)/.12)**2));stow=1-ease(.42,PASS.end,o);
+     S.y=mix(-.14,0,ease(.0,.55,o))-.050*foot-.030*next;S.p=mix(-.03,0,ease(0,.4,o))-.022*foot;S.r=.010*(1-ease(0,.5,o))-.028*foot+.020*next;S.x=mix(-.03,0,ease(0,.4,o));S.k=.75*(1-ease(0,.5,o))
    }
-   return {hands,stow,strain:S,events,shut:u.shut.value}
+   return {hands,stow,strain:S,events,shut:u.show.value}
  }
- function hide(){skin.visible=false;lamp.intensity=0;u.shut.value=0;was=0}
- function warm(){skin.visible=true;u.shut.value=.6;lamp.intensity=1}
+ function hide(){skin.visible=false;lamp.intensity=0;u.show.value=0;was=0}
+ function warm(){skin.visible=true;u.show.value=.6;lamp.intensity=1}
  return {step,hide,warm,skin}
 }

@@ -4,7 +4,7 @@
 // a wet floor mirrors no more light than there is around it. The yard keeps the sky it always had.
 import * as T from 'three';
 import {roomAt} from 'atlas';
-const X=144,Z=96,Y=12,DY=1.05,{abs,min,max,sin,cos,sqrt,floor,PI}=Math,half=T.DataUtils.toHalfFloat;
+const X=160,Z=96,Y=12,DY=1.05,{abs,min,max,sin,cos,sqrt,floor,PI}=Math,half=T.DataUtils.toHalfFloat;
 const grid=()=>{const t=new T.Data3DTexture(new Uint16Array(X*Y*Z*4),X,Y,Z);t.format=T.RGBAFormat;t.type=T.HalfFloatType;t.minFilter=t.magFilter=T.LinearFilter;t.wrapS=t.wrapT=t.wrapR=T.ClampToEdgeWrapping;t.unpackAlignment=1;t.needsUpdate=true;t.clone=()=>t;return t};
 const light=grid(),lean=grid(),tint=new T.Vector3(2.8,2.8,2.85);tint.clone=()=>tint;
 // One change in two shared pieces of three.js reaches every lit material of the game, creatures included.
@@ -18,7 +18,7 @@ if(!pars.includes('roomLight')){
  vec4 comeBack(vec3 at,vec3 n,out float inside){
    inside=smoothstep(32.6,34.4,abs(at.x))*step(1e-6,dot(cameraPosition,cameraPosition));
    if(inside<=0.)return vec4(0.,0.,0.,1.);
-   vec3 q=(at+n*.55+vec3(72.,0.,48.))/vec3(${X}.,${(Y*DY).toFixed(3)},${Z}.);
+   vec3 q=(at+n*.55+vec3(${X/2}.,0.,${Z/2}.))/vec3(${X}.,${(Y*DY).toFixed(3)},${Z}.);
    vec4 e=texture(roomLight,q);vec3 way=texture(roomLean,q).xyz;
    e.rgb=(e.rgb*max(.25,1.+1.15*dot(way,n))+vec3(.010,.011,.012))*roomTint;return e;
  }

@@ -5,12 +5,14 @@
 // the deck says where water stays: below 128 it collects, above it drains. It averages safely in mips.
 // Raised paint, scale and rust from a height in metres. Screen derivatives keep it free of textures.
 export const relief=`
-vec3 reliefNormal(vec3 N,vec3 P,float h,float side){
+// \`rise\` is how much the height changes from one pixel to the next, across and up.
+vec3 reliefAlong(vec3 N,vec3 P,vec2 rise,float side){
  vec3 sx=dFdx(P),sy=dFdy(P),r1=cross(sy,N),r2=cross(N,sx);
  float det=dot(sx,r1)*side;
- vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2);
+ vec3 g=sign(det)*(rise.x*r1+rise.y*r2);
  return normalize(abs(det)*N-g+N*1e-9);
 }
+vec3 reliefNormal(vec3 N,vec3 P,float h,float side){return reliefAlong(N,P,vec2(dFdx(h),dFdy(h)),side);}
 `;
 
 const smooth=(a,b,x)=>{x=(x-a)/(b-a);x=x<0?0:x>1?1:x;return x*x*(3-2*x)};

@@ -35,12 +35,12 @@ function world(M){
   const gun={fire(){},reset(){},update(){},rip:M.heart.makeRip(view,m),pass:M.passage.makePassage(view,m)};gun.rip.seen=()=>new V(0,.1,-.84);
   const lights={muzzle:new T.PointLight(),flash:new T.PointLight(),rift:new T.PointLight()},yard=new T.Group();scene.add(yard);
   const loose={bodies:[],last:new V(),listen(){},gate(){},reset(){},tick(){},shove:()=>0,probe:()=>null,strike(){},blast(){}};
-  const glimpse={side:()=>true,open:()=>({place:null,yaw:0,lo:new V(-9,-2,-9),hi:new V(9,6,9)})};
+  const glimpse={side:()=>true,open:()=>({place:null,yaw:0,at:new V(),rain:0,lo:new V(-9,-2,-9),hi:new V(9,6,9)})};
   const g=M.battle.battle(scene,cam,gun,lights,fx,m,snd,x=>result.push(x),{lead(){},yard,loose,glimpse,
     deal:()=>plan.deal(Math.random),enter(n){plan.turn(n);M.collision.bar();M.tactics.chart(plan);return plan}});
   g.vessels.place(plan.tanks);
   // One creature in the open yard, already out of its wound, with nobody else around and no run going on.
-  g.yard=()=>{g.reset(1);plan.stages=[[0],[6],[5],[0]];g.run.enter(0);g.run.stop();g.s.p.set(0,0,15);g.s.yaw=g.s.pitch=0};
+  g.yard=(rooms=[0])=>{g.reset(1);plan.stages=[rooms,[6],[5],[0]];g.run.enter(0);g.run.stop();g.s.p.set(0,0,15);g.s.yaw=g.s.pitch=0};
   g.arena=(code,at={x:0,y:0,z:4.5})=>{
     g.yard();const e=g.spawn(code,at);for(let i=0;i<900&&e.arrival;i++){g.s.hp=g.s.full;g.s.inv=1;g.advance(1/120)}
     assert(!e.arrival&&g.enemies.length===1,code+' arrived');return e

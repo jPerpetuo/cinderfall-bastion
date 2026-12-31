@@ -71,12 +71,13 @@ const gun=makeWeapons(view,gunCam);
 // A look into the place on the other side of a way out: all six sides of it, from where one will step
 // in. One side per picture, while the wound is still opening, so nobody has to wait for it.
 const glimpse=(()=>{
- const target=new T.WebGLCubeRenderTarget(768,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter}),cube=new T.CubeCamera(.1,120,target);let job=null;
+ const WET=['Wind-driven rain','Capillary ripples','Spray'],target=new T.WebGLCubeRenderTarget(768,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter}),cube=new T.CubeCamera(.1,120,target);let job=null;
  cube.coordinateSystem=r.coordinateSystem;cube.updateCoordinateSystem();
  function side(){
    if(!job)return true;
    const {k,at}=job,old=r.getRenderTarget(),env=sc.environmentIntensity,hidden=[];
-   for(const o of sc.children)if(o.visible&&/^(Rift|Breach)/.test(o.name)){o.visible=false;hidden.push(o)}
+   // Rain would stand still in a picture. It is left out here and falls again in whoever shows it.
+   for(const o of sc.children)if(o.visible&&(/^(Rift|Breach)/.test(o.name)||WET.includes(o.name))){o.visible=false;hidden.push(o)}
    scenery.only(k);lights.settle(at);lights.update(s.t,at);lights.adjust(opts,0,at);
    target.texture.generateMipmaps=job.i===5;r.setRenderTarget(target,job.i);r.clear();r.render(sc,cube.children[job.i]);r.setRenderTarget(old);
    for(const o of hidden)o.visible=true;scenery.only(null);lights.settle(s.p);lights.adjust(opts,0,cam.position);sc.environmentIntensity=env;map(s.t);post.invalidate();
@@ -85,7 +86,7 @@ const glimpse=(()=>{
  return {side,open(n){
    const k=plan.stages[n][0],o=plan.rooms.get(k),{x,y,z,yaw}=plan.arrive(k),at=new V(x+1.05*Math.sin(yaw),y+1.64,z+1.05*Math.cos(yaw));
    cube.position.copy(at);cube.updateMatrixWorld(true);job={k,at,i:0};
-   return {place:target.texture,yaw,lo:new V(o.x-o.hx-at.x,o.y-at.y,o.z-o.hz-at.z),hi:new V(o.x+o.hx-at.x,o.y+(o.head?o.head-o.y:19)-at.y,o.z+o.hz-at.z)}
+   return {place:target.texture,yaw,at,rain:k===YARD?(opts.rain??100)/100:0,lo:new V(o.x-o.hx-at.x,o.y-at.y,o.z-o.hz-at.z),hi:new V(o.x+o.hx-at.x,o.y+(o.head?o.head-o.y:19)-at.y,o.z+o.hz-at.z)}
  }}
 })();
 view.traverse(o=>{if(o.isMesh&&o.material?.isMeshStandardMaterial&&!o.material.transparent){o.castShadow=true;o.receiveShadow=true}});

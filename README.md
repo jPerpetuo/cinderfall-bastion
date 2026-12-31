@@ -34,7 +34,7 @@ Red veins at the edge of the visor indicate damage. As your condition worsens, o
 
 Open **Cinderfall-Bastion.html** directly in a current version of Chrome or Edge with hardware acceleration enabled. Use a keyboard and mouse. Click **Start run** to capture the pointer and activate audio. If a preview window blocks mouse capture, save the HTML and open it as a local file.
 
-Every run draws which rooms of the foundry open and in what order. Each stage hides a wound. Find its heart, tear it out, take one of the three organs it leaves behind and walk through the opening to the next stage. After three wounds the Warden waits in the yard, and past it the rooms are drawn again. Death ends the run.
+Every run draws which rooms of the foundry open and in what order. Each stage is three rooms in a line and hides a wound in the last one, never in the room you arrive in or the next. Part of its guard waits on the way. Find its heart, tear it out, take one of the three organs it leaves behind and walk through the opening to the next stage. After three wounds the Warden waits in the yard, and past it the rooms are drawn again. Death ends the run.
 
 | Action | Input |
 | --- | --- |
@@ -69,7 +69,7 @@ Red pressure vessels stand in some of the rooms. Fire at one from a safe distanc
 - The two cyan bars indicate dash charges. The armor gauge has three segments. The ammo number switches between shells and plasma charge.
 - Edge chevrons mark unseen threats. They brighten during attacks. A red arc points toward the source of incoming damage. Two upward chevrons above the crosshair warn of a ground attack at your feet. Jump, dash or leave the marked area.
 - A white hit mark becomes amber on a critical hit and red on a kill. The shield on an enemy signals a frontal guard. Use plasma to interrupt that stance, then close for a shotgun blast while the chest is exposed.
-- Each kill drops an ammo orb. Within 6.6 metres, a visible orb flies toward you if you have room for shells or plasma. Each orb gives six shells and refills plasma. Blue supplies restore 30 armor, up to 75. The rifle also recharges while holstered or when you release fire. Chain kills within 7.5 seconds to build score. The pause menu shows your score and time.
+- Shells are scarce. The rooms past the first hold one ammo orb each, and about one kill in three leaves another. Whoever is nearly out finds them more often. Within 6.6 metres, a visible orb flies toward you if you have room for shells or plasma. Each orb gives eight shells and refills plasma. Blue supplies restore 30 armor, up to 75. The rifle also recharges while holstered or when you release fire. Chain kills within 7.5 seconds to build score. The pause menu shows your score and time.
 
 | Enemy | Veteran health | What to watch | Counter |
 | --- | ---: | --- | --- |

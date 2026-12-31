@@ -4,7 +4,7 @@
 function makeRobot({game:g,plan,B,V}){
   const s=g.s,run=g.run.r,{route,sight}=B.tactics,to=new V(),step=new V(),last=new V();
   const o={god:true,falls:0,damage:0,time:0,still:0,stuck:[],over:0,bodies:0,reset(){Object.assign(o,{falls:0,damage:0,time:0,still:0,over:0,bodies:0});o.stuck.length=0;last.copy(s.p)}};
-  let pick=null;
+  let pick=null,spare=false;
   function drive(dt){
     let best=null,near=1e9;for(const e of g.enemies){if(e.dead||e.veiled)continue;const d=e.center.distanceTo(s.p);if(d<near&&d<34&&sight({x:s.p.x,y:s.p.y,z:s.p.z},e.center,null,1.6,0)){near=d;best=e}}
     let aim=best&&best.center,gx=0,gz=0;const M=run.spot,{phase}=run,ahead=d=>({x:M.x+Math.sin(M.yaw)*d,y:M.y,z:M.z+Math.cos(M.yaw)*d});
@@ -29,7 +29,9 @@ function makeRobot({game:g,plan,B,V}){
     const l=Math.hypot(gx,gz),turn=yaw=>Math.atan2(Math.sin(yaw-s.yaw),Math.cos(yaw-s.yaw));
     if(aim){
       const x=aim.x-s.p.x,y=aim.y-(s.p.y+1.64),z=aim.z-s.p.z,d=turn(Math.atan2(-x,-z)),k=Math.min(1,dt*9);
-      s.yaw+=d*k;s.pitch+=(Math.atan2(y,Math.hypot(x,z))-s.pitch)*k;g.trigger(Math.abs(d)<.12&&!(phase==='pick'&&!best));
+      s.yaw+=d*k;s.pitch+=(Math.atan2(y,Math.hypot(x,z))-s.pitch)*k;
+      // Out of shells and out of charge he lets go of the trigger, or the cell never fills.
+      if(!s.ammo&&s.charge<6)spare=true;else if(s.ammo||s.charge>45)spare=false;g.trigger(!spare&&Math.abs(d)<.12&&!(phase==='pick'&&!best));
       if(near<9&&s.ammo&&s.weapon)g.press('Digit1');else if(near>13&&!s.weapon&&s.charge>30)g.press('Digit2')
     }else{g.trigger(false);if(l>.1)s.yaw+=turn(Math.atan2(-gx,-gz))*Math.min(1,dt*6);s.pitch*=.9}
     const c=Math.cos(s.yaw),n=Math.sin(s.yaw);g.steer(l>.1?{x:(gx*c-gz*n)/l,y:(gx*n+gz*c)/l,pace:1}:{x:0,y:0,pace:0});

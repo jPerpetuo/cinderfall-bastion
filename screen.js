@@ -272,9 +272,9 @@ export function interfaceLayer(canvas,cam){
   }
   // An organ says what it is only while it is looked at, and once more when it is taken.
   if(s.glance){
-    const g=s.glance;c.save();c.globalAlpha=g.k;c.save();c.shadowBlur=c.shadowOffsetY=0;c.drawImage(sign(g.id,g.level,46*z),x-23,y+88,46,46);c.restore();number(g.title,x,y+152,17,white,'center');number(g.text,x,y+170,12,'#e9dcc4','center');if(g.key)cap(x,y+194);c.restore()
+    const g=s.glance;c.save();c.globalAlpha=g.k;c.save();c.shadowBlur=c.shadowOffsetY=0;c.drawImage(sign(g.id,g.level,46*z),x-23,y+88,46,46);c.restore();number(g.title,x,y+152,17,white,'center');const n=told(g.text,x,y+171,13);if(g.key)cap(x,y+180+17*n);c.restore()
   }else if(s.gained){
-    const g=s.gained;c.save();c.globalAlpha=min(1,g.t*1.6,(3.4-g.t)*5);c.save();c.shadowBlur=c.shadowOffsetY=0;c.drawImage(sign(g.id,g.level,54*z),x-27,y+46,54,54);c.restore();number(g.title,x,y+118,19,white,'center');number(g.text,x,y+139,13,'#e9dcc4','center');c.restore()
+    const g=s.gained;c.save();c.globalAlpha=min(1,g.t*1.6,(3.4-g.t)*5);c.save();c.shadowBlur=c.shadowOffsetY=0;c.drawImage(sign(g.id,g.level,54*z),x-27,y+46,54,54);c.restore();number(g.title,x,y+118,19,white,'center');told(g.text,x,y+139,13);c.restore()
   }
   if(s.prompt){point.copy(s.prompt.p).project(cam);if(point.z<1){c.save();c.globalAlpha=s.prompt.k;cap(x+x*point.x,y-y*point.y);c.restore()}}
   // A cast can form underfoot while the player's attention is above the horizon.
@@ -305,6 +305,8 @@ export function interfaceLayer(canvas,cam){
   if(!s.weapon&&s.cool>.064){c.beginPath();c.arc(0,0,21,-PI/2,-PI/2+PI*2*(1-s.cool/.82));c.strokeStyle='#fff6d58a';c.lineWidth=1.36;c.stroke()}
   c.restore()
  }
+ // What an upgrade does, in short lines.
+ function told(text,x,y,size){const rows=[''];for(const w of text.split(' ')){if(rows.at(-1).length+w.length>44)rows.push('');rows[rows.length-1]+=(rows.at(-1)?' ':'')+w}rows.forEach((t,i)=>number(t,x,y+i*(size+4),size,'#e9dcc4','center'));return rows.length}
  // The key for the hand.
  function cap(u,v){c.save();c.translate(u,v);c.beginPath();c.roundRect(-11,-11,22,22,4);c.fillStyle='#07080ab8';c.fill();c.lineWidth=1.4;c.strokeStyle='#e9e4d6c8';c.stroke();number('F',0,4.6,13,white,'center');c.restore()}
  // Black glass while the way out closes behind the player.

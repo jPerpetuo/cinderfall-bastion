@@ -5,7 +5,7 @@ import * as T from 'three';
 import {relief} from 'surfaces';
 
 let shared;
-function tissue(){
+export function tissue(){
  if(shared)return shared;
  const n=512,out=new Uint8Array(n*n*4),{floor,abs,min,max,sqrt}=Math;
  const table=new Float32Array(65536);let seed=71993;
@@ -51,6 +51,19 @@ vec4 tissueAt(vec3 p,vec3 n){
  return texture2D(tissueSet,p.zy)*w.x+texture2D(tissueSet,p.xz)*w.y+texture2D(tissueSet,p.xy)*w.z;
 }
 `;
+// The same set, and how each channel rises along the three axes. Read from the set itself: a slope taken
+// from the screen is one value for every block of four pixels, and wet skin turns into little tiles.
+export const form=project+`
+vec4 tissueForm(vec3 p,vec3 n,out vec3 X,out vec3 Y,out vec3 Z){
+ vec3 w=pow(abs(n)+.001,vec3(5.));w/=w.x+w.y+w.z;
+ float e=max(.003,.6*length(fwidth(p)));vec2 u=vec2(e,0.),v=vec2(0.,e);
+ vec4 a=texture2D(tissueSet,p.zy),b=texture2D(tissueSet,p.xz),c=texture2D(tissueSet,p.xy);
+ X=((texture2D(tissueSet,p.xz+u)-b).rgb*w.y+(texture2D(tissueSet,p.xy+u)-c).rgb*w.z)/e;
+ Y=((texture2D(tissueSet,p.zy+v)-a).rgb*w.x+(texture2D(tissueSet,p.xy+v)-c).rgb*w.z)/e;
+ Z=((texture2D(tissueSet,p.zy+u)-a).rgb*w.x+(texture2D(tissueSet,p.xz+v)-b).rgb*w.y)/e;
+ return a*w.x+b*w.y+c*w.z;
+}
+`;
 // Creatures read bone, metal and tissue from the quarters of their atlas.
 const quarters=`vec2 quarter=step(.5,vMapUv);
    float mineral=quarter.x,forged=(1.-quarter.x)*quarter.y,living=(1.-quarter.x)*(1.-quarter.y),soak=.86;`;
@@ -58,16 +71,19 @@ const quarters=`vec2 quarter=step(.5,vMapUv);
 export function flay(shader,rest,matter=quarters){
  shader.uniforms.tissueSet=tissue();
  shader.vertexShader='varying vec3 restN;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrestN=normal;');
- shader.fragmentShader='varying vec3 restN;\n'+relief+project+shader.fragmentShader
+ shader.fragmentShader='varying vec3 restN;\n'+relief+form+shader.fragmentShader
   .replace('#include <roughnessmap_fragment>',`
-   vec4 tissueH=tissueAt(${rest}*3.1,normalize(restN));
+   vec3 riseX,riseY,riseZ,restQ=${rest}*3.1;
+   vec4 tissueH=tissueForm(restQ,normalize(restN),riseX,riseY,riseZ);
    ${matter}
    float raw=living*smoothstep(.24,.62,(diffuseColor.r-diffuseColor.g)/(diffuseColor.r+.012));
    float slime=living*smoothstep(.36,.60,tissueH.a+.20*raw);
    // Dry hide cracks into scales, hide that stays wet swells and closes over them.
-   float hideH=mix(tissueH.r,.60+.34*(tissueH.r-.5)+.22*(tissueH.g-.5),smoothstep(.40,.60,tissueH.a));
+   float soft=smoothstep(.40,.60,tissueH.a),hideH=mix(tissueH.r,.60+.34*(tissueH.r-.5)+.22*(tissueH.g-.5),soft);
    float sculpt=mix(mix(hideH,tissueH.g,raw),tissueH.b,mineral+forged);
    float hollow=1.-smoothstep(.14,.66,sculpt);
+   vec3 share=vec3(mix(1.,.34,soft)*(1.-raw),.22*soft*(1.-raw)+raw,0.)*(1.-mineral-forged)+vec3(0.,0.,mineral+forged);
+   vec3 climb=vec3(dot(riseX,share),dot(riseY,share),dot(riseZ,share));
    // Blood and lymph pool in the folds, bone keeps old stains in its pits.
    diffuseColor.rgb*=mix(vec3(1.14),mix(vec3(.40,.27,.27),vec3(.50,.41,.34),mineral),hollow*(1.-.6*forged));
    #include <roughnessmap_fragment>
@@ -75,7 +91,7 @@ export function flay(shader,rest,matter=quarters){
    roughnessFactor=clamp(roughnessFactor+mineral*(.10-.30*hollow),.12,1.);
   `)
   .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-   normal=reliefNormal(normal,-vViewPosition,sculpt*mix(mix(.0040,.0052,raw),mix(.0034,.0007,forged),mineral+forged)
+   normal=reliefAlong(normal,-vViewPosition,vec2(dot(climb,dFdx(restQ)),dot(climb,dFdy(restQ)))*mix(mix(.0040,.0052,raw),mix(.0034,.0007,forged),mineral+forged)
      *(1.-smoothstep(7.,19.,length(vViewPosition))),faceDirection);
   `)
   .replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>

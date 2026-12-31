@@ -14,6 +14,18 @@ Ponto de partida jogável em [6a7a922](https://github.com/jPerpetuo/cinderfall-b
 | MOB-01 | Claude · `testes` | Em teste | Controles de toque, visor de celular e predefinição Mobile. Falta medir em aparelhos reais. Veja [PERFORMANCE.md](PERFORMANCE.md). |
 | INI-01 | Arte e integração | A fazer | Remodelagem, animação e efeitos dos inimigos, a partir do [feedback registrado](INIMIGOS.md). |
 | FX-01 | Codex · `codex/ramp-effects` | Em teste | Projetar avisos, fogo persistente e luz dos itens nos trechos conectados de piso. Conferir dano, saltos, mezaninos e atração da munição nas oito rampas nos dois builds. |
+| ARC-01 | Claude · `versao-0.2` | Em teste | Versão 0.2: salas maiores, coração duas salas adiante, munição escassa, upgrades revistos, carne e sangue refeitos e passagem contínua pelo portal. |
+
+## Versão 0.2 · para depois
+
+Decidido com quem joga e ainda não começado. Cada item espera um pedido próprio.
+
+- Inimigos novos.
+- Armas novas. O jogador carrega duas e troca durante a partida. Ideias: railgun e um laser que segue o alvo.
+- Upgrades para as armas novas.
+- Mais salas e mais objetos, aos poucos.
+- Texturas melhores.
+- Otimização depois das mudanças acima.
 
 ## INT-02 · validação
 

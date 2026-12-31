@@ -66,18 +66,20 @@ export function walk(from,to){
  for(out.push(i);cost[i]>0;out.push(i)){let next=i;for(const d of dirs){const n=i+d;if(pass[n]&&cost[n]<cost[next]&&level(i,n))next=n}if(next===i)break;i=next}
  return out
 }
-export function route(from,to,out){
+// `wary` is for a body that got caught on something: tile by tile, and by the way with the most room.
+const crowded=i=>{let n=0;for(const d of dirs)if(!pass[i+d]||!level(i,i+d))n++;return n};
+export function route(from,to,out,wary=false){
  let i=nearest(from.x,from.z,from.y),end=nearest(to.x,to.z,to.y);
  if(i<0||end<0)return out.copy(to);
  const cost=gradient(end);
  // Short string pull prevents diagonal corner cutting on the raised bays.
  let at=i;
- for(let j=0;j<7&&cost[i]>0;j++){
+ for(let j=0;j<(wary?2:7)&&cost[i]>0;j++){
    let best=Infinity,next=i;
    for(const d of dirs){
     const n=i+d;
     if(!pass[n]||cost[n]>=cost[i]||!level(i,n))continue;
-    const w=(cx(n)-to.x)**2+(cz(n)-to.z)**2;
+    const w=wary?crowded(n)*4+cost[n]-cost[i]:(cx(n)-to.x)**2+(cz(n)-to.z)**2;
     if(w<best){next=n;best=w}
    }
    if(next===i)break;
@@ -87,7 +89,7 @@ export function route(from,to,out){
      if(abs(y-h)>.31||solid(x+.7*dz/len,y+.36,z-.7*dx/len)||solid(x-.7*dz/len,y+.36,z+.7*dx/len)){ok=false;break}
      h=y
    }
-   if(!ok&&j>0)break;
+   if(!ok&&j>0||wary&&len>1.6&&j>0)break;
    at=i=next
  }
  return out.set(cx(at),tall[at]+.01,cz(at))

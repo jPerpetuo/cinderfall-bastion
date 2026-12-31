@@ -163,12 +163,12 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end,level){
    Object.assign(s,initial());s.lock=null;s.hp=s.full=VIGOR[skill];weight.clear();slow=calmer=0;
    run.start();look(0)
  }
- // Upgrade: a heavy landing.
+ // Upgrade: a heavy landing. It hardly hurts. It makes room.
  function quakeStep(speed){
-   const o=s.p.clone(),reach=4.4+.05*speed;o.y+=.1;loose.blast(o,60,6);cue(.7,'fall');fx.burst(o,'fire',26);snd.play('thud',o);snd.play('boom',o);weight.jar(.6);vessels.scatter(o,'stone',12,null,.9);
+   const o=s.p.clone(),reach=kit.at('fall');o.y+=.1;loose.blast(o,60,6);cue(.7,'fall');fx.burst(o,'fire',26);snd.play('thud',o);snd.play('boom',o);weight.jar(.6);vessels.scatter(o,'stone',12,null,.9);
    for(const e of enemies){
      if(e.dead||e.veiled)continue;const x=e.pos.x-o.x,z=e.pos.z-o.z,d=hypot(x,z);
-     if(d<reach&&abs(e.pos.y-o.y)<3){hit(e,kit.at('fall')*(1-.4*d/reach),e.center.clone(),false,new V(x,.6,z).normalize(),true);if(!e.dead&&!e.boss)stagger(e,.8)}
+     if(d<reach&&abs(e.pos.y-o.y)<3){hit(e,40,e.center.clone(),false,new V(x,.6,z).normalize(),true);if(!e.dead&&!e.boss){stagger(e,.95);e.thrown=new V(x,0,z).normalize().multiplyScalar((23+5*kit.level.fall)*(1-.4*d/reach))}}
    }
  }
  function spawn(code,at,power=1){
@@ -226,9 +226,12 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end,level){
    const yaw=e.rig.root.rotation.y;
    return e.kind==='titan'||e.guard&&dir.x*sin(yaw)+dir.z*cos(yaw)<-.28?'Plate':e.kind==='weaver'?'Shell':''
  }
- function hit(e,dmg,point,weak,dir,force=false){
+ // What one pellet does. All sixteen land on a body within six metres. Past that the cone is wider than it.
+ const PELLET=12.4,CONE=.084,BOLT=16.75;
+ // `echo` is a blow that came by way of an upgrade: it hurts, but it neither marks nor uses a mark.
+ function hit(e,dmg,point,weak,dir,force=false,echo=false){
    if(e.dead||e.veiled)return;
-   dmg=kit.deal(e,dmg,e.center.distanceTo(s.p),s.weapon,force);
+   dmg=kit.deal(e,dmg,e.center.distanceTo(s.p),s.weapon,force||echo);
    const front=dir.x*sin(e.rig.root.rotation.y)+dir.z*cos(e.rig.root.rotation.y)<-.28;
    const block=e.guard&&front&&!force;
    const plated=front&&!e.open&&!weak&&!force;
@@ -238,7 +241,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end,level){
      if(!force&&(e.pain<=0||fx.roll()<.3))fx.glance(point,dir)
    }else if(e.open&&weak)dmg*=plasma?1.21:1.47;
    else if(plated)dmg*=plasma?.97:.84;
-   e.rig.wound(point,dmg,weak&&point.distanceToSquared(e.weak)<point.distanceToSquared(e.head));e.hp-=dmg;e.hurt=1;
+   e.rig.wound(point,dmg,weak&&point.distanceToSquared(e.weak)<point.distanceToSquared(e.head));kit.drink(min(dmg,max(0,e.hp)));e.hp-=dmg;e.hurt=1;
    if(!e.stagger&&e.armorDelay<=0&&!force&&e.hp>0){
      e.poise+=dmg*(block&&plasma?3.5:plasma?1.25:weak?1:.79);
      if(e.poise>(e.boss?554:e.flying?204:244))stagger(e,e.boss?.84:.94)
@@ -248,7 +251,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end,level){
    s.hit=.16;
    if(e.hp<=0){
      if(e.center.distanceTo(s.p)<5.5)s.spray++;
-     e.dead=.00001;e.deathTime=0;e.impulse=dir.clone().normalize();e.groundY=floor(e.pos.x,e.pos.z,e.pos.y);e.fallDelay=Math.sqrt((.7+Math.max(0,e.pos.y-e.groundY))/11.5);s.kills++;kit.killed();run.killed(e);
+     e.dead=.00001;e.deathTime=0;e.impulse=dir.clone().normalize();e.groundY=floor(e.pos.x,e.pos.z,e.pos.y);e.fallDelay=Math.sqrt((.7+Math.max(0,e.pos.y-e.groundY))/11.5);s.kills++;kit.killed(s.crit&&!force&&!echo,s.weapon);run.killed(e);
      s.combo++;s.chain=7.5;s.kill=true;if(kit.level.blood)fx.gush(e.center,dir,1.4);
      if(cast[e.kind]){
        e.flatDeath=flatDeath(e.pos,e.rig.root.rotation.y,e.vy,floor,cast[e.kind].scale)&&
@@ -259,7 +262,8 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end,level){
      s.score+=(e.boss?2000:e.flying?175:100)*min(5,s.combo)+(weak?50:0);
      voice(e,'death');snd.play('gib',e.pos,MASS[e.kind]);fx.burst(e.center,'gib',63,dir);fx.splat(e.pos,1.25,dir);fx.plume(point,'gore',.93);slow=.046;
      fx.bleed(point,dir,180,weak);fx.gush(e.center,dir,e.boss?2.1:1.15);vessels.scatter(e.center,'flesh',e.boss?20:force?14:8,dir,force?1.1:.62);
-     drop('ammo',e.pos.x,e.pos.z,e.pos.y);
+     // Not every body carries shells. Whoever is nearly out finds them more often.
+     if(e.boss||R()<(s.ammo<4?1:s.ammo<10?.65:.35))drop('ammo',e.pos.x,e.pos.z,e.pos.y);
    }else if(!block)fx.bleed(point,dir,dmg,weak);
    if(!block&&!e.flying&&fx.roll()<(plasma?.24:.13)*(scene.userData.fxDensity??1)||e.dead===.00001)spatter(point,dir,e.dead?1.5:weak?1:.72);
    rock(e,dir,block?dmg*.4:dmg);
@@ -338,7 +342,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end,level){
    fx.plume(plume,plasma?'ion':'gun',plasma?.31:.81,aim);
    if(!plasma)fx.muzzle(plume,aim);
    for(let i=0;i<(plasma?1:16);i++){
-     let spread=.073*Math.sqrt(i/16),ang=i*2.4+s.t;
+     let spread=CONE*Math.sqrt(i/16),ang=i*2.4+s.t;
      jitter.set(cos(ang)*spread,sin(ang)*spread,-1).normalize().applyQuaternion(cam.quaternion);
      ray.set(origin,jitter);let {closest,target,crit}=seek(origin,plasma,75);
      const wall=trace(origin,jitter,closest,s.lock);
@@ -353,14 +357,13 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end,level){
      // Point blank, slide the start back along its own line of sight. It stays on the barrel.
      if(plasma||i%3===0)fx.trace(offset.copy(from).sub(origin).multiplyScalar(min(1,closest*.75)).add(origin),impact,plasma);
      if(tank){detonate(tank.o,jitter)}
-     else if(core&&!thing){hits++;run.strike(plasma?16.75:13.75,impact,jitter)}
-     else if(thing){loose.strike(thing.o,impact,jitter,plasma?9:7);impact.addScaledVector(jitter,-.05);if(plasma){fx.burst(impact,'plasma',5);fx.fork(impact,2)}else if(i%2===0)fx.glance(impact,jitter,null,3)}
+     else if(core&&!thing){hits++;run.strike(plasma?BOLT:PELLET,impact,jitter)}
+     else if(thing){loose.strike(thing.o,impact,jitter,plasma?9:7);impact.addScaledVector(jitter,-.05);if(plasma){fx.burst(impact,'plasma',5);fx.fork(impact,2)}else{if(i%2===0)fx.glance(impact,jitter,null,3);if(kit.level.bounce)rebound(null,jitter)}}
      else if(target){
-       hits++;skin=skinOf(target,jitter);hit(target,(plasma?16.75:13.75)*(crit?1.94:1)*(plasma?1:max(.35,min(1,1.43-closest*.04))),impact,crit,jitter);
+       hits++;skin=skinOf(target,jitter);hit(target,(plasma?BOLT:PELLET)*(crit?1.94:1)*(plasma?1:max(.35,min(1,1.4-closest*.05))),impact,crit,jitter);
        if(plasma)arc(target)
      }else if(closest<70){
-      if(!plasma&&wall&&kit.level.bounce)rebound(wall,jitter);
-      stray??={x:impact.x,y:impact.y,z:impact.z};
+      stray??={x:impact.x,y:impact.y,z:impact.z};if(!plasma&&wall&&kit.level.bounce)rebound(wall,jitter);
       if(wall){
         face.set(wall.nx,wall.ny,wall.nz);
         if(face.lengthSq()>.5&&(plasma?fx.roll()<.5:i%2===0))fx.mark(impact,face,plasma?.2:.13+.1*fx.roll(),true)
@@ -370,34 +373,35 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end,level){
       else{fx.glance(impact,jitter,wall&&face.lengthSq()>.5?face:null,5);if(i%4===0)fx.plume(impact,'impact',.62)}
      }
    }
-   if(!plasma&&s.crit&&kit.level.shell){s.ammo=min(24,s.ammo+kit.at('shell'));cue(1.35,'shell')}
    if(!plasma)kit.spent();
    if(hits)snd.play((s.crit?'crit':'hit')+skin);
    if(stray)snd.play(plasma?'fizz':'slug',stray,hits?QUIET:null)
  }
- // Upgrade: a pellet leaves the wall once and looks for somebody on its way.
+ // Upgrade: a pellet that hit no one leaves the wall, the floor or a crate for the nearest body it can see.
  const back=new V(),start=new V(),aside=new V();
  function rebound(wall,dir){
-   back.set(wall.nx,wall.ny,wall.nz);if(back.lengthSq()<.5)return;
-   aside.copy(dir).addScaledVector(back,-2*dir.dot(back)).normalize();start.copy(impact).addScaledVector(back,.06);
-   ray.set(start,aside);const found=seek(start,false,22),stop=trace(start,aside,found.closest,s.lock),core=run.probe(ray,stop?.distance??found.closest);
-   if(core){ray.at(core.d,back);run.strike(13.75*kit.at('bounce'),back,aside)}
-   else if(found.target&&!stop){cue(1.5,'bounce');ray.at(found.closest,back);hit(found.target,13.75*kit.at('bounce')*(found.crit?1.94:1),back,found.crit,aside)}
-   fx.trace(start,ray.at(core?.d??stop?.distance??found.closest,new V()),false)
+   back.set(wall?.nx||0,wall?.ny||0,wall?.nz||0);if(back.lengthSq()<.5)back.copy(dir).negate();
+   start.copy(impact).addScaledVector(back,.09);let best=null,near=14;
+   for(const e of enemies){if(e.dead||e.veiled)continue;const d=e.center.distanceTo(start);if(d<near&&sight(start,e.center,s.lock)){near=d;best=e}}
+   if(best){
+     cue(1.5,'bounce');back.copy(best.center);back.x+=(R()-.5)*best.body*.8;back.y+=(R()-.5)*.6;back.z+=(R()-.5)*best.body*.8;aside.subVectors(back,start).normalize();
+     fx.trace(start,back,false);hit(best,PELLET*kit.at('bounce'),back.clone(),false,aside.clone(),false,true);return
+   }
+   // Nobody there: it only sings away.
+   aside.copy(dir).addScaledVector(back,-2*dir.dot(back)).normalize();fx.trace(start,aside.multiplyScalar(2.5).add(start),false)
  }
- // Upgrade: every few shots the plasma jumps from the body it hit to the ones beside it.
+ // Upgrade: every few hits the plasma jumps from the body it hit to the ones beside it, never into it.
  function arc(from){
    let n=kit.leaps();if(!n)return;
-   const near=enemies.filter(e=>e!==from&&!e.dead&&!e.veiled&&e.center.distanceTo(from.center)<9).sort((a,b)=>a.center.distanceTo(from.center)-b.center.distanceTo(from.center));
-   cue(1.7,'arc');fx.fork(from.center,6);fx.burst(from.center,'plasma',10);
+   const near=enemies.filter(e=>e!==from&&!e.dead&&!e.veiled&&e.center.distanceTo(from.center)<9&&sight(from.center,e.center,s.lock)).sort((a,b)=>a.center.distanceTo(from.center)-b.center.distanceTo(from.center));
+   fx.fork(from.center,near.length?6:3);if(!near.length)return;
+   cue(1.7,'arc');fx.burst(from.center,'plasma',10);
    for(const e of near){
-     if(!n)break;if(!sight(from.center,e.center,s.lock))continue;n--;
+     if(!n--)break;
      // Three threads, so the jump is seen from across a room.
      aside.subVectors(e.center,from.center).normalize();for(let q=0;q<3;q++)fx.trace(start.copy(from.center).add(back.set(R()-.5,R()-.5,R()-.5).multiplyScalar(.5)),e.center,true);
-     fx.fork(e.center,7);fx.burst(e.center,'plasma',12);snd.play('fizz',e.center);hit(e,95,e.center.clone(),false,aside.clone())
+     fx.fork(e.center,7);fx.burst(e.center,'plasma',12);snd.play('fizz',e.center);hit(e,kit.spark(),e.center.clone(),false,aside.clone(),false,true)
    }
-   // Nobody near: what is left goes into the one that was hit.
-   if(n&&!from.dead)hit(from,55*n,from.center.clone(),false,aside.set(0,.2,0).add(from.center).sub(cam.position).normalize().clone())
  }
  const muzzleOf=e=>e.rig.muzzle.clone().applyAxisAngle(UP,e.rig.root.rotation.y).add(e.pos);
  // The Warden's gun: one iron shell, slow enough to read, that bursts where it lands.
@@ -697,8 +701,12 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end,level){
    if(e.nav<=0){
       e.nav=.097+R()*.044;e.clear=sight(pos,s.p,s.lock,rig.height*.61,1.3);
       // Off the walkable floor (on a crate, in the air) it simply heads for the player and falls or leaps.
-      e.pathing=flying?!e.clear:!e.vy&&(!e.clear||d>5&&!sight(pos,s.p,s.lock,.38,.38));
-      if(e.pathing)route(pos,s.p,e.waypoint)
+      // One that flies ducks before a lintel, and keeps low until it is through.
+      if(flying&&d>9)for(let k=.8;k<4;k+=.8){const x=pos.x+sin(angle)*k,z=pos.z+cos(angle)*k;if(solid(x,pos.y+rig.height+.1,z,s.lock)||solid(x,pos.y+.05,z,s.lock)){e.low=1.4;break}}
+      // A drop of a few centimetres off the foot of a ramp is no fall.
+      const aloft=e.vy&&pos.y-floor(pos.x,pos.z,pos.y)>.6;
+      e.pathing=flying?!e.clear||e.low>0:!aloft&&(!e.clear||d>5&&!sight(pos,s.p,s.lock,.38,.38));
+      if(e.pathing)route(pos,s.p,e.waypoint,e.wary>0)
    }
    let heading=e.pathing?Math.atan2(e.waypoint.x-pos.x,e.waypoint.z-pos.z):angle;
    if(!e.action&&e.delay<=0&&e.stun<=0&&e.clear&&(flying||!e.vy)&&d<(flying||boss?43:20)){
@@ -717,7 +725,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end,level){
    const a=e.attack,act=e.action;
    let sp=(e.hound?7.83:e.weaver?3.84:flying?4.72:boss?4.35:4.96+s.stage*.26)*[.89,1,1.1][skill];
    let toward=(flying||e.weaver)&&e.clear?T.MathUtils.clamp((d-13)*.23,-.9,1):e.pathing?1:T.MathUtils.clamp((d-(boss?3.4:2.15))*1.64,-.38,1);
-   let side=flying?.76*e.side:e.weaver&&e.clear?.44*e.side:e.pathing?0:d>6?.22*sin(s.t*1.3+e.seed):0;
+   let side=flying?(e.pathing?.10:.76)*e.side:e.weaver&&e.clear?.44*e.side:e.pathing?0:d>6?.22*sin(s.t*1.3+e.seed):0;
    if(e.weaver&&!e.pathing){
      // She moves in rushes and freezes between them, sometimes changing side.
      const beat=(s.t*.95+e.seed)%1.55,rush=.10+1.34*min(1,min(beat,1.02-beat)*11);
@@ -761,7 +769,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end,level){
    // The footprint stays slim so that nothing snags on a corner. The rest of the body keeps
    // out of the scenery on its own: never pushed slower than it walks in.
    if(!planted)for(const [ahead,girth] of ROOM[e.kind]){
-     const face=rig.root.rotation.y,q=clearance(pos.x+sin(face)*ahead,pos.y,pos.z+cos(face)*ahead,girth,bodyHeight,.1+.42*(ahead+girth),s.lock,shove);
+     const face=rig.root.rotation.y,q=clearance(pos.x+sin(face)*ahead,pos.y,pos.z+cos(face)*ahead,girth,bodyHeight,.1+.42*(abs(ahead)+girth),s.lock,shove);
      const len=hypot(q.x,q.z);
      if(len>.002){const k=min(1,dt*max(14,1.15*hypot(vx,vz))/len);move(pos,q.x*k,q.z*k,radius,s.lock,bodyHeight,vessels.targets)}
    }
@@ -775,13 +783,20 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end,level){
    }
    const walked=hypot(pos.x-x0,pos.z-z0);
    e.speed=min(1.18,walked/dt/sp);
+   // Caught on a corner: for a while it follows the middle of the way instead of the short line.
+   // It jumps only if that does not help. A jump at the first brush threw it back up on the gallery.
+   e.held=!a&&e.pathing&&e.stun<=0&&toward>.2&&e.speed<.3?(e.held||0)+dt:0;e.hop=e.held>.5&&e.wary>0;if(e.held>.5){e.wary=1.6;e.held=0;e.nav=0}e.wary=max(0,(e.wary||0)-dt);
    if(flying){
-     // Low while it has to fit under a doorway.
-     const deck=floor(pos.x,pos.z,pos.y+.4),targetHeight=e.pathing?deck+1.85+.15*sin(s.t*1.83+e.seed):2.25+deck+max(0,(s.p.y-deck)*.63)+.38*sin(s.t*1.83+e.seed)+(act==='sunder'?.7:0);
+     // Low while it has to fit under a doorway: as high as the lintel ahead allows, over the higher
+     // of the two floors.
+     const own=floor(pos.x,pos.z,pos.y+.4),to=e.waypoint,deck=e.pathing?max(own,to.y):own;let high=1.85;
+     e.low=max(0,(e.low||0)-dt);
+     if(e.pathing)for(const h of [1.85,1.1,.5]){high=h;const y=deck+h+bodyHeight+.2;if(!solid(pos.x,y,pos.z)&&!solid(to.x,y,to.z)&&!solid((pos.x+to.x)/2,y,(pos.z+to.z)/2))break}
+     const targetHeight=e.pathing?deck+high+.15*sin(s.t*1.83+e.seed):2.25+deck+max(0,(s.p.y-deck)*.63)+.38*sin(s.t*1.83+e.seed)+(act==='sunder'?.7:0);
      vertical(pos,(targetHeight-pos.y)*min(1,dt*3.4),radius,bodyHeight,vessels.targets);
      if(!a&&e.speed<.15&&e.jump<0){e.side=-e.side;e.jump=.72}
    }else if(!leap){
-     if(!a&&!underpass(pos.x,pos.z)&&e.jump<=0&&d>1.45&&!e.vy&&e.stun<=0&&(e.speed<.26&&toward>.5||Y>1.8&&d<6)){
+     if(!a&&!underpass(pos.x,pos.z)&&e.jump<=0&&d>1.45&&!e.vy&&e.stun<=0&&(e.speed<.26&&toward>.5&&(!e.pathing||e.hop)||Y>1.8&&d<6)){
        e.jump=1.48;
        if(e.weaver)e.spring=.17;else e.vy=16.84
      }
@@ -1057,7 +1072,7 @@ function enemy(e,dt){
       // Keep the shrinking cell above the crest on its way to the player.
       o.y=max(o.y,groundHeight(o.x,o.z,o.y)+.36*a.mesh.scale.x+.04);
       if(dist>.67||a.magnet<.16)continue;
-      s.ammo=min(24,s.ammo+6);s.charge=100;s.pickupFlash=1;
+      s.ammo=min(24,s.ammo+8);s.charge=100;s.pickupFlash=1;
       fx.collect(o);snd.play('flux');destroy(supplies,i)
     }else{
       o.y=a.h+a.lift+.032*sin(s.t*2.75+o.x);a.mesh.rotation.y+=dt*.79;

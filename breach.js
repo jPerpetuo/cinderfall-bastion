@@ -4,6 +4,7 @@
 import * as T from 'three';
 import {device} from 'device';
 import {floor} from 'terrain';
+import {RAIN} from 'passage';
 const V=T.Vector3,{PI,min,max,sin,cos,exp}=Math;
 // Half width, half height and centre of the wound in metres. The body starts `deep` behind it and
 // stops `gap` in front. `walk` holds the seconds when it starts to move and when it is free.
@@ -35,26 +36,31 @@ const NOISE=`
  float h1(float x){return fract(sin(x*127.1)*43758.5453);}
  float n1(float x){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(h1(i),h1(i+1.),f);}`;
 // Turn a material into one of the solid parts. `shape` gives the point and the side it faces.
-function flesh(mat,shape,skin,uniforms,name){
+function flesh(mat,shape,[skin,swell],uniforms,name){
  mat.transparent=true;mat.depthWrite=true;mat.side=T.DoubleSide;mat.forceSinglePass=true;
- mat.customProgramCacheKey=()=>'breach-'+name;
+ mat.customProgramCacheKey=()=>'breach-v2-'+name;
  mat.onBeforeCompile=shader=>{
    Object.assign(shader.uniforms,uniforms);
    shader.vertexShader='uniform vec4 tear;uniform float grow,time,spread,torn;varying vec3 meat;varying vec4 part;\n'+TEAR+NOISE+shape+'\n'+shader.vertexShader
      .replace('#include <beginnormal_vertex>','vec3 objectNormal,place;part=vec4(0.);form(place,objectNormal);meat=place;')
      .replace('#include <begin_vertex>','vec3 transformed=place;');
    shader.fragmentShader='uniform sampler2D field;uniform vec4 tear;uniform float beat,time;varying vec3 meat;varying vec4 part;\n'+NOISE+`
-     vec3 dent(vec3 at,vec3 n,float h){
-       vec3 sx=dFdx(at),sy=dFdy(at),r1=cross(sy,n),r2=cross(n,sx);float det=dot(sx,r1);
-       return normalize(abs(det)*n-sign(det)*(dFdx(h)*r1+dFdy(h)*r2));
+     vec3 grainAt(vec3 m){return texture2D(field,m.xy*.43+m.z*.31+tear.w).rgb;}
+     vec3 fineAt(vec3 m){return texture2D(field,m.yx*1.35+m.z*.8+tear.w*2.).rgb;}
+     float swell(vec3 m,vec4 q){vec3 grain=grainAt(m),fine=fineAt(m);return ${swell};}
+     // The height is asked for beside the pixel, never read off the screen: that gives four pixels one slope.
+     vec3 dent(vec3 at,vec3 n){
+       vec3 sx=dFdx(at),sy=dFdy(at),r1=cross(sy,n),r2=cross(n,sx),x=dFdx(meat),y=dFdy(meat);float det=dot(sx,r1),h=swell(meat,part);
+       float k=max(1.,.006/max(length(x),1e-6)),l=max(1.,.006/max(length(y),1e-6));
+       return normalize(abs(det)*n-sign(det)*((swell(meat+x*k,part+dFdx(part)*k)-h)/k*r1+(swell(meat+y*l,part+dFdy(part)*l)-h)/l*r2));
      }\n`+shader.fragmentShader
      .replace('#include <color_fragment>',`#include <color_fragment>
-       vec3 grain=texture2D(field,meat.xy*.43+meat.z*.31+tear.w).rgb,fine=texture2D(field,meat.yx*1.35+meat.z*.8+tear.w*2.).rgb;
-       float wet=0.,lit=0.,bump=0.;
+       vec3 grain=grainAt(meat),fine=fineAt(meat);
+       float wet=0.,lit=0.;
        ${skin}`)
      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.16,wet);')
      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-       normal*=dot(normal,vViewPosition)<0.?-1.:1.;normal=dent(-vViewPosition,normal,bump);`)
+       normal*=dot(normal,vViewPosition)<0.?-1.:1.;normal=dent(-vViewPosition,normal);`)
      .replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=vec3(.80,.036,.010)*lit;')
  };
  return mat
@@ -105,14 +111,15 @@ export function makeBreach(scene,m,clock,{roll:R,fling,plume,burst,splat,density
      vec3 a=rim(u+.003,j)-rim(u-.003,j),b=rim(u,min(1.,j+.04))-rim(u,max(0.,j-.04));
      n=cross(a,b);n/=max(length(n),1e-7);part=vec4(j,-cos(6.2831853*u),sin(6.2831853*u),0.);
    }`;
- const EDGESKIN=`
+ // Each skin comes with its height.
+ const EDGESKIN=[`
    float k=part.x*2.-1.,shred=n1(part.y*64.+sign(part.z)*7.+tear.w*5.)*.7+fine.g*.7;
    if(k>.02+shred*1.05)discard;
    float thin=smoothstep(0.,.8,k);
    diffuseColor.rgb=mix(vec3(.088,.021,.016),vec3(.020,.011,.010),smoothstep(.26,.62,grain.r+.35*thin));
    diffuseColor.rgb*=.55+.9*fine.r;
-   wet=.80-.5*thin;bump=.026*fine.g+.034*grain.b+.006*n1(part.y*190.+part.x*9.);
-   lit=(1.-smoothstep(.0,.30,part.x))*.16*beat*smoothstep(.45,.75,fine.b+.15*beat);`;
+   wet=.80-.5*thin;
+   lit=(1.-smoothstep(.0,.30,part.x))*.16*beat*smoothstep(.45,.75,fine.b+.15*beat);`,'.026*fine.g+.034*grain.b+.006*n1(q.y*190.+q.x*9.)'];
  const RIB=`
    attribute vec4 bone;
    void form(out vec3 p,out vec3 n){
@@ -128,11 +135,11 @@ export function makeBreach(scene,m,clock,{roll:R,fling,plume,burst,splat,density
      vec3 round_=out_*cos(ring)*.78+up*sin(ring)*1.28;
      p=at+round_*r;n=normalize(out_*cos(ring)/.78+up*sin(ring)/1.28);part=vec4(t,bone.w,cos(ring),sin(ring));
    }`;
- const RIBSKIN=`
+ const RIBSKIN=[`
    float gore=smoothstep(.95,.05,part.x+.55*(grain.r-.5)+.35*(fine.g-.5)),crack=1.-smoothstep(.0,.09,abs(fine.r-.5));
    vec3 ivory=mix(vec3(.27,.225,.165),vec3(.095,.072,.052),smoothstep(.35,.7,grain.g));
    diffuseColor.rgb=mix(ivory*(1.-.6*crack),vec3(.060,.010,.008),gore*.92);
-   wet=.12+.5*gore;bump=.010*fine.r-.012*crack+.008*sin(part.x*60.+part.y)*(1.-part.x);`;
+   wet=.12+.5*gore;`,'.010*fine.r-.012*(1.-smoothstep(.0,.09,abs(fine.r-.5)))+.008*sin(q.x*60.+q.y)*(1.-q.x)'];
  const CORD=`
    attribute vec4 cord;
    vec3 rope(float s,float side,float cut){
@@ -154,10 +161,10 @@ export function makeBreach(scene,m,clock,{roll:R,fling,plume,burst,splat,density
      r*=mix(1.,smoothstep(-.02,.30,s)*(1.+.8*exp(-pow((s-.22)*9.,2.))),cut)*min(1.,grow*3.);
      n=x*cos(ring)+y*sin(ring);p+=n*r;part=vec4(s,cord.w,cut,0.);
    }`;
- const CORDSKIN=`
+ const CORDSKIN=[`
    float strand=n1(part.y*31.+meat.y*70.+meat.z*50.);
    diffuseColor.rgb=mix(vec3(.22,.105,.080),vec3(.060,.012,.010),smoothstep(.25,.70,strand*.6+grain.r*.6));
-   wet=.95;bump=.004*strand+.006*fine.g;lit=.018*beat;`;
+   wet=.95;lit=.018*beat;`,'.004*n1(q.y*31.+m.y*70.+m.z*50.)+.006*fine.g'];
 
  const VERT=`
    uniform vec4 tear;varying vec2 p;varying vec3 eye;
@@ -169,7 +176,7 @@ export function makeBreach(scene,m,clock,{roll:R,fling,plume,burst,splat,density
  const vert=(span,layer)=>VERT.replace('SPAN',span).replace('LAYER',layer);
  // The throat is drawn on the plane of the wound. Each ray is followed into a tube that sinks and
  // turns, with rings of muscle that travel outward and push the body along.
- const THROAT=TEAR+`
+ const THROAT=TEAR+RAIN+`
    uniform sampler2D field;uniform samplerCube place;uniform vec4 tear,there,touch;uniform vec3 lo,hi;uniform float grow,time,beat,glass;varying vec2 p;varying vec3 eye;
    vec3 swing(vec3 v){return vec3(there.y*v.x+there.x*v.z,v.y,there.y*v.z-there.x*v.x);}
    void main(){
@@ -206,7 +213,8 @@ export function makeBreach(scene,m,clock,{roll:R,fling,plume,burst,splat,density
        vec2 off=p-touch.xy;float gap=length(off),wave=touch.w*exp(-gap*.9-touch.z*1.5)*sin(gap*17.-touch.z*13.)*smoothstep(0.,.3,touch.z*4.5+.12-gap);
        vec3 way=ray;way.xy+=off/max(gap,.04)*wave*.15+(fine.rg-.5)*.10*(1.-smoothstep(.0,.5*tear.x,edge));
        vec3 at=swing(eye-vec3(0.,there.z,0.)),to=swing(way),rate=1./(abs(to)+1e-4)*sign(to+1e-6),reach=max((lo-at)*rate,(hi-at)*rate);
-       vec3 far=textureCube(place,at+to*min(reach.x,min(reach.y,reach.z))).rgb*(.62+.9*max(0.,wave));
+       vec3 far=textureCube(place,at+to*min(reach.x,min(reach.y,reach.z))).rgb*(.62+.18*smoothstep(.9,.2,abs(eye.z))+.9*max(0.,wave));
+       if(there.w>0.)far+=vec3(.050,.058,.066)*there.w*streaks(normalize(to),time);
        float lip=smoothstep(.05,.30*tear.x,edge+.22*tear.x*(slow.g-.5)+.10*(fine.r-.5))*glass;
        c=mix(c,far+vec3(.002,.0025,.003),lip);
      }
