@@ -10,36 +10,28 @@ module.exports=async function checkBreach(M,g){
     assert.ok(k.walk[1]>1.7&&k.walk[1]<4,kind+' takes '+k.walk[1])
   }
   const seen=new Set(),ready=()=>{g.s.hp=100;g.s.inv=1;g.s.p.y=0};
-  // Every kind, as the waves send them.
-  for(const stage of [0,1,2,3,4]){
-    g.reset();g.s.stage=stage;g.reset(true);
-    let known=new Set();
-    for(let i=0;i<3600&&seen.size<5;i++){
-      ready();tick(1);
-      for(const e of g.enemies)if(!known.has(e)){
-        known.add(e);if(seen.has(e.kind))continue;seen.add(e.kind);
-        const at=e.home.clone(),k=GATE[e.kind];let steps=1,bare=0,shown=0;
-        assert.ok(e.veiled&&e.arrival>1.5,e.kind+' arrives');
-        const life=e.hp;
-        while(e.arrival>0&&steps<900){
-          for(const o of g.enemies)if(o!==e)o.delay=9;
-          ready();tick(1);steps++;
-          if(!shown&&e.rig.root.visible)shown=steps;
-          if(!bare&&!e.veiled)bare=steps;
-          if(e.arrival>0){assert.equal(e.attack,0);assert.ok(!shown||e.center.distanceTo(e.pos)<4&&Number.isFinite(e.weak.x+e.head.y))}
-        }
-        const time=steps/120;
-        assert.ok(Math.abs(time-k.walk[1])<.05,e.kind+' free after '+time);
-        assert.ok(shown>.4*120&&bare>shown&&bare<steps,e.kind+' '+[shown,bare,steps]);
-        assert.ok(Math.hypot(e.pos.x-at.x,e.pos.z-at.z)<.12,e.kind+' stands where it should');
-        assert.ok(!M.collision.solid(at.x,.6,at.z,g.s.lock),e.kind+' free of walls');assert.equal(e.hp,life)
-      }
-      if(g.enemies.length&&i%240===239)for(const e of g.enemies)if(!e.dead&&!e.arrival){e.dead=1;e.deathTime=9;g.s.cleared++}
+  // Every kind, one after the other, on open ground.
+  for(const code of 'mshwt'){
+    g.yard();const e=g.spawn(code,{x:0,y:0,z:4});seen.add(e.kind);
+    const at=e.home.clone(),k=GATE[e.kind];let steps=1,bare=0,shown=0;
+    assert.ok(e.veiled&&e.arrival>1.5,e.kind+' arrives');
+    const life=e.hp;
+    while(e.arrival>0&&steps<900){
+      for(const o of g.enemies)if(o!==e)o.delay=9;
+      ready();tick(1);steps++;
+      if(!shown&&e.rig.root.visible)shown=steps;
+      if(!bare&&!e.veiled)bare=steps;
+      if(e.arrival>0){assert.equal(e.attack,0);assert.ok(!shown||e.center.distanceTo(e.pos)<4&&Number.isFinite(e.weak.x+e.head.y))}
     }
+    const time=steps/120;
+    assert.ok(Math.abs(time-k.walk[1])<.05,e.kind+' free after '+time);
+    assert.ok(shown>.4*120&&bare>shown&&bare<steps,e.kind+' '+[shown,bare,steps]);
+    assert.ok(Math.hypot(e.pos.x-at.x,e.pos.z-at.z)<.12,e.kind+' stands where it should');
+    assert.ok(!M.collision.solid(at.x,.6,at.z,g.s.lock),e.kind+' free of walls');assert.equal(e.hp,life)
   }
   assert.equal(seen.size,5,[...seen].join());
   // Shot while still in the dark it takes nothing. Killed on the way out it falls and lets go.
-  g.reset();let e,shots=0;for(let i=0;i<200&&!e;i++){ready();tick(1);e=g.enemies[0]}
+  g.yard();const e=g.spawn('m',{x:0,y:0,z:4});let shots=0;
   const gun=()=>{g.s.p.set(e.home.x+e.gate.way.x*6,0,e.home.z+e.gate.way.z*6);g.s.v.set(0,0,0);g.s.ammo=18;
     const d=e.weak.clone().sub(g.s.p);d.y-=1.64;g.mouse(g.s.yaw-Math.atan2(-d.x,-d.z),g.s.pitch-Math.asin(d.y/d.length())+g.s.kick)};
   while(e.veiled){ready();gun();g.trigger(e.rig.root.visible&&e.arrival>1.42);const was=g.s.ammo;tick(1);if(g.s.ammo<was)shots++;assert.equal(e.hp,e.max,'hit through the wound')}

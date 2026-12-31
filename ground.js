@@ -4,7 +4,10 @@ import {visitFloorFaces} from 'collision';
 // A deck and the passage below it occupy the same XZ footprint. Pick the
 // supporting surface first, then follow only edges that meet at both ends.
 const faces=[];
-visitFloorFaces((box,top)=>faces.push({...box,height:(x,z)=>top(box,x,z)}));
+// Crates stand on raised floors here, so the highest face has to come first.
+export function survey(){
+  faces.length=0;visitFloorFaces((box,top)=>faces.push({...box,height:(x,z)=>top(box,x,z)}));faces.sort((a,b)=>b.hi-a.hi)
+}
 const base={hi:0,height:()=>0};
 function faceAt(x,z,y){
   for(const f of faces){
@@ -42,7 +45,9 @@ export function footprint(x,z,y,r){
   const xs=[x-r,x+r],zs=[z-r,z+r];
   for(const f of faces){
     if(f.x1<=x-r||f.x0>=x+r||f.z1<=z-r||f.z0>=z+r)continue;
-    divide(xs,f.x0,f.x1);divide(zs,f.z0,f.z1)
+    divide(xs,f.x0,f.x1);divide(zs,f.z0,f.z1);
+    // The ramp of a door levels out inside its own block. The bend needs an edge there too.
+    if(f.ramp)divide(f.ramp.across?xs:zs,f.ramp.from,f.ramp.to)
   }
   xs.sort(order);zs.sort(order);
   const nx=xs.length-1,nz=zs.length-1,grid=[],tiles=[];

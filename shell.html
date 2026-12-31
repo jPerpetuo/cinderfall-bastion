@@ -85,6 +85,7 @@ body[data-level="2"] #level span{letter-spacing:.225em;text-indent:.225em}
 #quit,footer button{color:#dde1e2;text-shadow:0 1px 4px #000}
 #quit:hover,footer button:hover,footer button.off{color:var(--lit)}
 footer{display:flex;align-items:center;justify-content:center;gap:2.13em;margin-top:2.43em}
+#version{position:fixed;right:1.5em;bottom:1.2em;font:600 .72em/1 Consolas,"Courier New",monospace;letter-spacing:.12em;color:#aeb8bd;opacity:.62;pointer-events:none}
 footer button{min-height:3em;display:flex;align-items:center;gap:.74em;font-size:.65em;white-space:nowrap;letter-spacing:.153em}
 footer button svg{height:1.47em;width:1.54em;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linejoin:round}
 #muter{padding:0 .32em;margin-left:-.68em}
@@ -274,6 +275,7 @@ body:not([data-touch="1"]) .thumb{display:none!important}
 <button id="full" aria-label="Toggle fullscreen"><svg viewBox="0 0 24 24"><path d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15"/></svg><span>Fullscreen</span></button>
 <button id="muter" title="Mute audio" aria-label="Toggle audio"><svg viewBox="0 0 24 24"><path d="M2 9H6L12 4V20L6 15H2Z"/><path id="waves" d="M15 8Q19 12 15 16M18 5Q25 12 18 19"/></svg></button>
 </footer>
+<div id="version"><!--VERSION--></div>
 </main>
 <div id="modal" role="dialog" aria-labelledby="heading" aria-modal="true" hidden><article>
 <header><h2 id="heading">CONTROLS</h2><button id="close" aria-label="Close">×</button></header>
@@ -281,9 +283,8 @@ body:not([data-touch="1"]) .thumb{display:none!important}
 <label>Move <kbd>W A S D</kbd></label><label>Look / Fire <kbd>Mouse / Left click</kbd></label>
 <label>Jump / Double-jump <kbd>Space × 2</kbd></label><label>Dash / Air dash <kbd>Shift or right click</kbd></label>
 <label>Shotgun / Plasma <kbd>1 / 2</kbd></label><label>Swap weapon <kbd>Q or wheel</kbd></label>
-<label>Pause <kbd>Esc / P</kbd></label>
+<label>Use hands <kbd>F</kbd></label><label>Pause <kbd>Esc / P</kbd></label>
 <p>Plasma breaks a guard. Fire the shotgun into exposed cores at close range. Dash through a charging attacker or jump over a ground pulse. Red tanks explode on impact.</p>
-<p>Follow the amber diamond between chambers.</p>
 <p>Take cover until the red edges fade. Blue pickups restore armor. Ammo orbs fly toward you when you get close.</p>
 </div>
 <div id="thumbs" hidden>

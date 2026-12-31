@@ -55,7 +55,7 @@ function steel(m){
        vCasting=(unit*vec4(position,1.)).xyz;
        vForgeN=normalize(mat3(unit)*normal);
        vFinish=finish;
-       bool ice=instanceMatrix[3].x>28.||abs(instanceMatrix[3].x-30.)<.1;
+       bool ice=false;
        if(finish.w<0.){
          if(finish.w< -150.){
             if(ice)vColor.rgb=vec3(.012,.014,.016);
@@ -115,7 +115,23 @@ function steel(m){
  return mat
 }
 
-export function architecture(scene,m,camera){
+// Only the shell of the yard, plus the thick door frames of the lanes that are open.
+const around=bastion.stage.filter(([d,name,x,y,z])=>{
+ if(Math.abs(x)>37)return false;
+ if(d===0)return name!=='Rail foundation'||Math.abs(z)>4;
+ return Math.abs(x)===32.5&&(Math.abs(z)<4||z*x<0===false&&Math.abs(z)>12)
+}).map(row=>{
+ const a=[...row],[,name,x,,z]=a;a[0]=0;
+ // The upper lanes need headroom over the gallery.
+ if(Math.abs(Math.abs(z)-16)<.1&&/^(Lock throat|Chiller roof)$/.test(name)&&x*z>0)a[3]+=1;
+ return a
+});
+// The same castings again, for the machines of the closed rooms.
+export function castings(m){
+ const palette=bastion.palette.map(([,hex,mt,r,l])=>[new T.Color('#'+hex),mt,r,l]),mat=steel(m);
+ return {mat,all:bastion.lamps,lamps:bastion.lamps.filter(([x])=>Math.abs(x)<31),get:name=>bastion.kit[name].map(data=>decode(data,palette))}
+}
+export function architecture(scene,m,camera,stage=around){
  const practical=scene.userData.lamps,fixtures=[],tint=new T.Color();
  const palette=bastion.palette.map(([,hex,mt,r,l])=>[new T.Color('#'+hex),mt,r,l]),kits=new Map(),draws=new Map();
  const mat=steel(m);
@@ -124,7 +140,8 @@ export function architecture(scene,m,camera){
  }
  // Only the copies in view are drawn. They never move, so the velocity pass takes their motion
  // from the camera alone and does not mind the order they are in.
- for(const [district,name,x,y,z,angle,sx,sy,sz,variant,pitch] of bastion.stage){
+ for(const row of stage){
+   const [district,name,x,y,z,angle,sx,sy,sz,variant,pitch]=row;
    const xf=new T.Matrix4().makeRotationFromEuler(new T.Euler(pitch,angle,0,'YXZ'));
    xf.scale(new T.Vector3(sx,sy,sz));
    // Keep older baked stages clear of both southern access ramps.
@@ -159,7 +176,7 @@ export function architecture(scene,m,camera){
      group.visible=lock==null?(!wing||!district||Math.sign(district)===wing):district===Math.sign(lock);
    for(const {mesh,ids,layer} of fixtures){
      if(!layer.visible)continue;
-     ids.forEach((id,i)=>{const l=practical.lamps[id-1];mesh.setColorAt(i,tint.copy(l.color).multiplyScalar(.05+.95*l.level))});
+     ids.forEach((id,i)=>{const l=practical.lamps.find(l=>l.cast===id)||practical.idle;mesh.setColorAt(i,tint.copy(l.color).multiplyScalar(.05+.95*l.level))});
      mesh.instanceColor.needsUpdate=true
    }
    for(const part of batches){

@@ -2,9 +2,18 @@
 
 An original, single-player first-person shooter set in the Ares Foundry on Mars. The game runs locally in a desktop browser. The downloadable HTML runs offline. The hosted edition caches geometry and code separately.
 
+## Versions
+
+| Version | Where | What it is |
+| --- | --- | --- |
+| 0.1 | [Official page](https://jperpetuo.github.io/cinderfall-bastion/), tag `v0.1`, branch `main` | One fixed map with five encounters |
+| 0.2 | [Test page](https://jperpetuo.github.io/cinderfall-bastion/testes/), branch `versao-0.2` | A run on a map drawn each time, with upgrades. In progress, made for desktop. |
+
+This file describes 0.2. For 0.1, read the file at the tag.
+
 ## Play
 
-For web playtests, open [Cinderfall Bastion](https://jperpetuo.github.io/cinderfall-bastion/) in a desktop browser. It takes a few seconds to compile the shaders on first load. Use headphones for directional cues. The game has no server-side saves or analytics. When reporting a problem, include your browser, graphics card, render resolution and the AA mode shown in Settings.
+For web playtests, open the [test page](https://jperpetuo.github.io/cinderfall-bastion/testes/) in a desktop browser. It takes a few seconds to compile the shaders on first load. Use headphones for directional cues. The game has no server-side saves or analytics. When reporting a problem, include your browser, graphics card, render resolution and the AA mode shown in Settings.
 
 ### Tether and survival
 
@@ -25,7 +34,7 @@ Red veins at the edge of the visor indicate damage. As your condition worsens, o
 
 Open **Cinderfall-Bastion.html** directly in a current version of Chrome or Edge with hardware acceleration enabled. Use a keyboard and mouse. Click **Start run** to capture the pointer and activate audio. If a preview window blocks mouse capture, save the HTML and open it as a local file.
 
-A run takes you through five encounters with 15 total enemies. You start in the Foundry, fight through the Slag Vault, return to the Foundry, clear the Cryo Vault and face the Warden back in the central court. The amber diamond marks your next passage. Look below the raised gallery. Three routes through each lock connect to a shared cross aisle.
+Every run draws which rooms of the foundry open and in what order. Each stage hides a wound. Find its heart, tear it out, take one of the three organs it leaves behind and walk through the opening to the next stage. After three wounds the Warden waits in the yard, and past it the rooms are drawn again. Death ends the run.
 
 | Action | Input |
 | --- | --- |
@@ -53,7 +62,7 @@ On a phone or tablet the game starts with thumb controls and the Mobile preset. 
 
 Aim assist slows the view over a visible enemy and leans towards it while you fire or steer. Turn it off in Settings, Aim. On iPhone, use Share and Add to Home Screen to play without the browser bars. Add `?mobile` or `?desktop` to the address to force either mode.
 
-Red pressure vessels appear in all three arenas. Fire at one from a safe distance to catch nearby attackers in the explosion. Within 4.3 meters the blast can hurt you. A direct dash breaks the vessel while your dash protection is active. Enemy projectiles also detonate tanks.
+Red pressure vessels stand in some of the rooms. Fire at one from a safe distance to catch nearby attackers in the explosion. Within 4.3 meters the blast can hurt you. A direct dash breaks the vessel while your dash protection is active. Enemy projectiles also detonate tanks.
 
 ## Reading the fight
 
@@ -70,7 +79,7 @@ Red pressure vessels appear in all three arenas. Fire at one from a safe distanc
 | Weaver | 755 | Eight-legged flanker that pounces, spits venom and guards up close | Sidestep the spit, stay out of the pools and use plasma to break its guard. |
 | Warden | 3,320 | Explosive shells from the arm gun, heavy charges, leaps and a raised-arm slam | Step across the line of fire when the gun comes up. Jump the wall of fire or stand behind cover, where it dies. Use the elevated side decks and fire into the core during recovery. |
 
-Recruit, Veteran and Inferno change enemy health, speed and incoming damage, and how much health you have: 100, 90 and 80. Death offers a checkpoint restart at the beginning of the current encounter. Progress lasts for the current session. Preferences persist when browser storage is available.
+Recruit, Veteran and Inferno change enemy health, speed and incoming damage, and how much health you have: 100, 90 and 80. Death starts a new run on a new map. Preferences persist when browser storage is available.
 
 ## First run
 
@@ -104,7 +113,7 @@ Use [AGENTS.md](AGENTS.md) for the branch and worktree setup, [TASKS.md](TASKS.m
 
 Install Node.js 24 and run `npm install --ignore-scripts --no-package-lock` once for Three.js r180. Run `npm run build` to produce the self-contained `outputs/Cinderfall-Bastion.html` for offline play. Run `npm run test:pages` to create a staging build in `work/site` and verify every asset against its source.
 
-For integration, `npm run build:pages` generates the offline HTML, the Pages shell, a versioned engine script and five independently cached asset packs in `docs/assets/`. Commit the complete `docs/` release. Serve it over HTTP(S) using a browser with WebGL 2 and DecompressionStream. The static host needs no special headers. The loader fetches the packs in parallel, decompresses them with the browser's gzip stream and maps their aligned binary slices directly into typed arrays. Procedural sound and texture generators remain part of the engine. Old hash-named packs can remain available while previous HTML entries age out.
+For integration, `npm run build:pages` generates the offline HTML, the Pages shell, a versioned engine script and six independently cached asset packs in `docs/assets/`. Commit the complete `docs/` release. Serve it over HTTP(S) using a browser with WebGL 2 and DecompressionStream. The static host needs no special headers. The loader fetches the packs in parallel, decompresses them with the browser's gzip stream and maps their aligned binary slices directly into typed arrays. Procedural sound and texture generators remain part of the engine. Old hash-named packs can remain available while previous HTML entries age out.
 
 
 The separate offline source archive includes the game modules, all baked game data and Three.js r180 with its MIT license. Run `node build.cjs` inside the extracted source directory to create `outputs/Cinderfall-Bastion.html`. The build uses a recent Node.js installation and needs no package downloads. The builder links the engine and the game into one inline script. Opening the result directly avoids web server, import map and module resolution dependencies.
@@ -148,6 +157,9 @@ The Hound and Weaver are built from joint-weighted muscle, tendon, chitin and or
 | terrain.js, foundry.js | Walkable decks, geometry batching, architecture, articulated cranes, reactor, ventilation machinery and animated molten metal |
 | weapons.js, fiends.js, beasts.js | Generated meshes, bone weights, skinned enemy rigs, constrained ragdolls, inverse kinematics, spring recoil, mechanical reloads and shell ejection |
 | bastion.py, bastion.js, architecture.js | Linked Blender stage, local occlusion, packed meshes, sector visibility, surface shaders and detail bands |
+| atlas.js, run.js, gains.js | The rooms and doors a run draws, the order of a run, and the twelve upgrades |
+| rooms.js, dressing.js, props.js, stock/, bounce.js, loose.js | What stands in each room, its surfaces, the light it throws back and the things that can be knocked about. Origin of the pieces in [stock/README.md](stock/README.md) |
+| heart.js, organs.js, passage.js, signs.js, blood.js | The heart and its tearing, the organ of each upgrade, the opening between rooms, the icons and the blood on the floor |
 | bestiary.py, bestiary.js, motion.js, reaper.js, fiends.js | Blender body generation, compact geometry, rigs, deformation and reactive wounds |
 | blight.py, blight.js, storm.js | Environmental damage, instanced precipitation, splash crowns, ripples, lightning and ash |
 | webgpu-visibility.js, clarity.js, temporal-gl.js, smaa.js | Multisampled visibility, motion, temporal reconstruction and contrast-adaptive sharpening |
@@ -190,7 +202,8 @@ Run `node aa-test.cjs default noaa cpu` for deterministic camera positions, meta
 
 | Command | Check |
 | --- | --- |
-| `npm test` | No browser required. Build and exercise the linked modules, collision sweeps, grappling, health, pickups, the full campaign, rig LODs, audio samples and pointer filtering. This does not measure rendering performance. |
+| `npm test` | No browser required. Build and exercise the linked modules, collision sweeps, grappling, health, pickups, whole runs on four drawn maps played by a robot, rig LODs, audio samples and pointer filtering. This does not measure rendering performance. |
+| `node tools/arcade-view.cjs` | One wound from door to door in Chrome, with pictures in `work/view`. Add `--gpu` to use the graphics card. |
 | `node motion-test.cjs` | 1080p Ultra checks of weapon timing, foot spray, camera clearance, attacks, gates and crane movement |
 | `node bastion-test.cjs` | Gallery and lock traversal, viewpoints, attack selection, hazard timing, line of sight, routing and stagger |
 | `node enemy-audio-test.cjs` | 33-second offline stereo render, clip variety, panning, occlusion and gain. Add `--fallback` to disable the background worker. |
@@ -203,5 +216,7 @@ Run `node aa-test.cjs default noaa cpu` for deterministic camera positions, meta
 | `node stress.cjs high` | Measure the default 1080p profile in the Warden encounter. Use a second argument to select a saved `outputs/Cinderfall-<tag>.html` for comparison. |
 | `node stress.cjs ultra` | One real-time Warden encounter at 1920 by 1080 with a 60 FPS cap, then another with display sync. The harness grants damage protection and scripts combat inputs. It excludes warm-up and reports frame percentiles, longest frame and frames over 25 ms. Set STRESS_RUNS to repeat the capped sample. |
 | `node qa.cjs simUncapped 1920 1080` | Full accelerated campaign verification, then two display-synced real-time samples |
+
+`motion-test`, `bastion-test`, `bestiary-test`, `options-test`, `profile`, `stress` and `qa` were written for the fixed map of 0.1 and have not been adapted to 0.2.
 
 All benchmarks measure browser animation timing. System load, power settings, refresh rate and shader compilation can affect results. Hardware tests do not guarantee a fixed frame rate on another PC.

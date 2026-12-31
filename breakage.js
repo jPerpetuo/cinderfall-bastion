@@ -34,8 +34,9 @@ export function makeBreakage(scene,mat,stain=null){
     .replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
      metalnessFactor*=mix(vCoat.x,.85,bareT)*(1.-.7*rustT);`);
  };
- const locations=[[-5.58,5.85],[5.59,-6],[-12.64,-12.31],[12.8,11.15],[24.8,-5.6],[-24.8,8.4],[-68.6,-8.71],[-56.61,6.17],[55.45,-5.1],[66.61,8.7]];
- const targets=locations.map(([x,z])=>({p:new V(x,floor(x,z,4),z),hp:1,parts:[],age:0}));
+ // The drawn map puts them down. Spare ones wait far below the floor.
+ const targets=Array.from({length:10},()=>({p:new V(0,-40,0),hp:1,parts:[],age:0}));
+ function place(list){targets.forEach((o,i)=>o.p.set(list[i].x,list[i].y,list[i].z));reset()}
  // The paint pattern belongs to the tank, not to its slot in the draw.
  function number(geo){geo.setAttribute('tank',new T.InstancedBufferAttribute(Float32Array.from(targets,(_,i)=>i),1))}
  const batches=vessel.parts.map(part=>{
@@ -300,5 +301,5 @@ export function makeBreakage(scene,mat,stain=null){
       p.x+=x*push;p.z+=z*push
    }
  }
- return {targets,batches,probe,cull,tick,reset,breakTank,scatter,collide,dispose(){physics?.dispose()}}
+ return {targets,batches,probe,cull,tick,reset,place,breakTank,scatter,collide,dispose(){physics?.dispose()}}
 }

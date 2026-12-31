@@ -6,3 +6,5 @@ bestiary.js -diff
 bastion.js -diff
 blight.js -diff
 vessel.json -diff
+stock/geo/*.bin binary
+stock/tex/*.webp binary

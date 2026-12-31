@@ -1,14 +1,19 @@
 // Standing bodies use a vertical capsule footprint and explicit sole/crown
 // planes for stepping and headroom. World coordinates are metres, Y is up.
+import {W,H} from 'atlas';
 const {min,max,abs,sqrt,sign}=Math, skin=.0012,step=.295;
 const clamp=(x,l,r)=>min(r,max(l,x));
 export const boxes=[];
-const world=[],bins=new Map();
-// Only moving bodies meet these. Shots, sight, blood and debris pass through.
-const kerbs=[];
-function block(x0,x1,z0,z1,lo,hi,type='steel',gradient=0){
- const a={x0:min(x0,x1),x1:max(x0,x1),z0:min(z0,z1),z1:max(z0,z1),lo,hi,type,gradient,stamp:0};
- world.push(a);
+const world=[],bins=new Map(),gates=[];let pushed=null;
+// Small things that rooms.js leaves on a floor. A boot steps up on them, and they stop no route.
+export function litter(plan){for(const [x0,x1,z0,z1,hi] of plan.lumps)block(x0,x1,z0,z1,hi-.3,hi,'litter')}
+// A shut door is one more solid. An open one sinks below the ground.
+export function bar(){for(const {d,box} of gates){box.lo=d.shut?-4:-9;box.hi=d.shut?ROOF:-9}}
+const ROOF=16.6;
+function block(x0,x1,z0,z1,lo,hi,type='steel',ramp=null){
+ // A ramp keeps its own line: height where it starts, rise per metre, and the two heights it stays between.
+ const a={x0:min(x0,x1),x1:max(x0,x1),z0:min(z0,z1),z1:max(z0,z1),lo,hi,type,gradient:ramp?abs(ramp.slope):0,ramp,stamp:0};
+ world.push(a);pushed=a;
  for(let i=Math.floor(a.x0/6);i<=Math.floor(a.x1/6);i++)
  for(let j=Math.floor(a.z0/6);j<=Math.floor(a.z1/6);j++){
    let key=i+64*j;
@@ -18,55 +23,65 @@ function block(x0,x1,z0,z1,lo,hi,type='steel',gradient=0){
 }
 const cell=(x,z)=>Math.floor(x/6)+64*Math.floor(z/6);
 const none=[];
-for(const s of [-1,1]){
- // Full-height repeated wall bays, and the two reactors above the end bays.
- block(s*76.46,s*91,-36,36,-4,21);
- block(s*75.47,s*78,-6.24,6.24,2.96,15);
- block(s*29.66,s*46.34,-20,20,7.02,20,'roof');
- block(s*46.02,s*79,-22,22,11.38,18,'roof');
-
- block(s*20.89,s*30,-20,20,3.565,4.2,'deck');
- for(let j=-5;j<5;j++){
-   // The intake bays have paired rails. In the other bays only the two
-   // mounting posts are solid, so a player can run off the open edge.
-   const z=j*4+2;
-   if(abs(z)===6||abs(z)===10)block(s*20.98,s*21.32,z-1.96,z+1.96,4.2,5.046,'rail');
-   else for(const u of [-1,1]){
-     const post=z+u*1.811;
-     block(s*21.003,s*21.297,post-.134,post+.134,4.2,5.046,'rail')
+// The whole level comes from atlas.js. Loading another one forgets the last.
+export function load(plan){
+ world.length=boxes.length=gates.length=0;bins.clear();
+ // Closed rooms: a floor of their own, a ceiling, and four walls with the openings left out.
+ for(const r of plan.rooms.values()){
+   if(!r.head)continue;const {x,z,hx,hz,y,head}=r,t=3;
+   if(r.pit){
+     // Two shallow steps down to the water. Each ring is one slab on every side.
+     const {x0,x1,z0,z1,step:s}=r.pit,ring=(a,b,c,d,e,f,g,h,top)=>{block(a,b,c,g,-4,top,'deck');block(a,b,h,d,-4,top,'deck');block(a,e,g,h,-4,top,'deck');block(f,b,g,h,-4,top,'deck')};
+     ring(x-hx,x+hx,z-hz,z+hz,x0,x1,z0,z1,y);ring(x0,x1,z0,z1,x0+1,x1-1,z0+1,z1-1,y-s);block(x0+1,x1-1,z0+1,z1-1,-4,y-2*s,'deck')
+   }else if(y)block(x-hx,x+hx,z-hz,z+hz,-4,y,'deck');
+   block(x-hx-1,x+hx+1,z-hz-1,z+hz+1,y+head,y+head+3,'roof');
+   for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+     const cuts=r.doors.filter(d=>d.across===!!dx&&(dx?d.x-x:d.z-z)*(dx+dz)>0).map(d=>dx?[d.z0,d.z1]:[d.x0,d.x1]).sort((a,b)=>a[0]-b[0]);
+     const mid=dx?z:x,half=(dx?hz:hx)+1;let from=mid-half;
+     const wall=(a,b)=>{if(b-a<.02)return;const e=(dx?x+dx*hx:z+dz*hz),f=e+(dx+dz)*(dz?1.02:t);if(dx)block(e,f,a,b,-4,y+head+1,'wall');else block(a,b,e,f,-4,y+head+1,'wall')};
+     for(const [a,b] of cuts){wall(from,a);from=b}wall(from,mid+half)
    }
  }
- block(-92,92,s*32.49,s*47,-4,26);
- for(const t of [-1,1]){
-   block(s*28.76,s*80,t*20.49,t*34,-4,24);
-   // High projecting louvres on the wall bays, above a recessed plinth.
-   block(s*28.47,s*30,t*19.49,t*34,5.95,18);
-   block(s*28.47,s*30,t*3.46,t*12.54,5.95,18);
-   block(s*46,s*47.53,t*3.46,t*12.54,5.95,18);
-   block(s*28.78,s*47.18,t*19.14,t*20.68,-4,18);
-   block(s*29.02,s*47.1,t*3.51,t*19.7,7.47,22);
-   // A cross gallery joins the three lock passages at x = +/-38.
-   block(s*28.82,s*35.64,t*3.19,t*12.81,-3,18);
-   block(s*40.36,s*47.18,t*3.19,t*12.81,-3,18);
-   block(s*20.675,s*30,t*3.96,t*12.04,-2,3.68);
-   block(s*21,s*30,t*20,t*30,-3,4.2,'ramp',.42);
-   block(s*54,s*64,t*13,t*20,-3,3.45,'ramp',.345);
-   block(s*64,s*76,t*12.72,t*20,-3,3.45,'platform');
-   // The slot behind these two is narrower than a body, yet the floor of a ramp only counts
-   // under the middle of it, so a player could drop in and stay. An unseen kerb stops the
-   // middle of a body at the edge. It closes in by degrees so that nobody trips at the foot.
-   for(const [x,z] of [[52.8,20.445],[53.4,20.4],[54,20.35]])kerbs.push({x0:min(s*x,s*77),x1:max(s*x,s*77),z0:min(t*z,t*22),z1:max(t*z,t*22)});
-   for(const b of [[s*10,t*10,2.15,1.77,2.45],[s*18,t*22,1.78,2.29,3.35],[s*62,t*8,1.99,1.94,2.55],[s*70,t*4,1.51,2.04,1.4]]){
-     boxes.push(b);const [x,z,w,d,h]=b;
-     block(x-w,x+w,z-d,z+d,-1,h,'cover')
-   }
-   if(s<0)block(-77,-73.57,t*3.81,t*9.38,6.77,16,'manifold');
-   else block(68.03,77,t*3.98,t*10.87,6.84,16,'manifold')
+ for(const d of plan.doors){
+   // Ramp and sill are one body, so nothing wide catches on the seam at the top.
+   const {x0,x1,z0,z1,lb,top,ramp}=d;
+   if(ramp){const {from}=ramp;if(ramp.across)block(from<0?from:x0,from<0?x1:from,z0,z1,-4,lb,'ramp',ramp);else{const s=Math.sign(ramp.to-from);block(x0,x1,from,s>0?z1:z0,-4,lb,'ramp',ramp)}}
+   block(x0,x1,z0-.5,z1+.5,top,ROOF,'wall');
+   const across=x1-x0>5&&Math.abs((x0+x1)/2)<34,cx=(x0+x1)/2,cz=(z0+z1)/2;
+   if(across)block(Math.sign(cx)*30.1,Math.sign(cx)*36,z0-.2,z1+.2,-4,ROOF,'gate');else block(x0-.2,x1+.2,cz-Math.abs(z1-z0)/2,cz+Math.abs(z1-z0)/2,-4,ROOF,'gate');
+   gates.push({d,box:pushed})
  }
+ bar();
+ for(const s of plan.solids){
+   block(s.x0,s.x1,s.z0,s.z1,s.lo,s.hi,'cover');
+   if(s.type==='hatch')block(s.x0,s.x1,s.z-.15,s.z+.15,s.base+2.25,s.base+4.6,'cover')
+ }
+ for(const s of plan.relief)block(s.x0,s.x1,s.z0,s.z1,s.lo,s.hi,'cover');
+ // The yard keeps the solids of the first map.
+ for(const s of [-1,1]){
+   block(-31,31,s*32.49,s*37,-4,26);
+   for(const t of [-1,1]){
+     block(s*28.76,s*33,t*20.49,t*34,-4,24);
+     block(s*28.47,s*30,t*19.49,t*34,5.95,18);block(s*28.47,s*30,t*3.46,t*12.54,5.95,18);
+     // Between the lanes the wall is solid all the way to the rooms behind it.
+     block(s*28.82,s*36,t*3.1,t*12.81,-3,18);block(s*28.82,s*36,t*19.1,t*21,-3,18);
+     // One of the four upper lanes is shut for good.
+     if(s>0&&t<0)block(s*30,s*36,t*12.8,t*19.2,-3,18,'seal');
+     else block(s*30,s*36,t*12.8,t*(t>0?14.2:13),-3,18);
+     block(s*20.89,s*30,t*4,t*20,-3,4.2,'deck');
+     block(s*21,s*30,t*20,t*30,-3,4.2,'ramp',{across:false,from:t*30,base:0,slope:-t*.42,lo:0,hi:4.2});
+     for(const z of [6,10,14,18]){
+       if(z<12)block(s*20.98,s*21.32,t*z-1.96,t*z+1.96,4.2,5.046,'rail');
+       else for(const u of [-1,1]){const post=t*z+u*1.811;block(s*21.003,s*21.297,post-.134,post+.134,4.2,5.046,'rail')}
+     }
+     boxes.push([s*10,t*10,2.15,1.77,2.45],[s*18,t*22,1.78,2.29,3.35])
+   }
+   block(s*30,s*36,-3.1,3.1,7.02,20,'roof')
+ }
+ block(-16.1,16.1,-38,-31.17,-4,23,'furnace')
 }
-block(-16.1,16.1,-38,-31.17,-4,23,'furnace');
 const span=(x,z,a)=>x>=a.x0&&x<=a.x1&&z>=a.z0&&z<=a.z1;
-const top=(a,x,z)=>a.gradient===0?a.hi:a.gradient===.42?clamp((30-abs(z))*.42,0,4.2):clamp((abs(x)-54)*.345,0,3.45);
+const top=(a,x,z)=>a.ramp?clamp(a.ramp.base+((a.ramp.across?x:z)-a.ramp.from)*a.ramp.slope,a.ramp.lo,a.ramp.hi):a.hi;
 // Projected effects share the collision surfaces, but not overhead steel or rails.
 export function visitFloorFaces(visit){
  for(const a of world)if(a.type==='deck'||a.type==='ramp'||a.type==='platform'||a.type==='cover')visit(a,top)
@@ -76,14 +91,14 @@ export function visitFloorFaces(visit){
 export function visitTankSolids(visit){
  for(const box of world)visit(box,top)
 }
-export function underpass(x,z){return abs(x)>=20.89&&abs(x)<30&&(abs(z)<3.96||abs(abs(z)-16)<3.96)}
+export function underpass(){return false}
 export function floor(x,z,y=0){
  let h=0;
  for(const a of bins.get(cell(x,z))||none)if(a.hi<7&&span(x,z,a)&&(a.lo<0||y+.24>=a.lo))h=max(h,top(a,x,z));
  return h
 }
 export function solid(x,y,z,lock=null){
- if(y<0||abs(z)>34||abs(x)>78||lock!==null&&(lock===0?abs(x)>29.67:sign(lock)*x<46.33))return true;
+ if(y<0||abs(z)>H/2||abs(x)>W/2)return true;
  for(const a of bins.get(cell(x,z))||none)if(y>=a.lo&&span(x,z,a)&&y<top(a,x,z))return true;
  return false
 }
@@ -158,7 +173,6 @@ export function move(p,dx,dz,r,lock=null,height=1.81,tanks=null,velocity=null,cl
        }
        rounded(p.x,p.z,u,v,r,a)
      }
-     if(abs(p.z)>18)for(const a of kerbs)rounded(p.x,p.z,u,v,r,a);
      if(lock!==null){
        if(!lock||lock<0){stopBox.x0=lock? -46.33:29.67;stopBox.x1=90;rounded(p.x,p.z,u,v,r,stopBox)}
        if(!lock||lock>0){stopBox.x0=-90;stopBox.x1=lock?46.33:-29.67;rounded(p.x,p.z,u,v,r,stopBox)}
@@ -223,7 +237,7 @@ export function clearance(x,y,z,r,height,over,lock,out){
 // footprint so a straddled ledge cannot put the camera inside the slab.
 export function vertical(p,dy,r,height,tanks=null,snap=0){
  gather(p,p.x,p.z,r);
- let ground=0,roof=abs(p.x)<30?13.3:16.0;
+ let ground=0,roof=abs(p.x)<30?15.5:40;
  for(const a of candidates){
    if(d2(p.x,p.z,a)>=r*r-1e-7)continue;
    const h=top(a,p.x,p.z);
@@ -274,8 +288,9 @@ export function trace(origin,dir,len,lock=null){
  if(!hit)return null;
  if(slope&&norm===2){
    const ny=1/sqrt(1+slope.gradient*slope.gradient);
-   const nx=slope.gradient===.345?-sign(slope.x0)*.345*ny:0;
-   const nz=slope.gradient===.42?sign(slope.z0)*.42*ny:0;
+   const g=slope.ramp.slope,k=slope.ramp.across?origin.x+dir.x*dist:origin.z+dir.z*dist,h=slope.ramp.base+(k-slope.ramp.from)*g;
+   if(h<slope.ramp.lo||h>slope.ramp.hi)return {distance:dist,type:hit,nx:0,ny:1,nz:0};
+   const nx=slope.ramp.across?-g*ny:0,nz=slope.ramp.across?0:-g*ny;
    return {distance:dist,type:hit,nx,ny,nz}
  }
  return {distance:dist,type:hit,nx:abs(norm)===1?sign(norm):0,ny:abs(norm)===2?sign(norm):0,nz:abs(norm)===3?sign(norm):0}

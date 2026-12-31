@@ -19,12 +19,10 @@ module.exports=async function checkSeer(M,g){
     for(let i=1;i<=360;i++){actor.update(dt,{dead:i/400,deathTime:i*dt,impulse:{x:.4,y:0,z:-.9},groundY:0});root.traverse(o=>assert.ok(o.matrixWorld.elements.every(Number.isFinite),o.name))}
     actor.dispose()
   }
-  g.reset();g.s.stage=1;g.reset(true);const home=g.s.p.clone();
+  g.yard();const home=g.s.p.clone();
   function alone(e){for(let i=g.enemies.length;i--;)if(g.enemies[i]!==e){const o=g.enemies[i];o.rig.root.parent?.remove(o.rig.root);o.rig.dispose();g.enemies.splice(i,1)}}
   function setup(action,z=4){
-    g.reset();g.s.stage=1;g.reset(true);
-    let e;for(let i=0;i<9000&&!e;i++){g.s.hp=100;g.s.inv=1;g.enemies.forEach(o=>{o.delay=9});tick(1);e=g.enemies.find(x=>x.flying&&!x.arrival)}
-    assert.ok(e,'seer arrived');g.s.total=1e3;
+    const e=g.arena('s');
     // A barrel that happens to stand in the way goes off and breaks the gaze. That is not what is checked here.
     for(const o of g.vessels.targets)o.hp=0;
     for(let tries=0;tries<60;tries++){

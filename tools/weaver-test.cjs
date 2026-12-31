@@ -25,11 +25,7 @@ module.exports=async function checkWeaver(M,g){
   }
   const tick=n=>{for(let i=0;i<n;i++)g.advance(dt)};
   function setup(action,z=5){
-    g.reset();g.s.stage=2;g.reset(true);
-    let e;for(let i=0;i<9000&&!e;i++){g.s.hp=100;g.s.inv=1;g.enemies.forEach(o=>{if(!o.weaver)o.delay=9});tick(1);e=g.enemies.find(x=>x.weaver&&!x.arrival)}
-    assert.ok(e,'weaver arrived');
-    for(let i=g.enemies.length;i--;)if(g.enemies[i]!==e){const o=g.enemies[i];o.rig.root.parent?.remove(o.rig.root);o.rig.dispose();g.enemies.splice(i,1)}
-    g.s.total=1e3;
+    const e=g.arena('w');
     for(let tries=0;tries<60;tries++){
       g.clearInputs();g.zones.clear();while(g.bolts.length){const b=g.bolts.pop();b.mesh.parent?.remove(b.mesh)}
       g.s.p.set(home.x,0,15);g.s.v.set(0,0,0);g.s.hp=100;g.s.armor=0;g.s.inv=0;g.s.venom=0;g.s.regen=0;g.s.dashes=2;
@@ -38,7 +34,7 @@ module.exports=async function checkWeaver(M,g){
     }
     assert.fail(action+' was never chosen')
   }
-  g.reset();g.s.stage=2;g.reset(true);const home=g.s.p.clone();
+  g.yard();const home=g.s.p.clone();
   // The pounce crosses the gap through the air and comes down on its feet.
   {
     const e=setup('leap'),from=e.pos.clone();let high=0,far=0;

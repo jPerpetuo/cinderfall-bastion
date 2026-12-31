@@ -1,5 +1,6 @@
 {
   "name": "cinderfall",
+  "version": "0.2.0",
   "type": "module",
   "private": true,
   "scripts": {
@@ -11,6 +12,7 @@
     "test": "node animation/check.mjs && node build.cjs && node simulation-test.cjs && node pointer-test.cjs && node touch-test.cjs",
     "build:rapier": "node build.cjs --rapier --preview && node tools/check-pages.cjs work/rapier",
     "test:rapier": "npm run build:rapier && node simulation-test.cjs --rapier && node tools/test-fragments.cjs",
+    "test:chrome": "node tools/arcade-view.cjs",
     "bench:fragments": "node build.cjs && node build.cjs --rapier && node tools/bench-fragments.cjs --compare"
   },
   "dependencies": {

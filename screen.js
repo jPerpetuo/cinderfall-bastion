@@ -1,6 +1,7 @@
 import * as T from 'three';
-import {stations} from 'terrain';
 import {device} from 'device';
+import {sign} from 'signs';
+import {HUE} from 'gains';
 const pad=x=>String(x).padStart(2,'0'),{min,max,abs,PI,sin,cos}=Math;
 const unit=x=>max(0,min(1,x));
 export const timer=t=>pad(Math.floor(t/60))+':'+pad(Math.floor(t%60));
@@ -71,6 +72,24 @@ function woundedVisor(){
  return [bruise.canvas,plexus.canvas]
 }
 
+// Blood on the glass of the helmet. Close to the eye, so it is soft: a dark rim, a thin middle that the
+// room still shines through, and runs that gravity pulled out of it.
+function splashes(){
+ let seed=5113;const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+ return Array.from({length:8},()=>{
+   const el=document.createElement('canvas');el.width=el.height=320;const c=el.getContext('2d');
+   const blob=(x,y,r,long,turn,rough)=>{const a=rnd()*9,b=rnd()*9;c.beginPath();for(let i=0;i<=48;i++){const q=i/48*2*PI,k=r*(1+rough*(.6*sin(q*3+a)+.4*sin(q*7+b)+.25*sin(q*13+a*2)));const u=cos(q)*k,v=sin(q)*k*long;c.lineTo(x+u*cos(turn)-v*sin(turn),y+u*sin(turn)+v*cos(turn))}c.closePath();c.fill()};
+   c.filter='blur(3px)';c.fillStyle='rgba(40,1,3,.97)';
+   const R0=34+26*rnd(),heading=rnd()*2*PI,main=[];
+   for(let i=0;i<3+rnd()*3;i++){const a=heading+(rnd()-.5)*1.4,d=R0*(.2+1.1*i*.4),r=R0*max(.24,1-.22*i)*(.7+.4*rnd());main.push([160+cos(a)*d,150+sin(a)*d,r]);blob(...main[i],1+.3*rnd(),a,.13)}
+   for(let i=0;i<34;i++){const a=heading+(rnd()-.5)*(i<20?1.5:6.2),d=R0*(1.1+2.4*rnd()**1.4),r=1.2+7*rnd()**3;blob(160+cos(a)*d,150+sin(a)*d,r,1+1.6*rnd(),a-PI/2,.08)}
+   for(let i=0;i<3;i++){const [x,y,r]=main[i%main.length],u=x+(rnd()-.5)*r,w=2+3.4*rnd(),l=40+80*rnd();c.beginPath();c.moveTo(u-w*1.6,y);c.quadraticCurveTo(u-w*.6,y+l*.4,u-w*.7,y+l);c.arc(u,y+l,w,PI,0,true);c.quadraticCurveTo(u+w*.6,y+l*.4,u+w*1.6,y);c.fill()}
+   c.globalCompositeOperation='destination-out';c.filter='blur(9px)';c.fillStyle='rgba(0,0,0,.52)';for(const [x,y,r] of main)blob(x-r*.08,y-r*.10,r*.62,1.1,0,.1);
+   c.globalCompositeOperation='source-atop';c.filter='blur(5px)';c.fillStyle='rgba(92,5,5,.50)';for(const [x,y,r] of main)blob(x+r*.22,y+r*.34,r*.42,.7,.4,.1);
+   c.filter='blur(2px)';c.strokeStyle='rgba(255,190,170,.20)';c.lineWidth=2.4;for(const [x,y,r] of main){c.beginPath();c.arc(x,y,r*.76,3.7,4.9);c.stroke()}
+   return el
+ })
+}
 function visorPlate(row,z){
  // On touch the dash button carries its own gauge.
  const width=row?(device.touch?158:220):76,height=row?40:80;
@@ -88,7 +107,7 @@ function visorPlate(row,z){
 
 export function interfaceLayer(canvas,cam){
  let c=canvas.getContext('2d');const point=new T.Vector3();
- const [bruise,veins]=woundedVisor();
+ const [bruise,veins]=woundedVisor(),smears=splashes();
  const red='#ff603f',white='#fcfaf1',ice='#85e1ff',amber='#ffc373',dark='#07111eda';
  let w,h,z,visor,notch=0;
  function resize(){
@@ -154,7 +173,7 @@ export function interfaceLayer(canvas,cam){
    const {film,ink,width,height}=visor;
    const ammo=s.weapon?Math.floor(s.charge):s.ammo;
    const pickup=Math.round(unit(s.pickupFlash||0)*12);
-   const dash=Math.round(s.dashes*32),armor=Math.round(s.armor*2);
+   const dash=Math.round(s.dashes*32),armor=Math.round(150*s.armor/(s.plate||75));
    if(visor.ammo!==ammo||visor.weapon!==s.weapon||visor.pickup!==pickup||
        visor.dash!==dash||visor.armor!==armor){
      visor.ammo=ammo;visor.weapon=s.weapon;visor.pickup=pickup;visor.dash=dash;visor.armor=armor;
@@ -195,7 +214,16 @@ export function interfaceLayer(canvas,cam){
    c.globalAlpha=ammo<(s.weapon?12:3)?.98:.84+pickup*.012;
    if(device.touch)c.translate(Math.round((notch*Math.min(2,devicePixelRatio)/z+16)*z)/z,12);
    else c.translate(Math.round((w-max(58,w*.055)-width)*z)/z,Math.round((h-max(69,h*.09)-height)*z)/z);
-   c.drawImage(film,0,0,film.width/z,film.height/z);c.restore()
+   c.drawImage(film,0,0,film.width/z,film.height/z);
+   // What was taken out of the rifts hangs beside the counters, newest first. It flares when it works.
+   const S=30,rows=row?1:3,list=s.signs||[];
+   list.forEach((o,i)=>{
+     const n=list.length-1-i,x=row?width-12-S*(n+.5):-6-S*(Math.floor(n/rows)+.5),y=row?-S*.62:height-9-S*(n%rows+.5),born=min(1,(s.t-o.t)/.55),hot=max(0,1-(s.t-o.used)/.7),k=1+1.5*(1-born)**2+.22*hot*hot,size=S*1.12*k;
+     c.globalAlpha=min(1,born*2.2)*(.80+.20*hot);
+     if(hot>0){const g=c.createRadialGradient(x,y,0,x,y,S*.8);g.addColorStop(0,HUE[o.id]+'66');g.addColorStop(1,HUE[o.id]+'00');c.globalAlpha=hot;c.fillStyle=g;c.fillRect(x-S,y-S,2*S,2*S);c.globalAlpha=1}
+     c.drawImage(sign(o.id,o.level,S*1.12*z),x-size/2,y-size/2,size,size)
+   });
+   c.restore()
  }
  function clear(){c.clearRect(0,0,w,h)}
  function draw(s,enemies,fps,layout){
@@ -209,6 +237,11 @@ export function interfaceLayer(canvas,cam){
     c.drawImage(bruise,0,0,w,h);
     c.globalAlpha=unit(.33*loss*loss+.55*critical+.08*beat);
     c.drawImage(veins,0,0,w,h);c.globalAlpha=1
+  }
+  for(const o of s.visor||[]){
+    const t=s.t-o.t,a=min(1,t*22)*(1-unit((t-1.1)/2.6))**1.5;if(a<=0)continue;
+    const size=h*.50*o.k*(1+.10*unit(t*5)),slide=h*.030*o.k*Math.log(1+3*t);
+    c.save();c.globalAlpha=.93*a;c.translate(o.x*w,o.y*h+slide);c.rotate(.5*sin(o.a));c.scale(o.i&8?-1:1,1+.10*unit(t));c.drawImage(smears[o.i%8],-size/2,-size/2,size,size);c.restore()
   }
   c.shadowColor='#000b';c.shadowBlur=2*z;c.shadowOffsetY=z;
   instruments(s,device.touch?'row':layout);
@@ -237,26 +270,13 @@ export function interfaceLayer(canvas,cam){
      else {c.globalAlpha=e.stagger?1:max(.16,e.hurt);bar(u-21,v,42,2,e.hp/e.max,e.open?amber:red);c.globalAlpha=1}
    }
   }
-  if(s.travel){
-    const dest=stations[s.stage+1],X=abs(s.p.x),sgn=Math.sign(dest||s.p.x),dir=dest?sgn:-sgn;
-    let lane=X>30&&X<46&&s.routeZ!=null?s.routeZ:Math.round(T.MathUtils.clamp(s.p.z/16,-1,1))*16;
-    let mark=dest?sgn*50:sgn*17;
-    if(X<30&&dest){
-      mark=sgn*20;
-      if(s.p.x*sgn>18&&s.p.y<2.2&&abs(s.p.z-lane)<3.49)mark=sgn*49;
-      if(abs(s.p.x)>21&&s.p.y>2.21)mark=Math.sign(s.p.x)*18;
-    }else if(!dest&&X>46&&abs(s.p.z-lane)>3.35)mark=sgn*48;
-    if(X>=30&&X<=46)mark=s.p.x+dir*(dest?52-X:X-16);
-    const a=Math.atan2(mark-s.p.x,s.p.z-lane)+s.yaw;
-    point.set(mark,1.71,lane).project(cam);
-    const back=point.z>1||point.z< -1||abs(point.x)>.93;
-    const u=back?(sin(a)>0?w-37:37):x+x*point.x,v=back?y:T.MathUtils.clamp(y-y*point.y,55,h-110);
-    c.save();c.translate(u,v);if(back)c.rotate(sin(a)>0?PI/2:-PI/2);
-    path([0,-10,10,0,0,10,-10,0],dark,4,true);path([0,-10,10,0,0,10,-10,0],amber,1.8,true);
-    if(back)path([-5,-10,0,-15,5,-10],amber,1.8);
-    else {c.globalAlpha=.72+.28*sin(s.t*6);path([0,-4,4,0,0,4,-4,0],amber)}
-    c.restore()
+  // An organ says what it is only while it is looked at, and once more when it is taken.
+  if(s.glance){
+    const g=s.glance;c.save();c.globalAlpha=g.k;c.save();c.shadowBlur=c.shadowOffsetY=0;c.drawImage(sign(g.id,g.level,46*z),x-23,y+88,46,46);c.restore();number(g.title,x,y+152,17,white,'center');number(g.text,x,y+170,12,'#e9dcc4','center');if(g.key)cap(x,y+194);c.restore()
+  }else if(s.gained){
+    const g=s.gained;c.save();c.globalAlpha=min(1,g.t*1.6,(3.4-g.t)*5);c.save();c.shadowBlur=c.shadowOffsetY=0;c.drawImage(sign(g.id,g.level,54*z),x-27,y+46,54,54);c.restore();number(g.title,x,y+118,19,white,'center');number(g.text,x,y+139,13,'#e9dcc4','center');c.restore()
   }
+  if(s.prompt){point.copy(s.prompt.p).project(cam);if(point.z<1){c.save();c.globalAlpha=s.prompt.k;cap(x+x*point.x,y-y*point.y);c.restore()}}
   // A cast can form underfoot while the player's attention is above the horizon.
   if(s.danger>.02){
     c.save();c.translate(x,y-43);c.globalAlpha=.45+.55*s.danger;
@@ -268,7 +288,9 @@ export function interfaceLayer(canvas,cam){
   if(s.hurt>0){
    c.save();c.translate(x,y);c.rotate(s.damageDir+s.yaw);c.strokeStyle=red;c.globalAlpha=s.hurt;c.beginPath();c.arc(0,0,84,-1.98,-1.16);c.lineWidth=3;c.stroke();c.restore()
   }
-  c.translate(x,y);
+  c.translate(x,y);if(s.finish){c.restore();return}
+  // An upgrade did something: a ring leaves the crosshair.
+  if(s.proc>0){const k=s.proc;c.save();c.globalAlpha=k*k;c.beginPath();c.arc(0,0,15+17*(1-k),0,PI*2);c.strokeStyle=s.procTone||amber;c.lineWidth=2.6*k+.4;c.stroke();c.restore()}
   const gap=(s.weapon?5:9)+s.kick*90+s.speed*1.8;
   for(let i=0;i<4;i++){
     const arm=[0,gap,0,gap+(s.weapon?3:5.5)];
@@ -283,5 +305,9 @@ export function interfaceLayer(canvas,cam){
   if(!s.weapon&&s.cool>.064){c.beginPath();c.arc(0,0,21,-PI/2,-PI/2+PI*2*(1-s.cool/.82));c.strokeStyle='#fff6d58a';c.lineWidth=1.36;c.stroke()}
   c.restore()
  }
- resize();return {resize,draw,clear}
+ // The key for the hand.
+ function cap(u,v){c.save();c.translate(u,v);c.beginPath();c.roundRect(-11,-11,22,22,4);c.fillStyle='#07080ab8';c.fill();c.lineWidth=1.4;c.strokeStyle='#e9e4d6c8';c.stroke();number('F',0,4.6,13,white,'center');c.restore()}
+ // Black glass while the way out closes behind the player.
+ function veil(k){c.save();c.setTransform(1,0,0,1,0,0);c.globalAlpha=k;c.fillStyle='#000';c.fillRect(0,0,canvas.width,canvas.height);c.restore()}
+ resize();return {resize,draw,clear,veil}
 }

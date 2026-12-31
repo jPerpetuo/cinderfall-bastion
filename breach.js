@@ -170,7 +170,8 @@ export function makeBreach(scene,m,clock,{roll:R,fling,plume,burst,splat,density
  // The throat is drawn on the plane of the wound. Each ray is followed into a tube that sinks and
  // turns, with rings of muscle that travel outward and push the body along.
  const THROAT=TEAR+`
-   uniform sampler2D field;uniform vec4 tear;uniform float grow,time,beat;varying vec2 p;varying vec3 eye;
+   uniform sampler2D field;uniform samplerCube place;uniform vec4 tear,there,touch;uniform vec3 lo,hi;uniform float grow,time,beat,glass;varying vec2 p;varying vec3 eye;
+   vec3 swing(vec3 v){return vec3(there.y*v.x+there.x*v.z,v.y,there.y*v.z-there.x*v.x);}
    void main(){
      float v=p.y/tear.y;if(abs(v)>grow)discard;
      float x=p.x-tearMid(v,tear.w)*tear.x*min(1.,tear.z*3.+.35),edge=tearWidth(v,x<0.?-1.:1.,tear,grow)-abs(x);
@@ -198,6 +199,17 @@ export function makeBreach(scene,m,clock,{roll:R,fling,plume,burst,splat,density
      float thin=pow(1.-fold,2.)*smoothstep(.42,.72,slow.g+.25*fine.b)*(.3+.7*cord.r);
      c+=vec3(.78,.055,.014)*(thin*.34*exp(-abs(depth-2.9)*.9)+.13*fibre*fine.r*exp(-abs(depth-6.)*.6))*(.25+.85*beat);
      c*=smoothstep(-.03,.34*tear.x,edge+.12*(fine.g-.5));
+     // A way out: past a lip of meat the next place stands there, seen from where one will step in.
+     if(glass>0.){
+       // Every direction of it was taken, so there is no border to run into from the side. The room is
+       // a box around that point: the ray is followed to its walls, and the view shifts with the eye.
+       vec2 off=p-touch.xy;float gap=length(off),wave=touch.w*exp(-gap*.9-touch.z*1.5)*sin(gap*17.-touch.z*13.)*smoothstep(0.,.3,touch.z*4.5+.12-gap);
+       vec3 way=ray;way.xy+=off/max(gap,.04)*wave*.15+(fine.rg-.5)*.10*(1.-smoothstep(.0,.5*tear.x,edge));
+       vec3 at=swing(eye-vec3(0.,there.z,0.)),to=swing(way),rate=1./(abs(to)+1e-4)*sign(to+1e-6),reach=max((lo-at)*rate,(hi-at)*rate);
+       vec3 far=textureCube(place,at+to*min(reach.x,min(reach.y,reach.z))).rgb*(.62+.9*max(0.,wave));
+       float lip=smoothstep(.05,.30*tear.x,edge+.22*tear.x*(slow.g-.5)+.10*(fine.r-.5))*glass;
+       c=mix(c,far+vec3(.002,.0025,.003),lip);
+     }
      gl_FragColor=vec4(c,1.);
    }`;
  // The air around the wound goes dark and splits along fine veins.
@@ -216,9 +228,10 @@ export function makeBreach(scene,m,clock,{roll:R,fling,plume,burst,splat,density
    }`;
 
  const gates=[];
- for(let i=0;i<4;i++){
+ // The last one never closes by itself: it is the rift of the match.
+ for(let i=0;i<7;i++){
    const root=new T.Group(),tear=new T.Vector4(1,1,0,0),mouth=new T.Vector4();
-   const u={tear:{value:tear},grow:{value:0},spread:{value:0},torn:{value:0},beat:{value:0},time:clock,field:{value:m.field}};
+   const u={tear:{value:tear},grow:{value:0},spread:{value:0},torn:{value:0},beat:{value:0},time:clock,field:{value:m.field},place:{value:null},there:{value:new T.Vector4(0,1,0,0)},lo:{value:new V(-9,-2,-9)},hi:{value:new V(9,6,9)},touch:{value:new T.Vector4()},glass:{value:0}};
    const std=(shape,skin,name)=>flesh(new T.MeshStandardMaterial({color:0xffffff,roughness:.62,metalness:0}),shape,skin,u,name);
    const bruise=new T.Mesh(sheet,new T.ShaderMaterial({transparent:true,depthWrite:false,premultipliedAlpha:true,side:T.DoubleSide,forceSinglePass:true,uniforms:u,vertexShader:vert('2.15,1.30','-.16'),fragmentShader:BRUISE}));
    const throat=new T.Mesh(sheet,new T.ShaderMaterial({transparent:true,depthWrite:true,side:T.DoubleSide,forceSinglePass:true,uniforms:u,vertexShader:vert('1.55,1.02','-.06'),fragmentShader:THROAT}));
@@ -229,13 +242,14 @@ export function makeBreach(scene,m,clock,{roll:R,fling,plume,burst,splat,density
  }
  let next=0;const light={power:0,point:new V()},p=new V(),q=new V();
  // `p` is where the body will stand, `yaw` where it looks. The wound opens `gap` metres behind it.
- function open(at,yaw,kind,gap){
-   const g=gates[next++%gates.length],k=g.spec=GATE[kind]||GATE.reaper;
+ function open(at,yaw,kind,gap,hold=false){
+   let g=gates[6];if(!hold)for(let i=0;i<6;i++){g=gates[next++%6];if(!g.live)break}
+   g.hold=hold;const k=g.spec=GATE[kind]||GATE.reaper;
    g.gap=gap??k.gap;g.way.set(sin(yaw),0,cos(yaw));g.at.copy(at).addScaledVector(g.way,-g.gap);
    g.base=floor(g.at.x,g.at.z,at.y+.3);g.foot=at.y;
    g.mouth.set(g.at.x,g.foot+(kind==='seer'?k.y-2.5:k.y),g.at.z,yaw);
    g.root.position.set(g.mouth.x,g.mouth.y,g.mouth.z);g.root.rotation.y=yaw;g.root.visible=true;
-   g.tear.set(k.w,k.h,.02,R()*7);g.age=0;g.shut=99;g.body=-9;g.live=true;g.ripped=false;g.snaps=0;g.owed=g.drip=0;g.u.torn.value=g.u.grow.value=g.u.spread.value=0;
+   g.tear.set(k.w,k.h,.02,R()*7);g.age=0;g.shut=99;g.body=-9;g.live=true;g.ripped=false;g.snaps=0;g.owed=g.drip=0;g.u.touch.value.w=0;g.u.glass.value=g.u.torn.value=g.u.grow.value=g.u.spread.value=0;
    g.root.updateMatrixWorld(true);return g
  }
  // Close at once, wherever the clock stands.
@@ -254,13 +268,13 @@ export function makeBreach(scene,m,clock,{roll:R,fling,plume,burst,splat,density
    for(const g of gates){
      if(!g.live)continue;
      const k=g.spec,t=g.age+=dt,start=k.walk[0],u=g.u,thick=density();
-     if(g.shut>90&&t>k.walk[1]+.02)g.shut=t;
+     if(g.shut>90&&!g.hold&&t>k.walk[1]+.02)g.shut=t;
      const down=min(1,max(0,(t-g.shut)/SHUT));
      if(down>=1){g.live=false;g.root.visible=false;spill(g,14*thick,2.4,.022);continue}
      // The crack runs first. Then the ribs find it and pry, in two heaves.
      const crack=ease(-.05,start*.52,t),pry=.05*ease(.05,start*.4,t)+.42*ease(start*.42,start*.78,t)+.53*ease(start*.76,start*1.32,t);
      const close=1-ease(0,.86,down)**1.4;
-     g.tear.z=max(.004,pry*close*(1+.018*sin(t*5.3)));u.grow.value=crack*(1-.92*ease(.72,1,down));
+     u.touch.value.z+=dt;g.tear.z=max(.004,pry*close*(1+.018*sin(t*5.3)));u.grow.value=crack*(1-.92*ease(.72,1,down));
      u.spread.value=ease(start*.16,start*.72,t)*(1-ease(.70,1,down));u.torn.value=max(u.torn.value,pry);
      const pulse=max(0,sin(t*7.1))**6,rip=exp(-Math.abs(t-start*.62)*7),through=exp(-((g.body-.1)**2)*3);
      u.beat.value=min(1.4,.30*pulse+.75*rip+.55*through)*close;
@@ -273,7 +287,7 @@ export function makeBreach(scene,m,clock,{roll:R,fling,plume,burst,splat,density
      }
      if(g.body>.25&&!g.snaps){g.snaps=1;p.set(g.at.x,g.base+.05,g.at.z).addScaledVector(g.way,.55*g.gap+.3);splat(p,.50*k.w,g.way);plume(p,'dust',.8*k.w)}
      const power=(.22*crack+.75*g.tear.z+.9*rip+.35*through)*close*close*(.86+.14*sin(t*31)*sin(t*17))*k.w;
-     if(power>light.power){light.power=power;light.point.set(g.mouth.x,max(g.foot+2.3,g.mouth.y+.35*k.h),g.mouth.z).addScaledVector(g.way,-.7)}
+     if(!g.hold&&power>light.power){light.power=power;light.point.set(g.mouth.x,max(g.foot+2.3,g.mouth.y+.35*k.h),g.mouth.z).addScaledVector(g.way,-.7)}
    }
  }
  function clear(){for(const g of gates){g.live=false;g.root.visible=false;g.body=-9}light.power=0}

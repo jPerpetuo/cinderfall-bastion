@@ -5,6 +5,7 @@ import {plate,deck} from 'surfaces';
 import {morphological} from 'smaa';
 import {temporalGL} from 'temporal-gl';
 import {depthFirst} from 'prepass';
+import {roomAt} from 'atlas';
 import * as T from 'three';
 const clamp=(v)=>Math.min(255,Math.max(0,v));
 // Bake periodic fractal fields once. Their values drive the finish, corrosion, pitting and clouds.
@@ -106,6 +107,8 @@ export function worldLights(renderer,scene,view,mat){
  view.add(new T.HemisphereLight(0xaebcc6,0x4a3a32,.22));
  const point=(sc,c,p,r,x,y,z)=>{const l=new T.PointLight(c,p,r,1.8);l.castShadow=false;l.position.set(x,y,z);sc.add(l);return l};
  const gate=point(scene,0xff7a34,900,48,0,7,-27);
+ // This one stands in the open rift. It is the red that leaks through the doors.
+ const wound=point(scene,0xff4a28,0,34,0,-40,0),rift={x:0,y:-40,z:0,power:0,cold:0},hue=[new T.Color(0xff4a28),new T.Color(0xc3d2dc)];
  // The visor leaks a little light, enough to read what is within arm's reach.
  const carry=point(scene,0xcfd8dc,32,16,0,0,0);
  const flash=point(scene,0xff8732,0,13,0,0,0),muzzle=point(view,0xffaf54,0,2,.02,.01,-.82);
@@ -133,7 +136,9 @@ export function worldLights(renderer,scene,view,mat){
    sh.mapSize.set(size,size);sh.map?.dispose();sh.map=null;sh.needsUpdate=true
  };
  let frame=0,last=0;
- return {flash,muzzle,adjust(opts,bolt,pos){
+ // How far the nearest doorway is, where one captured room gives way to the next.
+ const seam=p=>Math.min(Math.abs(Math.abs(p.x)-33),p.x<-33?Math.min(Math.abs(p.z+12),Math.abs(p.z-12.5)):p.x>33?Math.min(Math.abs(p.z-13),Math.abs(p.z+15)):99);
+ return {flash,muzzle,rift,load:lamps.load,lamps:lamps.lamps,adjust(opts,bolt,pos){
    const shadows=opts.shadows??1;
    const resolution=512<<shadows;
    setResolution(key,resolution);
@@ -148,23 +153,23 @@ export function worldLights(renderer,scene,view,mat){
    steelLight.shadow.needsUpdate=steelLight.castShadow;last=shadows;
    lamps.shadows(shadows);
    // Open sky over the forge only. Past the pressure doors the storm is gone.
-   const open=Math.max(0,Math.min(1,(33-Math.abs(pos.x))/4)),lock=Math.abs(Math.abs(pos.x)-38);
+   const open=Math.max(0,Math.min(1,(33-Math.abs(pos.x))/4)),lock=seam(pos);
    key.intensity=3.9*open+bolt*10.8*open;if(!key.intensity)key.shadow.needsUpdate=false;
-   sky0.intensity=.52+.26*open+bolt*.5*open;
+   sky0.intensity=.05+.73*open+bolt*.5*open;
    // Captures lean on neutral bounce, so the furnace does not stain every metal in the forge.
    if(baking){sky0.intensity*=3.2;key.intensity*=1.5;gate.intensity*=.35}
    sky.material.uniforms.strike.value=bolt;
    // The swap between two chamber captures happens in the unlit middle of a sidelock.
-   if(chambers)scene.environment=view.environment=chambers[Math.abs(pos.x)<38?0:pos.x<0?1:2];
+   if(chambers)scene.environment=view.environment=chambers[roomAt(pos.x,pos.z)];
    const reach=.55+.45*Math.min(1,lock/5);
-   scene.environmentIntensity=(opts.reflections?(3.1+2.6*(1.-open))*reach:1.6)+bolt*.5*open;
+   scene.environmentIntensity=(opts.reflections?1.1+1.7*open:.6+open)*reach+bolt*.5*open;
    // Gun light follows the light around the player.
    const near=Math.min(1,.42+lamps.ambient*.03+open*.12+gate.intensity*open/(260+(pos.z+27)**2*2.6+pos.x**2*2));
    steelLight.intensity=steelLight.intensity*near+bolt*3.2*open;hotLight.intensity*=open*near;
    view.environmentIntensity=(opts.reflections?1.5:.8)*(.6+.6*near)+bolt*.26*open;
    scene.userData.field.rainUniform.value=open*opts.rain*.01;
    scene.fog.color.setRGB(.0065+bolt*.134*open,.0085+bolt*.225*open,.0115+bolt*.39*open)
- },capture(stops){baking=true;chambers=probes(renderer,scene,stops);baking=false},settle(pos){lamps.settle(pos)},update(t,pos,seal=0){
+ },capture(stops){baking=true;for(const old of chambers||[])old.dispose();chambers=probes(renderer,scene,stops);baking=false},settle(pos){lamps.settle(pos)},update(t,pos,seal=0){
   lamps.update(t,pos);
   // The faint light around the player hangs behind the shoulders, so a wall at arm's length stays dark.
   const yaw=scene.userData.heading||0;carry.position.set(pos.x+1.5*Math.sin(yaw),pos.y+.9,pos.z+1.5*Math.cos(yaw));
@@ -180,6 +185,7 @@ export function worldLights(renderer,scene,view,mat){
   hotLight.intensity=2.3+1.71*Math.max(0,Math.cos(angle))+.17*Math.sin(t*13);
   view.environmentRotation.y=angle;
   steelLight.intensity=2.88+.43*Math.cos(pos.z*.78)+.47*Math.cos(pos.x*.49);
+  wound.position.set(rift.x,rift.y,rift.z);wound.color.lerpColors(hue[0],hue[1],rift.cold);wound.intensity=rift.power*(1+.05*Math.sin(t*18)+.11*Math.sin(t*5.3));
   sky.material.uniforms.t.value=t;sky.position.copy(pos);gate.color.set(0xff7430);if(seal)gate.color.lerp(new T.Color(0x55aaff),seal);gate.intensity=(900+Math.sin(t*18)*38+Math.sin(t*9)*64)*(1.-.45*seal);}}
 }
 const vs=`varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`;
@@ -227,8 +233,8 @@ const fogBuffer=rt();
    float plume=mask*exp(-.071*dot(smokePos,smokePos));
    vec3 ducts=vec3(abs(q.x)-74.45+(large-.5)*3.,(q.y-.64)*1.58,abs(q.z)-7.14+detail);
    float mist=exp(-dot(ducts,ducts)*.093)*smoothstep(.16,.69,f);
-   mist*=q.x>0.?2.87:.7;
-   float slag=exp(-1.6*length(vec3(q.x+75.30,(q.y-2.9)*.25,abs(q.z)-6.59)));
+   mist=0.;
+   float slag=0.;
    vec2 whorl=vec2(sin(q.z*.64+time*.73),cos(q.x*.75-time*.84))*.083;
    float ground=exp(-abs(q.y-.41)*1.61)*(.68+.32*mask);
    float curl=smoothstep(.33,.67,noise(q*.14+vec3(whorl.x+time*.115,large*.25,whorl.y-time*.052)));
@@ -236,7 +242,7 @@ const fogBuffer=rt();
    float drift=exp(-abs(q.y-(2.8+2.9*large+.54*sin(.21*q.z+time*.35)))*.92);
    float bank=smoothstep(.28,.78,large*.51+detail*.28+curl*.21);
    float mantle=drift*(.26+.74*bank);
-   float coolant=exp(-.228*dot(ducts.xz,ducts.xz)-.102*pow(max(0.,abs(q.y-4.7)),2.))*step(0.,q.x);
+   float coolant=exp(-.228*dot(ducts.xz,ducts.xz)-.102*pow(max(0.,abs(q.y-4.7)),2.))*0.;
    mist+=coolant*1.73*bank;
    float gas=ground*(.027+.121*curl)+.058*mist+.0024+.014*heightFog*f+.0056*f+.049*plume*f+.003*sky+.024*mantle;
    gas*=mix(.44,1.,smoothstep(1.,8.,begin));
@@ -247,10 +253,12 @@ const fogBuffer=rt();
    lamp+=vec3(.62,.085,.006)*vent*mask+vec3(9.,1.2,.17)*slag*step(q.x,0.);
    for(int j=0;j<8;j++){
      float power=beamAt[j].w;if(power<.01)continue;
-     vec3 away=q-beamAt[j].xyz;float d2=dot(away,away);
-     float inside=smoothstep(beamTint[j].w,beamTint[j].w+.42,-away.y/sqrt(d2+.0001));
+     // The glow around a lamp is summed over the whole step. Sampled at one point it showed the steps.
+     vec3 to=beamAt[j].xyz-eye,way=ray/lengthRay;float t0=begin*lengthRay,t1=t0+stepL,mid=dot(to,way),h=sqrt(.55+max(0.,dot(to,to)-mid*mid));
+     vec3 away=way*clamp(mid,t0,t1)-to;float d2=dot(away,away);
+     float inside=smoothstep(beamTint[j].w-.05,beamTint[j].w+.45,-away.y/sqrt(d2+.0001));
      if(beamTint[j].w<-1.)inside=1.;
-     lamp+=beamTint[j].rgb*power*inside*.013/(.55+d2);
+     lamp+=beamTint[j].rgb*power*inside*.013*(atan((t1-mid)/h)-atan((t0-mid)/h))/(h*stepL);
    }
    vec3 m=q-flash.xyz,b=q-blast.xyz;
    lamp+=flashTint*flash.w/(.43+dot(m,m))+vec3(1.,.28,.031)*blast.w/(1.+dot(b,b));
@@ -315,9 +323,10 @@ const fogBuffer=rt();
  // A reflected ray marches against opaque scene depth only on the polished plates.
  // Fall back to the procedural environment for off-screen and disoccluded samples.
  vec2 loc=abs(worldP.xz);
- float deckY=(loc.x>20.98&&loc.x<30.)?clamp((30.-loc.y)*.42,0.,4.2):0.;
- if(loc.x>=54.&&loc.x<=76.&&loc.y>=13.&&loc.y<20.)deckY=clamp((loc.x-54.)*.345,0.,3.45);
- float sheet=wet*(1.-smoothstep(29.,30.,loc.x));
+ float deckY=(loc.x>20.98&&loc.x<30.&&loc.y>4.)?clamp((30.-loc.y)*.42,0.,4.2):0.;
+ if(loc.x>35.)deckY=(worldP.x<0.?(worldP.z<-12.||worldP.z>12.5):worldP.z>13.)?2.1:0.;
+ bool pond=worldP.x<-43.&&worldP.x>-55.&&worldP.z>21.&&worldP.z<30.;if(pond)deckY=1.70;
+ float sheet=pond?.0:wet*(1.-smoothstep(29.,30.,loc.x));
  if(ssr&&abs(worldP.y-deckY)<.046&&ray.y<-.04&&z<30.){
    vec3 n=texture2D(noiseF,worldP.xz*.44).rgb-.51;
    vec2 shift=texture2D(noiseF,worldP.xz*1.4+vec2(t*.09,-t*.23)).gb-.51;
@@ -340,6 +349,7 @@ const fogBuffer=rt();
    float dist=.12+(n.r+.51)*.07,prev=0.;
    float slick=texture2D(noiseF,worldP.xz*.084).g;float matte=smoothstep(.391,.62,.72*slick+.28*(n.g+.51));
    float weight=(.023+.027*sheet+(.077+.107*sheet)*matte)*pow(max(0.,1.+normalize(ray).y),1.63);
+   weight*=pond?0.:loc.x>31.?.34:.62;if(pond)weight=.05+.62*pow(max(0.,1.+normalize(ray).y),3.4);
    c+=vec3(.22,.38,.61)*weight*strike+(vec3(.5,.05,.008)*smoothstep(.33,.95,-ray.z)*weight*.09);
    for(int i=0;i<11;i++){
     if(weight<.011)break;

@@ -8,9 +8,20 @@ import {clarity} from 'clarity';
 import * as T from 'three';
 import {makeWeapons} from 'weapons';
 import {makeFoundry} from 'foundry';
+import {draw,cell,rng,WALL,YARD} from 'atlas';
+import {load,bar,solid} from 'collision';
+import {bake} from 'bounce';
+import {makeRip} from 'heart';
+import {makePassage} from 'passage';
+import {HUE} from 'gains';
+import {survey} from 'ground';
+import {chart} from 'tactics';
+import {makeRooms} from 'rooms';
+import {pictures} from 'props';
 import {terrain,boxes} from 'terrain';
 import {worldLights,composite,finishes} from 'graphics';
 import {makeEffects} from 'effects';
+import {gore,soakAll} from 'blood';
 import {makeSound} from 'sound';
 import {battle,createDemon} from 'battle';
 import {shakeScale} from 'impact';
@@ -24,30 +35,65 @@ const progress=async phase=>{
   $('phase').textContent=phase;
   await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))
 };
-const snd=makeSound(boxes,false,{lean:device.handheld}),preparingAA=device.handheld?null:clarity(canvas);
+// The sample has one map. The order of its rooms is drawn for every run.
+const plan=draw(1),level={plan};
+load(plan);survey();chart(plan);
+const snd=makeSound(boxes,false,{lean:device.handheld,wall:(x,z)=>plan.h[cell(x,z)]===WALL}),preparingAA=device.handheld?null:clarity(canvas);
 await progress('FORGING STEEL');
 const m=finishes(r);sc.userData.field=m.field;
 await progress("BUILDING THE FOUNDRY");
 const lights=worldLights(r,sc,view,m),startOfFoundry=sc.children.length,foundry=makeFoundry(sc,m);
-const district=new T.Group();
-district.add(...sc.children.slice(startOfFoundry));sc.add(district);
-const terrainPass=terrain(sc,m),facilities=architecture(sc,m,cam);
-function map(t,k){
- const door=state==='play'||state==='pause'?s.gate:null,wing=door?.side||(k===null?s.wing:0);
- terrainPass(t,k,wing,door);facilities(t,door?null:k,wing)
+const terrainPass=terrain(sc,m),facilities=architecture(sc,m,cam),weather=storm(sc,m,cam);
+// Everything built so far belongs to the yard, and leaves the picture with it.
+const yard=new T.Group();yard.name='Yard';yard.add(...sc.children.slice(startOfFoundry));sc.add(yard);
+await progress('OPENING THE ROOMS');
+const scenery=makeRooms(sc,m,await pictures(),plan);scenery.yard.push(yard);
+lights.load(plan.lamps);sc.userData.lamps.gate.open=k=>scenery.shown.has(k);
+// The light between the rooms is worked out with every door open.
+{const shut=plan.doors.map(d=>d.shut);for(const d of plan.doors)d.shut=false;bar();const t=performance.now(),b=bake(plan,lights.lamps,solid);sc.userData.bounce={...b,ms:performance.now()-t};plan.doors.forEach((d,i)=>{d.shut=shut[i]});bar()}
+function map(t,dt=0){
+ cam.updateMatrixWorld();scenery.update(lights.lamps,cam,dt);
+ if(yard.visible){terrainPass(t);facilities(t,null,0);foundry(t)}
 }
 const hardware=await preparingAA;
-const weather=storm(sc,m,cam);
 const post=composite(r,sc,cam,view,gunCam,hardware),fx=makeEffects(sc,m,cam);
 // Every lamp and every wall exists by now, which is all their shaders depend on. The driver builds
 // those on its own threads while this one goes on with the weapons and the enemies.
+soakAll(sc);sc.add(gore.walls);for(const a of sc.userData.stains)gore.past(...a);gore.fit(plan);
 post.prepare(sc);
 await progress("ASSEMBLING THE ARMORY");
 const gun=makeWeapons(view,gunCam);
+{
+ const spot=new V();gun.rip=makeRip(view,m);gun.pass=makePassage(view,m);
+ // Where a point of the world is seen, in front of the camera of the gun.
+ gun.rip.seen=p=>{spot.copy(p).applyMatrix4(cam.matrixWorldInverse);const a=cam.projectionMatrix.elements,b=gunCam.projectionMatrix.elements,z=Math.max(.3,-spot.z);return spot.set(spot.x/z*a[0]/b[0]*.84,spot.y/z*a[5]/b[5]*.84,-.84)}
+}
+// A look into the place on the other side of a way out: all six sides of it, from where one will step
+// in. One side per picture, while the wound is still opening, so nobody has to wait for it.
+const glimpse=(()=>{
+ const target=new T.WebGLCubeRenderTarget(768,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter}),cube=new T.CubeCamera(.1,120,target);let job=null;
+ cube.coordinateSystem=r.coordinateSystem;cube.updateCoordinateSystem();
+ function side(){
+   if(!job)return true;
+   const {k,at}=job,old=r.getRenderTarget(),env=sc.environmentIntensity,hidden=[];
+   for(const o of sc.children)if(o.visible&&/^(Rift|Breach)/.test(o.name)){o.visible=false;hidden.push(o)}
+   scenery.only(k);lights.settle(at);lights.update(s.t,at);lights.adjust(opts,0,at);
+   target.texture.generateMipmaps=job.i===5;r.setRenderTarget(target,job.i);r.clear();r.render(sc,cube.children[job.i]);r.setRenderTarget(old);
+   for(const o of hidden)o.visible=true;scenery.only(null);lights.settle(s.p);lights.adjust(opts,0,cam.position);sc.environmentIntensity=env;map(s.t);post.invalidate();
+   if(++job.i===6)job=null;return !job
+ }
+ return {side,open(n){
+   const k=plan.stages[n][0],o=plan.rooms.get(k),{x,y,z,yaw}=plan.arrive(k),at=new V(x+1.05*Math.sin(yaw),y+1.64,z+1.05*Math.cos(yaw));
+   cube.position.copy(at);cube.updateMatrixWorld(true);job={k,at,i:0};
+   return {place:target.texture,yaw,lo:new V(o.x-o.hx-at.x,o.y-at.y,o.z-o.hz-at.z),hi:new V(o.x+o.hx-at.x,o.y+(o.head?o.head-o.y:19)-at.y,o.z+o.hz-at.z)}
+ }}
+})();
 view.traverse(o=>{if(o.isMesh&&o.material?.isMeshStandardMaterial&&!o.material.transparent){o.castShadow=true;o.receiveShadow=true}});
 const ui=interfaceLayer($('hud'),cam);
 let state='title',time=0,prev=performance.now(),hard=1,locked=false,muted=false,released=0,fps=0,windowStart=prev,frames=0;
-const game=battle(sc,cam,gun,lights,fx,m,snd,finish),s=game.s,opts={};
+const game=battle(sc,cam,gun,lights,fx,m,snd,finish,{lead:scenery.lead,yard,loose:scenery.loose,deal:()=>{plan.deal(Math.random)},glimpse,
+ enter(n){plan.turn(n);bar();chart(plan);gore.fit(plan);post.invalidate();return plan}}),s=game.s,opts={};
+game.vessels.place(plan.tanks);
 function save(){try{localStorage.setItem('cinderfall-settings',JSON.stringify({...opts,hard,muted,handheld:device.handheld}))}catch{}}
 let prefs={};try{prefs=JSON.parse(localStorage.getItem('cinderfall-settings'))||{}}catch{}
 // Choices saved before the phone had its own defaults were made for another machine.
@@ -134,10 +180,10 @@ function showMenu(which){
  let title=which==='title',pause=which==='pause',dead=which==='dead',win=which==='win';
  $('shade').hidden=menu.hidden=false;$('shade').style.opacity=title?'1':'.93';
  $('title').style.display=title?'':'none';$('result').hidden=title;$('difficulty').hidden=!title;$('quit').hidden=title;
- $('flag').textContent=title?'Bastion':pause?'ENCOUNTER 0'+(s.stage+1):win?'All sectors clear':'Encounter 0'+(s.stage+1);
+ $('flag').textContent='Bastion';
  $('result').textContent=pause?'Paused':dead?'Signal lost':'Breach sealed';
- sub.textContent=title?'':pause?timer(s.elapsed)+'   /   '+s.score.toLocaleString('en-US')+' points':s.kills+' kills   /   '+s.score.toLocaleString('en-US')+' points   /   '+timer(s.elapsed);
- label.textContent=title?'Start run':pause?'Resume':dead?'Retry encounter':'Play again';
+ sub.style.whiteSpace='pre-line';sub.textContent=title?'':pause?timer(s.elapsed)+'   /   '+s.score.toLocaleString('en-US')+' points':s.kills+' kills   /   '+s.score.toLocaleString('en-US')+' points   /   '+timer(s.elapsed);
+ label.textContent=title?'Start run':pause?'Resume':'Play again';
  canvas.style.cursor='default';
  if(document.pointerLockElement)document.exitPointerLock();
  if(pause||title)snd.pause(true)
@@ -154,7 +200,7 @@ function start(){
  if(state==='play'||!modal.hidden)return;
  let prevState=state;finale=0;nextDue=0;state='play';if(device.touch){if(device.handheld)immerse()}else lock();pace.reset();snd.start();snd.pause(false);volume();snd.ui(prevState==='pause'?'uiPress':'uiStart');
  document.body.dataset.mode='play';
- if(prevState!=='pause')game.reset(prevState==='dead',hard);
+ if(prevState!=='pause')game.reset(hard,1);
  menu.hidden=$('shade').hidden=true;document.activeElement?.blur();canvas.style.cursor='crosshair';
  cam.fov=opts.fovy;cam.updateProjectionMatrix();prev=performance.now();windowStart=prev;frames=0
 }
@@ -202,19 +248,18 @@ function loop(now){
  frames++;if(now-windowStart>650){fps=Math.round(frames*1000/(now-windowStart));windowStart=now;frames=0}
  const intro=state==='title';
  device.pack=true;
- district.visible=intro||state==='win'||!s.lock||!!s.gate;
  let exposure=.754*opts.light/100;
  if(intro){
   time+=dt;
   cam.position.set(.37*Math.sin(time*.135),2.35+.087*Math.sin(time*.34),10.9+.42*Math.cos(time*.19));
   cam.rotation.set(.061,.009*Math.sin(time*.21),0,'YXZ');
   cam.fov=49+Math.max(0,1.56-cam.aspect)*23;cam.updateProjectionMatrix();
-  fx.update(dt,time);map(time,0);foundry(time);lights.update(time,cam.position);exposure*=[1.25,1.4,1.55][hard]
+  fx.update(dt,time);map(time,dt);lights.update(time,cam.position);exposure*=[1.25,1.4,1.55][hard]
  }else if(state==='win'){
   finale+=dt;let close=T.MathUtils.smootherstep(finale,0,1.93);
   cam.position.set(0,2.64,-7+close*4);cam.rotation.set(.206,.34,0,'YXZ');cam.fov=51;cam.updateProjectionMatrix();
   if(finale<1.65)fx.burst(new V(0,8.3,-31.6),close<.5?'fire':'plasma',13);
-  fx.update(dt,s.t+finale);map(s.t+finale,0);foundry(s.t+finale,close);lights.update(s.t+finale,cam.position,close);lights.flash.intensity=0;
+  fx.update(dt,s.t+finale);map(s.t+finale,dt);lights.update(s.t+finale,cam.position,close);lights.flash.intensity=0;
   exposure*=.73+Math.exp(-((finale-.87)**2)*72);
  }else{
   if(state==='play'&&!turned()){
@@ -226,11 +271,11 @@ function loop(now){
     let k=game.keys;game.mouse(((k.ArrowRight?1:0)-(k.ArrowLeft?1:0))*dt*2.26,((k.ArrowDown?1:0)-(k.ArrowUp?1:0))*dt*1.8);
     game.weight.scale=shakeScale(opts.jolt);
     game.advance(dt);
-    if(state==='play')ui.draw(s,game.enemies,opts.stats?fps:0,opts.visor);
-    const want=opts.fovy+Math.min(s.dash*85,10);
+    if(state==='play'){ui.draw(s,game.enemies,opts.stats?fps:0,opts.visor);if(s.veil)ui.veil(s.veil)}
+    const want=opts.fovy+Math.min(s.dash*85,10)-(s.finish?.zoom||0);
     cam.fov+=(want-cam.fov)*(1-Math.exp(-dt*22));cam.updateProjectionMatrix()
   }else exposure*=.51;
-  foundry(s.t);map(s.t,s.lock);lights.update(s.t,cam.position)
+  map(s.t,state==='play'?dt:0);lights.update(s.t,cam.position)
  }
  const bolt=weather(intro?time:s.t+finale,opts)||0;
  sc.userData.thrift=opts.adaptive&&pace.thrift;
@@ -240,6 +285,7 @@ function loop(now){
  lights.adjust(opts,bolt,cam.position);
  snd.weather(opts.rain*.01,bolt);
  cam.updateMatrixWorld();game.vessels.cull(cam);
+ gore.flush(r);
  post.draw(intro?time:s.t+finale,intro?0:s.hurt,intro?0:s.dash*6.3,!intro&&state!=='win',exposure,opts,state);
  if(!$('loading').hidden)$('loading').hidden=true
 }
@@ -247,8 +293,8 @@ await progress('IGNITING THE BREACH');
 // Allocate motion buffers, compile the skinned/instanced variants and upload
 // both first-person rigs behind the loader. No audio or simulation advances.
 cam.position.set(0,1.64,15);cam.fov=opts.fovy;cam.updateProjectionMatrix();
-map(0,0);foundry(0);weather(0,opts);lights.update(0,cam.position);lights.adjust(opts,0,cam.position);
-const releaseEffects=game.prepareEffects(),pinned=new Set();
+scenery.only(YARD);map(0);weather(0,opts);lights.update(0,cam.position);lights.adjust(opts,0,cam.position);
+const releaseEffects=game.prepareEffects({x:0,y:0,z:7}),pinned=new Set();
 // Whatever joined since the first call: barrels, supplies, effects and both weapons.
 post.prepare(sc);post.prepare(view);
 window.addEventListener('pagehide',e=>{if(!e.persisted){for(const mat of pinned)mat.dispose();pinned.clear()}});
@@ -266,17 +312,21 @@ window.addEventListener('pagehide',e=>{if(!e.persisted){for(const mat of pinned)
    sc.add(actor.root);warm.push(actor);post.prepare(actor.root)
  }
  await post.ready();
+ game.run.warm(true,new V(0,1.6,11));
  for(const distance of [48,10,2]){
    const weapon=distance===48?1:0;
    gun.update(.205,{weapon,charge:.75});gun.fire(weapon);gun.update(.002,{weapon,charge:.75});
+   // The bare hands are only ever seen on a heart or in a wound.
+   if(distance===2)gun.update(.002,{weapon,charge:0,stow:.3,hands:[-1,1].map(s=>({x:s*.2,y:-.1,z:-.6,rx:0,ry:0,rz:0,grip:.5}))});
    for(const actor of warm)actor.update(.001,{distance:distance*actor.height/2.84});
    post.draw(0,0,0,true,.754,opts,'preload');
    // Rasterize the rare ground, directional and kill cues behind the loading screen.
-   ui.draw({...s,hp:95,armor:50,dashes:2,ammo:18,charge:68,hit:.11,kill:true,
+   ui.draw({...s,visor:[0,1,2,3,4,5,6,7].map(i=>({x:.1+.1*i,y:.5,k:1,i,a:0,t:s.t-.3})),signs:Object.keys(HUE).map((id,i)=>({id,level:1+i%3,t:-9,used:-9})),hp:95,armor:50,dashes:2,ammo:18,charge:68,hit:.11,kill:true,
             pickupFlash:.2,danger:distance===2?.94:.54,weapon,damageDir:.32,hurt:.48,
             speed:0,kick:0,cool:.55,travel:false},[],0,opts.visor);
    await new Promise(done=>requestAnimationFrame(done))
  }
+ game.run.warm(false,new V());
  for(const [i,actor] of warm.entries()){
    sc.remove(actor.root);
    if(i===0||actor.root.name==='weaver'){
@@ -286,11 +336,11 @@ window.addEventListener('pagehide',e=>{if(!e.persisted){for(const mat of pinned)
    }else actor.dispose()
  }
 }
-// Reflections: capture each chamber once, with its own lamps burning and the others closed off.
-lights.capture([[0,5.2,4,0],[-62,5,0,-62],[62,5,0,62]].map(([x,y,z,lock])=>({at:new V(x,y,z),prepare(at){
- district.visible=!lock;map(0,lock);lights.settle(at);lights.adjust(opts,0,at)
+// Reflections: capture each room once, with its own lamps burning and the others closed off.
+lights.capture([...plan.rooms.values()].map(o=>({at:o.head?new V(o.x,o.y+3.4,o.z):new V(0,5.2,4),prepare(at){
+ scenery.only(o.k);cam.position.copy(at);lights.settle(at);map(0);lights.adjust(opts,0,at)
 }})));
-district.visible=true;map(0,0);lights.settle(cam.position);
+scenery.only(null);cam.position.set(0,2.35,10.9);cam.rotation.set(.061,0,0);map(0);lights.settle(cam.position);
 ui.clear();releaseEffects();gun.reset();post.invalidate();
 prev=performance.now();
 showMenu('title');requestAnimationFrame(loop);

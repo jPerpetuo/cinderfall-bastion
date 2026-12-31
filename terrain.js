@@ -4,6 +4,7 @@ const {abs,min,max,sin,cos,PI}=Math, V=T.Vector3;
 let seed=81224;const r=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
 export const stations=[0,-62,0,62,0], sectors=['The Foundry','Slag Vault','The Foundry','Cryo Vault','The Foundry'];
 import {boxes,underpass,solid,floor,move,clearance} from 'collision';
+import {roomAt} from 'atlas';
 export {boxes,underpass,solid,floor,move,clearance};
 const track=z=>z<4.05||abs(z-16)<4.05;
 function image(w,h,fn){
@@ -332,28 +333,39 @@ export function terrain(scene,m){
        const turn=r()*4|0,tint=.69+.39*r();
        add('deck',a,-.15,b,3.992,.3,3.992,0,turn*PI/2,0,cube,tint);lay(a,b,turn,tint)
      }
-     if(r()<.106)face(m.blood,a,.013,b,3+r()*4,2+r()*4,-PI/2,r()*6.28);
+     if(r()<.106)stains.push([0,a,b,.22*(3+r()*4),.22*(2+r()*4),r()*6.28,.8]);
      if(dice()<.28&&abs(abs(a)-13)>.85)face(dice()<.63?oil:m.soot,a+.65,.01,b-.54,2+dice()*3,4+dice()*6,-PI/2,dice()*6.28);
    }
  }
 
- deck(0,0,15,17);
+ const stains=scene.userData.stains=[];deck(0,0,15,17);
+ // The lane runs on through the thick walls at both sides, and so does each open gallery.
  for(const s of [-1,1]){
-    deck(s*62,0,8,11);
-    // Three 7.2m apertures joined by a perpendicular service floor.
-    deck(38*s,0,4,10);
+   for(const z of [-2,2])add('deck',s*33,-.15,z,5.98,.3,3.992,0,0,0,cube,.7);
+   for(const z of [17.4,14.4])add('deck',s*33,4.05,s*z,5.98,.3,2.98,0,0,0,cube,.72);
  }
- face(m.blood,-2.62,.015,8.22,5.28,8.17,-PI/2,2.46);
- face(m.blood,4.53,.015,2.3,6.27,4.83,-PI/2,-1.57);
+ stains.push([0,-2.62,8.22,1.3,2.0,2.46,.8],[0,4.53,2.3,1.5,1.2,-1.57,.8]);
  face(m.soot,3.35,.013,9.11,3.46,5.77,-PI/2,.54);
 
  // Longitudinal truss decks. Between each pair of intake blocks is a traversable
  // underpass, with a continuous fighting platform four metres above it.
+ // Rule for anything walked on beside a wall with relief: it ends short of the deepest part of the wall,
+ // behind the plane that already stops the player, and a kerb closes the edge. EDGE is that line. The
+ // castings of these walls come out to 29.12, and collision.js holds a body at 28.76.
+ const EDGE=28.86,WIDE=EDGE-21,mid=21+WIDE/2,col=WIDE/3;
+ function kerb(s,t,a,b,y,lean){
+   const c=(a+b)/2,l=(b-a)/cos(lean),q=t*lean;
+   add('dark',s*(EDGE-.03),y+.05,c*t,.10,.34,l,q);add('steel',s*(EDGE-.09),y+.235,c*t,.16,.05,l,q);
+   for(let i=0,n=Math.max(2,Math.round(l/1.1));i<n;i++){const z=a+(b-a)*(i+.5)/n;add('trim',s*(EDGE-.095),y+.10+(c-z)*Math.tan(lean),z*t,.05,.07,.07,q)}
+ }
  for(const s of [-1,1]){
-   const x=s*25.5;
+   const x=s*25.5,xm=s*mid;
    for(const t of [-1,1]){
 
-     for(let j=0;j<4;j++){
+     // The intakes close the whole flank below the gallery, and a plate closes the end by the lane.
+     add('steel',x,1.78,t*4.03,8.98,3.56,.14);for(let j=-3;j<=3;j++)add(j%2?'dark':'rust',x+j*1.26,1.7,t*3.93,.16,3.4,.14);
+     add('dark',x,.42,t*3.93,8.9,.8,.18);add('trim',x,3.3,t*3.94,8.9,.09,.14);
+     for(let j=0;j<8;j++){
        const z=(5+2*j)*t;
        add('steel',s*21.08,1.76,z,.28,3.53,1.96);
        add('black',s*20.94,1.68,z,.12,2.92,1.61);
@@ -364,18 +376,19 @@ export function terrain(scene,m){
      // ramp from the outer cross aisle
      const a=Math.atan(.42);
      // A thin slab carries the deck. Upright blocks fill the wedge, so nothing leans into the cross aisle.
-     add('dark',x,2.10-.29*cos(a),t*(25-.29*sin(a)),8.994,.5,10.846,t*a);
-     for(let j=0;j<9;j++){const h=(9-j)*.42-.08;add('dark',x,h/2,t*(20.72+j*.97),8.99,h,.968)}
+     add('dark',xm,2.10-.29*cos(a),t*(25-.29*sin(a)),WIDE-.006,.5,10.846,t*a);
+     for(let j=0;j<9;j++){const h=(9-j)*.42-.08;add('dark',xm,h/2,t*(20.72+j*.97),WIDE-.01,h,.968)}
      for(let j=0;j<20;j++){
        let z=20+(j+.5)*.5,y=(30-z)*.42;
        // Cleats stand proud of the tread plate and catch the lamps edge on.
-       for(const l of [-1,0,1])add(j%5===2?'rust':'steel',x+l*2.76,y+.006,z*t,2.56,.03,.056,t*a);
-       for(const l of [-1,1])add('paint',x+l*4.31,y+.015,z*t,.135,.052,.54,t*a);
+       for(const l of [-1,0,1])add(j%5===2?'rust':'steel',xm+l*(col-.05),y+.006,z*t,col-.24,.03,.056,t*a);
+       for(const l of [-1,1])add('paint',xm+l*(WIDE/2-.24),y+.015,z*t,.135,.052,.54,t*a);
      }
      for(let j=0;j<3;j++)for(let k=-1;k<=1;k++){
        const z=20+(j+.5)*10/3;
-       add('deck',x+k*2.996,(30-z)*.42-.054,z*t,2.988,.1,3.606,t*a,0,0,cube,.62+.3*r());
+       add('deck',xm+k*col,(30-z)*.42-.054,z*t,col-.008,.1,3.606,t*a,0,0,cube,.62+.3*r());
      }
+     kerb(s,t,20.05,29.7,2.15,a);
      // Welded stiffeners and a kerb close the open flank of the ramp.
      for(let j=0;j<7;j++){
        const z=21.2+j*1.24,h=(30-z)*.42-.07;
@@ -385,40 +398,15 @@ export function terrain(scene,m){
      }
      add('steel',s*20.95,2.02,24.95*t,.13,.17,10.7,t*a);
      add('rust',s*20.93,.055,25*t,.11,.11,9.7);
-     // The vault overlooks run across the ends of each chamber.
-     const b=Math.atan(.345);
-     // Keep the body just under the tread plate, along the true normal of the slope.
-     add('dark',s*(59+1.94*sin(b)),1.725-1.94*cos(b),16.5*t,10.58,3.8,6.99,0,0,s*b);
-     for(let j=0;j<20;j++){
-       let k=(j+.5)*.5;
-       for(const u of [-1,1])add(j%5===2?'rust':'steel',s*(54+k),k*.345+.006,t*16.5+u*1.58,.056,.03,3.02,0,0,s*b);
-       for(let u of [-1,1])add('paint',s*(54+k),k*.345+.015,t*16.5+u*3.3,.53,.052,.12,0,0,s*b)
-     }
-     for(let j=0;j<3;j++)for(const u of [-1,1]){
-       const k=(j+.5)*10/3;
-       add('deck',s*(54+k),k*.345-.065,t*16.5+u*1.748,3.516,.12,3.488,0,0,s*b,cube,.62+.3*r());
-     }
-
-     for(let j=0;j<7;j++){
-       const k=1.5+j*1.33,h=k*.345-.09;
-       add('steel',s*(54+k),h/2,t*12.965,.085,h,.10);add('dark',s*(54+k-.66),h*.45,t*12.985,.92,h*.58,.045);
-       add('trim',s*(54+k),.09,t*12.92,.24,.16,.06);
-     }
-     add('steel',s*59.05,1.67,t*12.96,10.5,.17,.13,0,0,s*b);
-     add('rust',s*59.4,.055,t*12.94,9.4,.11,.11);
-     for(let j=0;j<6;j++){
-       const a=(65+2*j)*s;
-       add('deck',a,3.31,16.5*t,1.992,.28,6.99);
-       add('steel',a,1.68,13*t,1.967,2.88,.24);
-       add('dark',a,1.68,12.86*t,1.62,2.29,.12);
-       add('trim',a,2.93,12.75*t,1.74,.12,.08);
-       for(let k=0;k<5;k++)add('black',a-.6+.3*k,1.67,12.73*t,.11,2.26,.11);
-       add('rust',a,3.26,12.88*t,.61,.052,.041);
-     }
    }
    for(let i=-5;i<5;i++){
-     const z=4*i+2;
-     for(let k=-1;k<=1;k++)add('deck',x+k*3,4.05,z,2.987,.3,3.988);
+     const z=4*i+2;if(abs(z)<4)continue;
+     for(let k=-1;k<=1;k++){
+       if(k*s<1){add('deck',x+k*3,4.05,z,2.987,.3,3.988);continue}
+       // The strip along the wall: full width only where a passage leads through it.
+       const t=Math.sign(z),lo=abs(z)-2,hi=abs(z)+2;
+       for(const [a,b,out] of [[4,12.8,EDGE],[12.8,19.2,30],[19.2,20,EDGE]]){const p=Math.max(a,lo),q=Math.min(b,hi);if(q-p<.05)continue;add('deck',s*(27.006+out)/2,4.05,t*(p+q)/2,out-27.006,.3,q-p-.012);if(out===EDGE)kerb(s,t,p,q,4.2,0)}
+     }
      add(chevron,s*20.839,4.013,z,.038,.173,1.883);
      if(!track(abs(z)))for(const h of [4.63,4.99])pipe('rust',s*21.14,h,z,.045,3.81,.045,PI/2);
 
@@ -455,7 +443,7 @@ export function terrain(scene,m){
  const glass=m.trim.clone();glass.color.set(0x91bac8);glass.roughness=.21;glass.metalness=.81;
  const brass=m.trim.clone();brass.color.set(0xbf8e57);brass.roughness=.62;
  const shadow=new T.MeshBasicMaterial({map:spot(),color:0,transparent:true,opacity:.68,depthWrite:false});
- for(const [X,Z,n] of [[4.62,9.63,64],[-5.92,11.09,63],[-7.5,-5.6,32],[3.96,-9.19,29],[13.72,-13.05,68],[-14,12.83,57],[-20.1,25.31,38],[17.59,-25.4,57],[-42.3,.9,13],[51,-3.74,36],[30.4,2.45,47],[-34,-2.56,52],[1.61,22.14,24],[3.22,-23.16,36]]){
+ for(const [X,Z,n] of [[4.62,9.63,64],[-5.92,11.09,63],[-7.5,-5.6,32],[3.96,-9.19,29],[13.72,-13.05,68],[-14,12.83,57],[-20.1,25.31,38],[17.59,-25.4,57],[29.4,2.45,40],[-32,-2.2,40],[1.61,22.14,24],[3.22,-23.16,36]]){
    face(m.soot,X,.019,Z,3.81,3.71,-PI/2,dice()*(PI*2));
    face(shadow,X,.021,Z,2.65,2.22,-PI/2,dice()*(PI*2));
    for(let j=0;j<n;j++){
@@ -473,8 +461,9 @@ export function terrain(scene,m){
       if(j%2===0)add('dark',x,.162,z,.46,.04,.079,-.23,angle,.34)
    }
  }
+ // Small debris only where the floor is flat and open.
  function clampRock(h){return min(.16,h)}
- for(let [x,z] of [[2.94,9.21],[-5.18,10.44],[11.85,-6.05],[-4.16,23.16],[-.63,11.58],[-41.76,-2.12],[47.11,3.63]]){
+ for(let [x,z] of [[2.94,9.21],[-5.18,10.44],[11.85,-6.05],[-4.16,23.16],[-.63,11.58],[-31.76,-2.12],[31.11,2.3]]){
    for(let i=0;i<15;i++){
      const a=6.28*dice(),w=.14+dice()**1.2*1.4,b=dice()*PI;
      let px=x+cos(a)*w,pz=z+sin(a)*w;
@@ -498,77 +487,29 @@ export function terrain(scene,m){
  }
 
 
- // A puddle of iron drains through each grated receiver under the west crucibles.
- for(let side of [-1,1]){
-   const x=-75.3,z=6.59*side;
-   face(lava,x,.014,z,1.73,1.73);face(grid,x,.026,z,1.78,1.78);
-   for(let j of [-1,1]){
-     add('black',x+.905*j,.02,z,.14,.07,1.95);
-     add('steel',x,.02,z+.905*j,1.81,.073,.126);
-     add('rust',x+.814*j,.032,z,.056,.061,1.66)
+ // One of the upper lanes is shut. The leaves were hit so hard that they no longer meet.
+ for(const side of [1]){
+   const lane=-16*side,bent=.05*side;
+   for(const j of [-1,1]){
+     const x=side*30.2,at=(id,y,z,w,h,d,lean=0)=>add(id,x+side*(y-5.9)*bent*j*.6,y,lane+j*z,w,h,d,lean+j*.035,j*side*.05,bent*j);
+     at('black',5.9,1.66,.2,3.5,3.2);
+     for(let i=0;i<3;i++){
+       const y=4.86+i*1.12;at('dark',y,1.66,.3,1.08,3.16);at('steel',y,1.62,.35,.84,2.74);at('dark',y,1.62,.38,.6,2.5);
+       at('black',y,3.0,.4,1.06,.22);at('trim',y,3.0,.43,.36,.18);at('rust',y,.13,.45,1.08,.2);
+       for(const k of [-1,1])at('trim',y+.3*k,.36,.44,.08,.08)
+     }
+     at('black',5.9,3.3,.52,3.5,.22);at(chevron,5.86,2.3,.42,.2,1.1)
    }
-   face(m.soot,x,.011,z,5.47,5.33,-PI/2,side*.396)
  }
- const sections=[new T.Group(),new T.Group(),new T.Group(),new T.Group()];scene.add(...sections);
+ const court=new T.Group();court.name='Yard / plates';scene.add(court);
  for(let {geo,mat,sector,arr} of batches.values()){
    const obj=new T.InstancedMesh(share(geo),mat,arr.length);
    arr.forEach(([a,t],i)=>{obj.setMatrixAt(i,a);if(t!==1)obj.setColorAt(i,new T.Color(t,t,t))});
-   obj.castShadow=geo===cube&&mat.isMeshStandardMaterial&&mat!==aged.deck;obj.receiveShadow=mat.isMeshStandardMaterial;obj.userData.staticBatch=true;obj.matrixAutoUpdate=false;sections[sector+1].add(obj);
+   obj.castShadow=geo===cube&&mat.isMeshStandardMaterial&&mat!==aged.deck;obj.receiveShadow=mat.isMeshStandardMaterial;obj.userData.staticBatch=true;obj.matrixAutoUpdate=false;court.add(obj);
    if((geo===cube||geo===cyl)&&Object.values(aged).includes(mat))obj.userData.mass=geo===cyl?'plain':mat===aged.deck?'deck':'lip'
  }
 
- // The doors run into pockets on both sides of each passage. Split the
- // backing plate as well so the centre seam really opens. Each finish
- // spans all three lanes. Their parent motion feeds the velocity pass.
- const shutters=[];
- for(let side of [-1,1])for(let j of [-1,1]){
-    const group=new T.Group(),parts=new Map();scene.add(group);
-    group.name='Pressure lock '+side+'/'+j;shutters.push({side,j,group});
-    function part(mat,y,z,w,h,d,tilt=0){
-      if(!parts.has(mat))parts.set(mat,[]);
-      parts.get(mat).push(new T.Matrix4().makeRotationX(tilt).scale(new V(w,h,d)).setPosition(0,y,z))
-    }
-    for(const z of [-16,0,16]){
-      part(aged.black,3.75,z+j*1.796,.24,7.51,3.592);
-      for(let i=0;i<6;i++){
-       const y=.627+i*1.247;
-       part(aged.dark,y,z+j*1.795,.316,1.226,3.59);
-       part(aged.steel,y,z+j*1.77,.36,.98,3.14);
-       part(aged.dark,y,z+j*1.77,.386,.734,2.91);
-       part(aged.black,y,z+j*3.24,.407,1.214,.225);
-       part(aged.trim,y,z+j*3.24,.438,.405,.187);
-       part(aged.black,y,z+j*1.81,.405,.168,1.78);
-       part(aged.rust,y,z+j*.102,.46,1.24,.197);
-       part(aged.steel,y,z+j*.063,.5,.62,.038);
-       for(const k of [-1,1]){
-         part(aged.trim,y+.34*k,z+j*.36,.449,.084,.084);
-         part(aged.trim,y+.34*k,z+j*2.99,.449,.084,.084);
-         part(aged.steel,y+.176*k,z+j*.78,.449,.064,.48,j*k*.65)
-       }
-      }
-      part(aged.black,3.75,z+j*3.47,.565,7.51,.231);
-      part(aged.dark,3.75,z+j*3.47,.581,5.969,.048);
-      // One status lamp per leaf tells a sealed door from an open lane.
-      part(aged.black,4.86,z+j*.62,.47,.2,.2);part(m.hot,4.86,z+j*.62,.5,.09,.09);
-      part(chevron,3.75,z+j*2.61,.438,.21,1.13);
-    }
-    for(const [mat,list] of parts){
-      const mesh=new T.InstancedMesh(share(cube),mat,list.length);
-      list.forEach((a,i)=>mesh.setMatrixAt(i,a));mesh.receiveShadow=!!mat.isMeshStandardMaterial;group.add(mesh);
-      if(Object.values(aged).includes(mat))mesh.userData.mass='lip'
-    }
- }
- return (t,lock,wing=0,gate=null)=>{
-   const through=lock===null||gate;
-   for(let i=-1;i<=2;i++)sections[i+1].visible=through?(!wing||i===0||i===2||i===wing):Math.sign(lock)===i;
-   lava.uniforms.t.value=t;
-   for(const {side,j,group} of shutters){
-     const moving=gate&&side===gate.side;
-     const gap=moving?aperture(gate,t):0;
-     group.visible=moving?gap<3.77:lock===null?!!wing&&side!==wing:(!lock||side===Math.sign(lock));
-     group.position.set(side*(moving?gate.x:lock?45.99:30.01),0,j*gap)
-   }
- }
+ return t=>{lava.uniforms.t.value=t}
 }
 
 // Shared with the horizontal capsule test. Initial takeup, powered travel,

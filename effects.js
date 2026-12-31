@@ -7,10 +7,11 @@ import {bow,sections,width} from 'reaper';
 import {fieldKits} from 'equipment';
 import {floor,solid} from 'terrain';
 import {device} from 'device';
+import {gore} from 'blood';
 const V=T.Vector3,R=Math.random;
 const vert=`attribute vec3 color;attribute float w;varying vec3 tint;uniform float time,scale;
 void main(){vec3 p=position;float u=time*(.28+fract(w*7.))*1.36;
- float cryo=step(38.,p.x); p.y=mod(p.y+u*(1.-1.65*cryo),21.)-.45;
+ float cryo=0.; p.y=mod(p.y+u*(1.-1.65*cryo),21.)-.45;
  p.x+=sin(u+p.z)*.95+sin(u*3.+p.x)*.2;p.z+=sin(p.y*.43+p.x)*.7;
  vec4 mv=modelViewMatrix*vec4(p,1.);float s=clamp(1.-length(mv.xyz)*.024,0.,1.);
  gl_PointSize=clamp(w*scale/-mv.z,1.,8.);gl_Position=projectionMatrix*mv;tint=mix(color,vec3(.68,1.19,1.68),cryo)*s*(.55+.45*sin(u*3.+p.x));
@@ -20,8 +21,8 @@ float l=1.-length(d*vec2(2.7,1.8));gl_FragColor=vec4(tint*max(l,0.),1.);}`;
 export function makeEffects(scene,m,camera){
  const g=new T.BufferGeometry(),n=690,ar=new Float32Array(n*3),colors=new Float32Array(n*3),sizes=new Float32Array(n);
  for(let i=0;i<n;i++){
-   let x=R()<.7?(R()-.5)*60:(R()-.5)*156;
-   ar.set([x,R()*21,(R()-.5)*(Math.abs(x)<30?68:44)],i*3);
+   let x=R()<.6?(R()-.5)*60:(R()-.5)*124;
+   ar.set([x,R()*21,(R()-.5)*96],i*3);
    colors.set(R()>.31?[5+6*R(),.32+R(),.04]:[.78,.9,1.2],i*3);sizes[i]=.6+R()*3;
  }
  g.setAttribute('position',new T.BufferAttribute(ar,3));g.setAttribute('color',new T.BufferAttribute(colors,3));g.setAttribute('w',new T.BufferAttribute(sizes,1));
@@ -31,14 +32,18 @@ export function makeEffects(scene,m,camera){
  function pool(g,m,n){
    let a=new T.InstancedMesh(g,m,n);a.frustumCulled=false;a.count=0;a.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(a);return a
  }
- const chunk=new T.IcosahedronGeometry(1,1);
+ const chunk=new T.IcosahedronGeometry(1,3);
  const pos=chunk.attributes.position;
  for(let i=0;i<pos.count;i++){
-   let x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i),w=.89+.18*Math.cos(6*x+y)*Math.sin(8*z+x);
-   pos.setXYZ(i,x*w,y*w,z*w)
+   const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i),w=.80+.24*Math.sin(3.1*x+1.7*y+.6)*Math.cos(2.6*z-y)+.10*Math.cos(6*x+y)*Math.sin(7*z+x);
+   pos.setXYZ(i,x*w*1.05,y*w*(.78+.2*x),z*w)
  }
+ // Faces that meet share their normal. A torn piece shines like something wet, not like a cut stone.
  chunk.computeVertexNormals();
- const tissue=new T.MeshStandardMaterial({color:0x6b100d,emissive:0x100101,metalness:.04,roughness:.31,map:m.rust.map,normalMap:m.rust.normalMap,normalScale:new T.Vector2(.16,.16)});
+ {const n=chunk.attributes.normal,sum=new Map(),at=i=>[0,1,2].map(k=>Math.round(pos.getComponent(i,k)*900)).join();
+  for(let i=0;i<n.count;i++){const k=at(i),s=sum.get(k)||[0,0,0];s[0]+=n.getX(i);s[1]+=n.getY(i);s[2]+=n.getZ(i);sum.set(k,s)}
+  for(let i=0;i<n.count;i++){const s=sum.get(at(i)),l=Math.hypot(...s)||1;n.setXYZ(i,s[0]/l,s[1]/l,s[2]/l)}}
+ const tissue=new T.MeshStandardMaterial({color:0x3d0807,emissive:0x060000,metalness:0,roughness:.24,map:m.rust.map,normalMap:m.rust.normalMap,normalScale:new T.Vector2(.30,.30)});
  const pools=[pool(chunk,tissue,980),pool(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({color:0xffffff}),980)];
  const red=new T.Color(13,1.79,.088),volt=new T.Color(6.4,7.9,9.8),orange=new T.Color(14,5.5,.68);
  // Prime the colored spark shader during the existing warmup draws.
@@ -101,11 +106,11 @@ export function makeEffects(scene,m,camera){
       float w=q.y>.35?sqrt(max(0.,1.-pow((q.y-.35)/.65,2.))):mix(.06,1.,(q.y+1.)/1.35);
       float x=abs(q.x),a=1.-smoothstep(w*.62,w,x);
       if(a<.02)discard;
-      vec3 c=mix(vec3(.70,.018,.011),vec3(.16,.0045,.003),x/max(w,.01));
+      vec3 c=mix(vec3(.36,.0085,.005),vec3(.075,.002,.0015),x/max(w,.01));
       // Venom is the same liquid in another ink.
       c=mix(c,mix(vec3(.205,.150,.012),vec3(.026,.022,.002),x/max(w,.01)),look.z);
       c*=1.+1.9*look.y;
-      c+=vec3(.34,.13,.11)*(1.-smoothstep(.05,.42,length(q-vec2(-.24,.42))));
+      c+=vec3(.26,.11,.095)*(1.-smoothstep(.05,.34,length(q-vec2(-.24,.42))));
       gl_FragColor=vec4(c,a*near*(1.-smoothstep(.78,1.,look.x)));
     }`
  }));
@@ -115,6 +120,7 @@ export function makeEffects(scene,m,camera){
    const i=drop;drop=(drop+1)%DROPLETS;
    from.setXYZW(i,p.x,p.y,p.z,moment);go.setXYZW(i,x,y,z,size);fate.setXYZ(i,base,life,ink);
    for(const a of [from,go,fate])a.addUpdateRange(i*a.itemSize,a.itemSize);
+   if(i%3===0)gore.follow(p.x,p.y,p.z,x,y,z,size,base,ink);
    wet=1
  }
  const thinned=n=>{n*=scene.userData.fxDensity??1;return Math.floor(n)+(R()<n%1?1:0)};
@@ -131,9 +137,9 @@ export function makeEffects(scene,m,camera){
  function string(p,dir,speed,size,base){
    const n=device.handheld?6:11,swing=.05+.1*R(),a=R()-.5,b=R()-.5,c=R()-.5;
    for(let i=0;i<n;i++){
-     const u=i/(n-1),pace=speed*(.34+.72*u);
-     fling(p,(dir.x+a*swing*u)*pace+.16*(R()-.5),(dir.y+b*swing*u)*pace+.16*(R()-.5),(dir.z+c*swing*u)*pace+.16*(R()-.5),
-       size*(1.25-.8*u)*(.6+.7*R()),.62+.5*R(),base)
+     const u=Math.min(1,Math.max(0,(i+1.5*(R()-.5))/(n-1))),pace=speed*(.34+.72*u)*(.92+.16*R());
+     fling(p,(dir.x+a*swing*u)*pace+.42*(R()-.5),(dir.y+b*swing*u)*pace+.42*(R()-.5),(dir.z+c*swing*u)*pace+.42*(R()-.5),
+       size*(1.25-.8*u)*(.30+1.05*R()*R()),.62+.5*R(),base)
    }
  }
  const sideways=new V();
@@ -257,10 +263,11 @@ export function makeEffects(scene,m,camera){
  }
  const splashGeo=new T.PlaneGeometry(1,1);
  const stain=m.soot;
- const DROPS=device.handheld?64:132,PITS=device.handheld?28:56;
- const poolsOfBlood=pool(splashGeo,m.blood,DROPS),charring=pool(splashGeo,stain,14),pits=pool(splashGeo,stain,PITS);
+ const PITS=device.handheld?28:56;
+ const charring=pool(splashGeo,stain,14),pits=pool(splashGeo,stain,PITS);
  function splat(p,scale=1,dir=null,scorch=false){
-   const mesh=scorch?charring:poolsOfBlood,max=scorch?14:DROPS;
+   if(!scorch){if(scale<.3)gore.drop(p.x,p.z,p.y,scale*(.5+.5*R()),dir?dir.x:R()-.5,dir?dir.z:R()-.5,1+1.6*R());else gore.fan(p,dir,.5+.42*scale,22+24*scale|0);return}
+   const mesh=charring,max=14;
    const id=(mesh.userData.next||0)%max;
    mesh.userData.next=id+1;
    dummy.position.set(p.x,floor(p.x,p.z,p.y)+.017+R()*.004,p.z);
@@ -272,7 +279,8 @@ export function makeEffects(scene,m,camera){
  // Marks on the surface behind the target. A decal that would hang over an edge shrinks.
  const plane=new V(),side=new V(),rim=new V();
  function mark(p,normal,size,pit=false){
-   const mesh=pit?pits:poolsOfBlood,max=pit?PITS:DROPS;
+   if(!pit){gore.wall(p,normal,size);return}
+   const mesh=pits,max=PITS;
    plane.copy(normal);
    if(Math.abs(plane.y)<.9)for(let i=0;i<4;i++){
      side.set(-plane.z,0,plane.x).normalize();
@@ -506,6 +514,7 @@ export function makeEffects(scene,m,camera){
    burning(p){return front<=wave.limit(Math.atan2(p.z-blaze.position.z,p.x-blaze.position.x))+.3}
  };
  function update(dt,t,bolts){
+   gore.update(dt);
    g.setDrawRange(0,Math.floor(n*(scene.userData.fxDensity??1)*.56));
    ash.material.uniforms.time.value=fogMat.uniforms.tm.value=t;ash.material.uniforms.scale.value=innerHeight*.018;
    hot=Math.max(0,hot-dt);
@@ -552,8 +561,8 @@ export function makeEffects(scene,m,camera){
        if(o.p.y<=h+o.size*.8&&o.v.y<=0){
          o.p.y=h+o.size*.8;o.v.y*=-.31;
          o.v.x*=.58;o.v.z*=.58;o.bounces++;
-         if(o.big&&o.bounces===1)splat(o.p,.11+R()*.14);
-         if(o.stain){o.stain=false;splat(o.p,.022+R()*.05)}
+         if(o.big&&o.bounces<3){const w=.05+.06*R();gore.drop(o.p.x,o.p.z,o.p.y,w,o.v.x,o.v.z,1.3+2.2*R(),.7)}
+         if(o.stain){o.stain=false;gore.drop(o.p.x,o.p.z,o.p.y,.016+.03*R(),o.v.x,o.v.z,1+1.8*R())}
          if(!o.i&&!o.big)o.life=Math.min(o.life,.072)
        }
      }
@@ -888,12 +897,12 @@ export function makeEffects(scene,m,camera){
    while(smoke.length)freeSmoke.push(smoke.pop());
    while(particles.length)freeParticles.push(particles.pop());
    fires.length=veins.length=0;from.array.fill(-99);from.clearUpdateRanges();from.needsUpdate=true;
-   for(const mesh of [poolsOfBlood,charring,pits])mesh.userData.next=mesh.count=0;
+   for(const mesh of [charring,pits])mesh.userData.next=mesh.count=0;
    hot=0;wave.stop();stare.clear();rift.clear();quills.clear();
    breach.clear();
    for(const mesh of pools)mesh.count=0;
    gazes.length=0;streaks.setDrawRange(0,0);
    litBolt=null;cloud.count=illumination.intensity=projectile.intensity=0;
  }
- return {roll:R,aim:p=>bore.copy(p),burst,muzzle,bleed,gush,glance,coals,fork,trace,plume,explode,splat,mark,wave,update,quills,shell,glob,spill,blaze:blaze_,gaze,ray:stare.ray,rise:rift.rise,arc,supply,collect,arrive:breach.open,shut:breach.shut,impact,clear}
+ return {roll:R,aim:p=>bore.copy(p),burst,muzzle,bleed,gush,glance,coals,fork,trace,plume,explode,splat,pool:gore.well,mark,wave,update,quills,shell,glob,spill,blaze:blaze_,gaze,ray:stare.ray,rise:rift.rise,arc,supply,collect,arrive:breach.open,shut:breach.shut,impact,clear}
 }

@@ -58,9 +58,15 @@ link('bestiary',read('bestiary.js'));
 link('motion',read('motion.js'));
 link('bastion',read('bastion.js'));
 link('blight',read('blight.js'));
+// The pieces of the rooms: one file each in stock/, so a new piece never rewrites the others.
+const raw=f=>fs.readFileSync('stock/'+f).toString('base64');
+const stock=JSON.parse(read('stock/index.json'));
+for(const [name,g] of Object.entries(stock.geo))g.data=raw('geo/'+name+'.bin');
+for(const [name,t] of Object.entries(stock.tex)){t.c=raw('tex/'+name+'.c.webp');t.n=raw('tex/'+name+'.n.webp')}
+link('stock','export const stock='+JSON.stringify(stock)+';');
 const assetEnd=modules.length;
 link('packed',read('packed.js'));
-for(const f of ['device','surfaces','hide','architecture','collision','ground','terrain','tether','upheaval','rift','tactics','pointer','touch','settings','storm','smaa','compression','reaper','seer','fiends','arachnid','beasts','weapons','foundry','webgpu-visibility','clarity','temporal-gl','lamps','prepass','graphics','sound','equipment','stare','quills','breach','effects','breakage','impact','battle','screen','game']){
+for(const f of ['device','surfaces','hide','atlas','collision','ground','terrain','blood','tether','upheaval','rift','tactics','pointer','touch','settings','lamps','bounce','storm','architecture','foundry','gains','signs','props','heart','passage','organs','loose','dressing','rooms','smaa','compression','reaper','seer','fiends','arachnid','beasts','weapons','webgpu-visibility','clarity','temporal-gl','prepass','graphics','sound','equipment','stare','quills','breach','effects','breakage','impact','run','battle','screen','game']){
  if(f==='breakage'){
    if(rapier){
      // The compat package embeds its WASM. Keep both experimental builds
@@ -82,7 +88,9 @@ if(/\bimport\s*\(|<\/script/i.test(js))throw Error('Unexpected runtime import or
 let license='<!-- Three.js\n'+read(base+'LICENSE')+'-->';
 if(rapier)license+='\n<!-- Rapier 3D by Dimforge (Apache-2.0)\n'+
  read('RAPIER-LICENSE.txt')+'-->';
-const html=read('shell.html').replace('/*GAME_BUNDLE*/',()=>js).replace('<!--LICENSE-->',license);
+// The number on the menu tells whoever reports something which game was played.
+const shell=read('shell.html').replace('<!--VERSION-->',JSON.parse(read('package.json')).version.replace(/\.0$/,''));
+const html=shell.replace('/*GAME_BUNDLE*/',()=>js).replace('<!--LICENSE-->',license);
 if(!html.includes(js)||/type=["'](?:importmap|module)["']/.test(html))throw Error('Incorrect offline shell');
 fs.mkdirSync('outputs',{recursive:true});
 fs.writeFileSync(rapier?'outputs/Cinderfall-Rapier.html':'outputs/Cinderfall-Bastion.html',html);
@@ -90,7 +98,7 @@ console.log('Built offline HTML, '+Buffer.byteLength(html)+' bytes');
 
 
 // Standalone downloads still work on file://. Pages caches the runtime and
-// the four immutable geometry packs independently, without a server build.
+// the immutable asset packs independently, without a server build.
 if(process.argv.includes('--pages')||process.argv.includes('--preview')){
  const out=rapier?'work/rapier':process.argv.includes('--preview')?'work/site':'docs';
  const {createHash}=require('node:crypto'),{gzipSync}=require('node:zlib');
@@ -116,8 +124,8 @@ if(process.argv.includes('--pages')||process.argv.includes('--preview')){
    return gzipSync(Buffer.concat([header,meta,Buffer.alloc((-meta.length)&3),...parts]),{level:9})
  }
  const manifest={};
- for(const name of ['bestiary','bastion','blight','motion','vessel']){
-   const obj=name==='vessel'?JSON.parse(vessel):JSON.parse(read(name+'.js').split('export const '+name+'=')[1].trim().slice(0,-1));
+ for(const name of ['bestiary','bastion','blight','motion','vessel','stock']){
+   const obj=name==='stock'?stock:name==='vessel'?JSON.parse(vessel):JSON.parse(read(name+'.js').split('export const '+name+'=')[1].trim().slice(0,-1));
    manifest[name]=emit(name,pack(obj),'bin')
  }
  const programs=modules.filter((_,i)=>i<assetStart||i>=assetEnd);
@@ -127,7 +135,7 @@ if(process.argv.includes('--pages')||process.argv.includes('--preview')){
  const preload=Object.values(manifest).map(url=>'<link rel="preload" as="fetch" crossorigin href="'+url+'">').join('\n');
  const entry='<script type="application/json" id="assets">'+JSON.stringify(manifest)+'</script>\n'+
    '<script defer src="'+runtime+'"></script>';
- const page=read('shell.html').replace('<!--LICENSE-->',license).replace('</head>',preload+'\n</head>')
+ const page=shell.replace('<!--LICENSE-->',license).replace('</head>',preload+'\n</head>')
    .replace('<script>/*GAME_BUNDLE*/</script>',entry);
  if(!page.includes(entry)||!page.includes(preload))throw Error('Invalid Pages entry');
  for(const [path,data] of files)fs.writeFileSync(out+'/'+path,data);

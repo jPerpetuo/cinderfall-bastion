@@ -40,12 +40,7 @@ module.exports=async function checkWarden(M,g,fx){
   }
   const tick=n=>{for(let i=0;i<n;i++)g.advance(dt)};
   function setup(action,enraged=false){
-    g.reset();g.s.stage=4;g.reset(true);
-    let e;for(let i=0;i<6000&&!e;i++){g.s.hp=100;g.s.inv=1;tick(1);e=g.enemies.find(x=>x.boss&&!x.arrival)}
-    assert.ok(e,'boss arrived');
-    // Everybody else leaves the arena.
-    for(let i=g.enemies.length;i--;)if(g.enemies[i]!==e){const o=g.enemies[i];o.rig.root.parent.remove(o.rig.root);o.rig.dispose();g.enemies.splice(i,1)}
-    g.s.total=1e3;
+    const e=g.arena('t');
     for(let tries=0;tries<40;tries++){
       g.s.p.set(0,0,15);g.s.v.set(0,0,0);g.s.hp=100;g.s.armor=50;g.s.inv=0;g.clearInputs();
       while(g.bolts.length){const b=g.bolts.pop();b.mesh.parent?.remove(b.mesh)}

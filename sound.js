@@ -2,7 +2,8 @@
 // room impulse and turbine loops, are synthesized in memory on first use.
 export function makeSound(cover=[],baking=false,plan={}){
   // lean: fewer takes, for phones. share and crew: which part of the bank this thread makes.
-  const {lean=false,share=0,crew=1}=plan;
+  // wall: tells whether a spot of the drawn map is solid, for what is heard through it.
+  const {lean=false,share=0,crew=1,wall=null}=plan;
   let ctx,master,bus,room,vault,background,muted=false,level=.78,failed=false;
   let gameplay,fxBus,airBus,uiBus,skyTone,downpour,runoff,previewNode,previewLevel;
   let fxLevel=1,airLevel=1,precipitation=0,covered=0,lastFlash=0,nextPeal=0;
@@ -685,6 +686,38 @@ export function makeSound(cover=[],baking=false,plan={}){
         ring(t,.233,106,42,k,8,7,1.36);burst(t,.18,30,215,k*.63,7,.006,.84)
       }
     });
+    // The heart of a rift. It has a body above the bass, so small speakers carry it too.
+    make('heart',1,.78,.74,({ring,burst,wet})=>{
+      for(const [t,k] of [[.008,1],[.205,.66]]){
+        ring(t,.26,132,58,k,9,6,1.5);ring(t+.004,.17,268,158,.52*k,8,7,.9);burst(t,.13,130,640,1.5*k,7,.004,.8);burst(t+.03,.20,60,240,.9*k,6,.02,.7)
+      }
+      wet(.05,.4,5,.12)
+    });
+    // What an upgrade says when it does its work.
+    make('proc',3,.34,.40,({ring,burst,snap})=>{
+      snap(.001,.42);ring(.002,.26,392,370,.55,9,6,.5);ring(.006,.20,588,560,.34,9,7,.4);burst(0,.06,900,6400,.6,6,.0004,.6)
+    },.05,.2);
+    make('stab',3,.62,.72,({thud,burst,ring,snap,wet})=>{
+      thud(0,1.5,.8);burst(0,.10,240,4200,2.6,6,.0004,.8);for(let j=0;j<4;j++)snap(.004+.05*rand(),.7);
+      ring(.02,.3,190,70,.6,9,6,1.3);wet(.03,.42,16,1.1);burst(.06,.34,160,1500,1.1,5,.02,.8)
+    },.06,.3);
+    // Meat that gives way a strand at a time.
+    make('rip',4,.66,.62,({burst,ring,snap,wet,bow},i)=>{
+      bow(.0,.52,p=>70+190*p,[[210,.05,1],[430,.04,.8],[910,.03,.5],[1720,.02,.3]],p=>Math.sin(Math.PI*Math.min(1,p*1.1))**.6,.16,1.1,p=>1+.5*p);
+      for(let t=.01;t<.5;t+=.010+.026*rand()){snap(t,.45+.6*rand());burst(t,.03,520,6400,1.7*(.5+rand()),6,.0004,.6)}
+      wet(.05,.5,14,.9);ring(.42,.18,160,60,.7,9,6,1.2)
+    },.07,.35);
+    // Loose things: bent tube, wood, a hollow drum, cloth and rubber.
+    make('clatter',5,.5,.42,({ring,burst,latch},i)=>{
+      const f=[1240,980,1530,1130,860][i];for(const [t,k] of [[0,1],[.06+.05*rand(),.5],[.15+.08*rand(),.28]]){burst(t,.02,900,9000,1.5*k,6,.0002);for(const [m,d,g] of [[1,.2,.4],[1.58,.14,.3],[2.63,.09,.22],[4.1,.05,.12]])ring(t,d,f*m*1.03,f*m,g*k,9,6,.6)}
+    },.06,.35);
+    make('crate',4,.42,.50,({ring,burst,thud})=>{
+      thud(0,.7,1.25);for(const f of [210,340,520])ring(.001,.09,f*1.1,f,.5,12,6,.8);burst(0,.05,300,3800,1.7,6,.0005,.7);burst(.04,.2,180,1500,.5,5,.03,.7)
+    },.08,.35);
+    make('drum',4,.9,.48,({ring,burst},i)=>{
+      const f=[148,171,132,160][i];for(const [m,d,g] of [[1,.7,.7],[1.62,.55,.45],[2.41,.4,.32],[3.87,.24,.2],[6.2,.12,.12]])ring(.001,d,f*m*1.03,f*m,g,8,5,.5);burst(0,.06,200,5200,1.6,6,.0004,.7)
+    },.06,.3);
+    make('soft',2,.28,.30,({burst,thud})=>{thud(0,.4,1.5);burst(0,.10,160,1400,1.1,6,.002,.7)},.08,.3);
     make('flux',3,.42,.42,({latch,ring,burst})=>{
       latch(.017,.37,1.46);burst(.003,.138,940,8700,.34,5,.003);
       ring(.02,.24,300,520,.4,6,3,1.2);ring(.023,.212,511,899,.26,7,3,1.2);ring(.058,.264,1857,1511,.10,6,4,.98)
@@ -1451,19 +1484,11 @@ export function makeSound(cover=[],baking=false,plan={}){
   // Intersect the line of sight with the two portal slabs on each side
   // of the hall. The space between them is an open cross-passage.
   function absorption(x,y,z,dx,dy,dz){
-    let blocked=0;
-    const invX=1/(dx||1e-8),invZ=1/(dz||1e-8);
-    if(Math.max(Math.abs(x),Math.abs(x+dx))>=30){
-      const step=Math.abs(dx)<1e-8?1e-8:dx;
-      for(let i=0;i<4;i++){
-        const wall=i===0?-46:i===1?-35:i===2?30:41;
-        const a=(wall-x)/step,b=(wall+5-x)/step;
-        const t0=Math.max(0,Math.min(a,b)),t1=Math.min(1,Math.max(a,b));
-        if(t0>=t1)continue;
-        const z0=z+dz*t0,z1=z+dz*t1,lane=Math.round((z0+z1)/32);
-        if(Math.abs(lane)>1||Math.max(Math.abs(z0-16*lane),Math.abs(z1-16*lane))>3.6||
-           Math.max(y+dy*t0,y+dy*t1)>7.5)blocked+=.62
-      }
+    let blocked=0;const invX=1/(dx||1e-8),invZ=1/(dz||1e-8);
+    if(wall){
+      const n=Math.min(60,Math.ceil(Math.hypot(dx,dz)/1.3));let inside=0;
+      for(let i=1;i<n;i++)if(wall(x+dx*i/n,z+dz*i/n))inside++;
+      if(inside)blocked=Math.min(1,.42+.07*inside)
     }
     if(blocked>=1)return 1;
     for(let i=0;i<cover.length;i++){
@@ -1519,13 +1544,13 @@ export function makeSound(cover=[],baking=false,plan={}){
   // A BufferSource is single-use. Reuse its buffer, and reject excess layers
   // before allocating a graph. Preserve eight slots for first-person feedback.
   const spatialCap=48,totalCap=56;
-  const minimumGap={hit:.037,crit:.038,gib:.043,break:.05,blast:.05,thud:.062,bolt:.026,rupture:.07,geyser:.09,slug:.05,fizz:.05,dry:.9,sear:.2};
+  const minimumGap={hit:.037,crit:.038,gib:.043,break:.05,blast:.05,thud:.062,bolt:.026,rupture:.07,geyser:.09,slug:.05,fizz:.05,dry:.9,sear:.2,proc:.11,clatter:.05,crate:.05,drum:.06,soft:.06};
   const farOff=new Set(['hammer','valve','chain','creak','drag','wail','knock','howl']);
   // These belong to the air of the place, and are heard even while the works hold their breath.
   const uncanny=new Set(['tread','nape','vent','hiss','ram','claw','cutoff','radio','loose']);
   // Metres before a sound starts to fade.
   const reach={blast:12,cannon:12,boom:9,tear:11,seal:8,sunder:9,beam:7,rake:7,geyser:7,spikes:8,firewave:9,gateOpen:9,gateClose:9,gateStop:11,slug:7,fizz:7,
-    hammer:11,valve:11,chain:11,creak:17,drag:20,wail:26,knock:22,howl:20,tread:8,nape:3,vent:8,hiss:3,ram:14,claw:6,cutoff:24,radio:8,loose:6};
+    hammer:11,valve:11,chain:11,creak:17,drag:20,wail:26,knock:22,howl:20,clatter:5,crate:5,drum:6,soft:3,stab:6,rip:6,tread:8,nape:3,vent:8,hiss:3,ram:14,claw:6,cutoff:24,radio:8,loose:6};
   function voice(id,p,volume=1,pan=0,delay=0,variation=.057,options=null){
     if(active.size>=(p?spatialCap:totalCap))return null;
     const node=ctx.createBufferSource();node.buffer=clips.get(take(id));
@@ -1654,7 +1679,7 @@ export function makeSound(cover=[],baking=false,plan={}){
       voice('case',null,.8,-.67,.19+.04*rand(),.065);voice('case',null,.72,.76,.21+.05*rand(),.067);
     }else if(id==='plasma')voice(id,null,.92+.08*rand(),.067,0,.03);
     else{
-      const heard=voice(id,position,(note?.gain??1)*(.9+.1*rand()),0,0,.061);
+      const heard=voice(id,position,(note?.gain??1)*(.9+.1*rand()),position?0:note?.pan??0,0,id==='heart'?.015:.061);
       if(heard&&note?.tune)heard.node.playbackRate.value*=note.tune
     }
     if(id==='tear'){lastMove=now;duck(.2,.24,1.35,.8)}
@@ -1683,7 +1708,7 @@ export function makeSound(cover=[],baking=false,plan={}){
     // Behind the player as often as not.
     const turn=Math.atan2(head.fx,head.fz)+(rand()<.6?Math.PI:0)+1.3*white(),far=lonely.has(id)?20+14*rand():0;
     const source=far?{x:p.x+sin(turn)*far,y:3+6*rand(),z:p.z+Math.cos(turn)*far}:
-      Math.abs(p.x)<30?{x:side*(21+rand()*6),y:6+rand()*8,z:19*white()}:{x:Math.sign(p.x)*(52+rand()*21),y:6,z:side*15};
+      {x:p.x+sin(turn)*(16+9*rand()),y:p.y+3+3*rand(),z:p.z+Math.cos(turn)*(16+9*rand())};
     voice(id,source,.85+.15*rand(),0,0,.09)
   }
   // What follows the player through the empty rooms. Each is a short script that starts out of sight

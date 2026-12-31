@@ -43,16 +43,21 @@ module.exports=function groundTest(M,m,g){
   }
   const supply=M.equipment.fieldKits(scene,m),cells=scene.getObjectByName('Ammunition / flux cells');
   const pool=scene.getObjectByName('Ammunition / floor');
-  for(const sx of [-1,1])for(const sz of [-1,1])for(const vault of [false,true]){
-    const grade=vault?.345:.42;
-    const at=u=>new V(sx*(vault?54+u:25),grade*Math.min(10,Math.max(0,u)),sz*(vault?16:30-u));
+  // The four ramps of the yard, and the six that climb to a door between two rooms.
+  g.yard();const ramps=[];
+  for(const sx of [-1,1])for(const sz of [-1,1])ramps.push({grade:.42,long:10,at:u=>new V(sx*25,.42*Math.min(10,Math.max(0,u)),sz*(30-u))});
+  for(const d of M.atlas.draw(1).doors)if(d.ramp){
+    const {across,from,to,base}=d.ramp,long=Math.abs(to-from),way=Math.sign(to-from),grade=(d.lb-d.la)/long,mid=across?(d.z0+d.z1)/2:(d.x0+d.x1)/2;
+    ramps.push({grade,long,at:u=>new V(across?from+way*u:mid,base+grade*Math.min(long,Math.max(0,u)),across?mid:from+way*u)})
+  }
+  assert.equal(ramps.length,10);
+  for(const {grade,long,at} of ramps){
     const toe=cast(at(-.3),at(2.95),true);
     assert(toe.tiles.length>=2);
-    near(toe.height(at(1).x,at(1).z),grade);
+    near(toe.height(at(1).x,at(1).z)-at(0).y,grade);
     cast(at(2),at(5),true);
     cast(at(5),at(2),true);
-    cast(at(8),at(11),true);
-    cast(at(11),at(8),true);
+    if(long>8){cast(at(8),at(11),true);cast(at(11),at(8),true)}
     cast(at(2),at(5).add(new V(0,1.5,0)),false);
     const p=at(.25),h=p.y,lift=pickupLift('ammo',p.x,p.z);
     near(groundHeight(p.x,p.z,h),h);
@@ -61,7 +66,7 @@ module.exports=function groundTest(M,m,g){
       assert(cellLift(lift,d)-.071>radius*Math.hypot(1,grade)+.025)
     }
     p.y+=lift;
-    const a=supply('ammo',p),b=supply('shield',at(9.8));
+    const a=supply('ammo',p),b=supply('shield',at(long-.2));
     assert.equal(cells.count,1);assert(pool.visible);
     checkMesh(pool,.037);
     const count=pool.geometry.drawRange.count;
@@ -72,12 +77,13 @@ module.exports=function groundTest(M,m,g){
     a.userData.grounded=true;supply.sync();assert(pool.visible);
     scene.remove(a);assert(!pool.visible);assert.equal(cells.count,0)
   }
-  const upper=new V(25,4.2,18),lower=new V(25,0,18);
+  // A blow on the gallery spares the lane beside it, and the other way round.
+  const upper=new V(23,4.2,10),lower=new V(19.6,0,10);
   cast(upper,lower,false);cast(lower,upper,false);
-  cast(lower,new V(25,0,16),true);
+  cast(lower,new V(19.6,0,8),true);
   cast(new V(21.7,2.1,25),new V(20.5,0,25),false);
   cast(new V(10,2.45,10),new V(12.45,0,10),false);
-  assert(Number.isNaN(footprint(25,18,0,3.65).height(25,21)));
+  assert(Number.isNaN(footprint(19.6,10,0,3.65).height(23,10)));
   assert.equal(footprint(0,0,0,3.65).tiles.length,1);
   zones.add({stagger:true},upper,3.65,.5,3.25);
   zones.tick(s,.04);assert(!scene.getObjectByName('Attack / ground'));
@@ -110,7 +116,7 @@ module.exports=function groundTest(M,m,g){
   }
 
   // Exercise the real magnet across the gallery crest.
-  g.reset();
+  g.yard();
   const a=g.supplies.find(it=>it.type==='ammo');
   a.h=groundHeight(25,22,4);a.lift=pickupLift('ammo',25,22);
   a.home.set(25,a.h+a.lift,22);a.mesh.position.copy(a.home);
@@ -124,5 +130,5 @@ module.exports=function groundTest(M,m,g){
   }
   assert(pulled&&!g.supplies.includes(a));assert.equal(g.s.ammo,16);
   g.cleanup();
-  console.log('Ground effects passed on all 8 ramps, ledges, underpasses, jumping, broken deck, thorns, pickup lights and magnetic pickup')
+  console.log('Ground effects passed on all 10 ramps, ledges, jumping, broken deck, thorns, pickup lights and magnetic pickup')
 };

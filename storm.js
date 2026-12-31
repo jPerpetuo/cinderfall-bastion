@@ -23,7 +23,7 @@ void main(){
  // rendering the ripples and the next impact while the streak falls.
  vec2 X=(fract(seed.xy+splash*(seed.zw*vec2(.284,.319)+vec2(.382,.727)))-.5)*vec2(59.6,67.6);
  vec2 q=abs(X);
- float h=(q.x>21.&&q.y<30.)?min(4.2,(30.-q.y)*.42):0.;
+ float h=(q.x>21.&&q.y<30.&&q.y>4.)?min(4.2,(30.-q.y)*.42):0.;
  bool cabinet=all(lessThan(abs(q-10.),vec2(2.1,1.65)));
  if(cabinet)h=2.46;
  if(all(lessThan(abs(q-vec2(18.,22.)),vec2(1.65,2.25))))h=3.36;
@@ -194,11 +194,11 @@ function showers(scene,rnd,clock,flash){
  return (x,opt,cycle)=>{
    let n=Math.round(particles*(opt.rain??100)/100);
    for(let obj of [fall,ripples,crown]){
-     obj.visible=n>0&&x<46.1;
+     obj.visible=n>0;
      obj.geometry.instanceCount=obj===fall?n:Math.ceil(n*.41)
    }
    ash.geometry.instanceCount=Math.ceil((opt.particles??100)*2.35);
-   ash.visible=x>7.&&ash.geometry.instanceCount>0;
+   ash.visible=false;
    bolt.visible=flash.value>.02&&x<29.;
    bolt.material.uniforms.strike.value=cycle<10.||cycle>16.&&cycle<25.?-1:1
  }
@@ -239,9 +239,8 @@ function bloodMap(rnd,vertical){
  }
  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;return map
 }
-function dress(scene,m,cam,rnd,clock){
- // Load each authored Blender mesh only once and draw instances in two
- // distance bands. Positions and material weights stay immutable.
+// The meat of the nests. Bodies and roots in the closed rooms share it.
+export function fleshMaterial(m){
  const flesh=new T.MeshStandardMaterial({vertexColors:true,roughness:.34,metalness:.016});
  flesh.onBeforeCompile=s=>{
    s.uniforms.bile={value:m.field};
@@ -275,7 +274,9 @@ function dress(scene,m,cam,rnd,clock){
    `);
    flay(s,'dermis','float mineral=marrow,forged=castIron,living=(1.-castIron)*(1.-marrow),soak=.38;')
  };
- function unpack([raw,rgb,faces]){
+ return flesh
+}
+export function carrion([raw,rgb,faces]){
 
    const p=Float32Array.from(bytes(raw,Int16Array),x=>x/6400),c=bytes(rgb),g=new T.BufferGeometry();
    const steel=new Float32Array(p.length/3),col=new Float32Array(p.length);
@@ -287,7 +288,9 @@ function dress(scene,m,cam,rnd,clock){
    g.setAttribute('position',new T.BufferAttribute(p,3));g.computeVertexNormals();
    g.setAttribute('color',new T.BufferAttribute(col,3));g.setAttribute('iron',new T.BufferAttribute(steel,1));
    g.computeBoundingSphere();return g
- }
+}
+function dress(scene,m,cam,rnd,clock){
+ const flesh=fleshMaterial(m),unpack=carrion;
  const instances={nest:[],hook:[],arm:[],bones:[]};
  const ironDrops=[];
  const plane=new T.PlaneGeometry(1,1),decals=new Map();
@@ -325,6 +328,7 @@ function dress(scene,m,cam,rnd,clock){
      place('bones',s*20.1,.012,z+.4,inward,.86);
      place('hook',s*20.64,3.42,z+1.47,inward,.92,.706);
      place('hook',s*20.64,3.42,z-1.43,inward,.75,.883);
+     if(true)continue;
      const x=s*(q===s?32.7:43.4);
      place('nest',x,7.49,q*3.42,q>0?Math.PI:0,1.45,1.56);
      place('hook',x,7.49,q*1.82,inward,1.29,1.68);
@@ -338,7 +342,7 @@ function dress(scene,m,cam,rnd,clock){
      mark(m.soot,vx+1.1,y+.02,q*17.05,1.66,2.91,3.07)
    }
  }
- for(const [x,z,a,w] of [[-3.96,9.04,-.32,1.16],[4.78,3.29,1.2,1.08],[1.68,-10.45,-.44,.89],[-7.78,-11.4,-2.19,1.21],[13.6,1.87,.28,.84],[31.4,-2.54,.18,1.34],[-29.2,1.06,2.39,.8],[46.7,-2.86,-.32,1.18],[-53.17,6.58,.8,1.13],[18.89,1.17,1.3,.91],[-17.79,-8.3,1.42,.93]]){
+ for(const [x,z,a,w] of [[-3.96,9.04,-.32,1.16],[4.78,3.29,1.2,1.08],[1.68,-10.45,-.44,.89],[-7.78,-11.4,-2.19,1.21],[13.6,1.87,.28,.84],[-29.2,1.06,2.39,.8],[18.89,1.17,1.3,.91],[-17.79,-8.3,1.42,.93]]){
    const y=0;
    place('arm',x,y+.018,z,a,w);
    place('bones',x+.46,y+.012,z-.42,a+rnd(),w*.76);
@@ -419,7 +423,7 @@ function makeTracks(scene,clock,flash){
      gl_Position=vec4(0.,0.,-3.,1.);
      if(age<0.||age>.82||mark.w<.01)return;
      vec2 q=abs(mark.xy);float size=mark.w;
-     float h=(q.x>=21.)?clamp((30.-q.y)*.42,0.,4.2):0.;
+     float h=(q.x>=21.&&q.y>4.)?clamp((30.-q.y)*.42,0.,4.2):0.;
      if(all(lessThan(abs(q-10.),vec2(2.1,1.65))))h=2.45;
      if(all(lessThan(abs(q-vec2(18.,22.)),vec2(1.65,2.25))))h=3.35;
      vec3 center=vec3(mark.x,h+.034,mark.y);

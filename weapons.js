@@ -162,7 +162,7 @@ export function makeWeapons(scene, camera) {
           float liquid=max(texture2D(stains,trail).r*(.22+.78*abs(nBind.y)),
             texture2D(stains,secondary*1.61).r*(1.-.38*abs(nBind.y)));
           liquid=max(liquid,texture2D(stains,trail*3.33+secondary*.51).r*.79);
-          float wet=smoothstep(.245,.56,liquid)*blood.z*smoothstep(-.8,.1,nBind.y);
+          float soaked=max(0.,blood.z-1.),wet=smoothstep(.245-.235*soaked,.56-.38*soaked,liquid)*min(1.,blood.z)*mix(smoothstep(-.8,.1,nBind.y),1.,soaked);
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.124,.0027,.002)*(.59+abrasion*.92),wet*.95);
           roughnessFactor=mix(roughnessFactor,.152,wet);
           metalnessFactor*=1.-wet*.91;
@@ -181,7 +181,7 @@ export function makeWeapons(scene, camera) {
           reflectedLight.indirectDiffuse*=mix(1.,vOcclusion,.32);
         `);
     };
-    material.customProgramCacheKey=()=> 'basalt_finish_r7';
+    material.customProgramCacheKey=()=> 'basalt_finish_r8';
   }
   const group=(parent,x=0,y=0,z=0)=>{
     const v=new T.Group();parent.add(v);v.position.set(x,y,z);return v;
@@ -297,8 +297,8 @@ export function makeWeapons(scene, camera) {
   }
   function finish(){
     // Fold rigid child nodes into their nearest moving parent.
-    const articulated=new Set([shotgun,plasma,barrel,pump,rotor,latch,meter,carrier,extractor,shutters,locks,...hammers,...rounds,...ejected,...gauges,...arms.flatMap(a=>[a.arm,a.thumb,a.tip,a.slider,...a.fingers]),...feed]);
-    rig.updateMatrixWorld(true);
+    const articulated=new Set([shotgun,plasma,...bare,barrel,pump,rotor,latch,meter,carrier,extractor,shutters,locks,...hammers,...rounds,...ejected,...gauges,...arms.flatMap(a=>[a.arm,a.thumb,a.tip,a.slider,...a.fingers]),...feed]);
+    rig.updateMatrixWorld(true);fists.updateMatrixWorld(true);
     for(const [g,parts] of Array.from(batches)){
       if(articulated.has(g))continue;
       let owner=g.parent;
@@ -351,6 +351,7 @@ export function makeWeapons(scene, camera) {
   const latch=group(shotgun,0,4.1,4),pump=group(plasma),rotor=group(plasma,0,3.65,-20);
   const meter=group(plasma);
   const arms=[],gauges=[];
+  const fists=group(scene);fists.scale.setScalar(.01);fists.visible=false;const bare=[group(fists),group(fists)];
   // Armoured glove. Each finger is made of three curled phalanges with
   // overlapping plated caps. The elbow is driven independently of the wrist.
   function hand(parent,sign,z){
@@ -921,6 +922,8 @@ export function makeWeapons(scene, camera) {
   box(plasma,steel,0,6.35,7.91,6.94,.31,1.31,.123,metal,.237);
   box(plasma,shadow,0,6.476,7.912,6.44,.161,1.03,.064,rubber,.237);
   for(let i=-9;i<=9;i++)box(plasma,i%3===0?bronze:steel,i*.32,6.586,7.918,.162,.127,.847,.039,metal,.237,-.37);
+  // The same two gloves with nothing in them, for what is done by hand.
+  {const kept=[...gauges];hand(bare[0],-1,0);hand(bare[1],1,0);gauges.length=0;gauges.push(...kept);for(const a of arms.slice(-2)){a.owner=2;a.arm.parent.position.set(0,0,0)}}
   finish();
   // Project two expanding pressure fronts from the shotgun muzzles. A moving
   // turbulence field breaks up the flame sheet while sparks travel past it.
@@ -1101,7 +1104,7 @@ export function makeWeapons(scene, camera) {
     }
     lastSpray=state.spray||0;
     plume=Math.max(0,plume-dt*.119);
-    blood.value.z=smooth(.02,.68,plume);
+    blood.value.z=Math.max(smooth(.02,.68,plume),Math.min(1,3*(state.soak||0)))+smooth(.1,1,state.soak||0);
     barrelTemp*=Math.exp(-dt*1.32);
     heat*=Math.exp(-dt*1.18);
     radiance.value.set(weapon?0:.3+barrelTemp,weapon?.47+(state.charge??1)*1.25+.2*Math.cos(time*12)+2*(1-smooth(0,.11,age[1])):0);
@@ -1252,6 +1255,18 @@ export function makeWeapons(scene, camera) {
     const initial=spin;
     spin=damp(spin,rpm,p<.12?17:5,dt);
     rotor.rotation.z=(rotor.rotation.z+(initial+spin)*dt*.5)%(2*PI);
+    // Out of the way while the hands are busy.
+    const stow=state.stow||0;rig.visible=stow<.97;rig.position.y-=.40*stow;rig.position.z+=.10*stow;rig.rotation.x-=.55*stow;
+    grasp(state.hands)
+  }
+  // Each hand: where the palm is in metres, how it is turned, and how hard it is closed.
+  function grasp(list){
+    fists.visible=!!list;if(!list)return;
+    arms.slice(-2).forEach(({arm,sign,thumb,tip,slider,fingers},i)=>{
+      const o=list[i],g=bare[i];g.position.set(o.x,o.y,o.z).multiplyScalar(100);g.rotation.set(o.rx,o.ry,o.rz,'YXZ');
+      arm.rotation.set(.57,sign*1.04,0);g.updateMatrixWorld(true);solveElbow(arm,sign);slider.position.z=1.6*o.grip;
+      thumb.rotation.set(.05,0,sign*(.10+.5*o.grip));tip.rotation.set(-.15-.4*o.grip,0,sign*.1);for(const f of fingers)f.rotation.z=sign*(.02+.32*o.grip)
+    })
   }
   function reset(){
     age[0]=age[1]=5;
@@ -1275,5 +1290,5 @@ export function makeWeapons(scene, camera) {
     const lens=cam.projectionMatrix.elements;
     return out.set(out.x/lens[0]*depth,out.y/lens[5]*depth,-depth).applyQuaternion(cam.quaternion).add(cam.position)
   }
-  return {update,fire:fireShot,reset,muzzle};
+  return {update,fire:fireShot,reset,muzzle,rip:null};
 }

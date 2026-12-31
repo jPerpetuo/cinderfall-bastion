@@ -1,5 +1,6 @@
 import * as T from 'three';
-import {solid,floor,boxes} from 'terrain';
+import {solid,floor} from 'terrain';
+import {W,H,STEP,cell,wx,wz} from 'atlas';
 import {footprint,groundBuffer} from 'ground';
 import {upheaval} from 'upheaval';
 import {RIFT} from 'rift';
@@ -17,65 +18,79 @@ export function sight(a,b,lock,ay=0,by=0){
  return true
 }
 
-// Ground paths are shared across units. Replan only on target tile changes.
-// The open grid goes through all three underpasses, never through a raised machine.
-const W=161,H=71,N=W*H,cx=i=>i%W-80,cz=i=>(i/W|0)-35;
-const tile=(x,z)=>Math.round(x)+80+W*(Math.round(z)+35);
-const pass=new Uint8Array(N),cost=new Int16Array(N),queue=new Uint16Array(N);
-let field=-1;
+// Ground paths are shared across units. Replan only on target tile changes. Every tile keeps the
+// height of its floor, so a path climbs a ramp and never walks off a ledge or over a crate.
+const N=W*H,cx=wx,cz=wz,tile=cell;
+let pass=new Uint8Array(N),tall=new Float32Array(N);
+const queue=new Uint16Array(N);
+// One field leads to the player and is shared by every enemy. The other leads the player.
+const hunt={cost:new Int16Array(N),field:-1},lead={cost:new Int16Array(N),field:-1};
 const dirs=[1,-1,W,-W,W+1,W-1,1-W,-1-W];
-for(let z=-33;z<=33;z++)for(let x=-77;x<=77;x++){
- let k=.68;
- pass[tile(x,z)]=!(solid(x+k,.28,z)||solid(x-k,.28,z)||solid(x,.28,z+k)||solid(x,.28,z-k))
-}
-function nearest(x,z){
- const i=tile(x,z);if(pass[i])return i;
+export function chart(plan){pass=plan.open;tall=plan.h;hunt.field=lead.field=-1}
+export const footing=(x,z)=>{const i=tile(x,z);return pass[i]?tall[i]:NaN};
+function nearest(x,z,y){
+ const i=tile(x,z);if(pass[i]&&abs(tall[i]-y)<1.2)return i;
  let w=Infinity,b=-1;
- for(let j=-7;j<=7;j++)for(let k=-6;k<=6;k++){
-   const v=i+j*W+k;if(!pass[v]||abs(cx(v)-x)>7)continue;
-   const d=(x-cx(v))**2+(z-cz(v))**2;
+ for(let j=-7;j<=7;j++)for(let k=-7;k<=7;k++){
+   const v=i+j*W+k;if(!pass[v]||abs(cx(v)-x)>8)continue;
+   const d=(x-cx(v))**2+(z-cz(v))**2+30*max(0,abs(tall[v]-y)-2.6);
    if(d<w){w=d;b=v}
  }
  return b
 }
-function gradient(dest){
- if(field===dest)return;
- field=dest;cost.fill(32767);cost[dest]=0;
+const level=(a,b)=>abs(tall[a]-tall[b])<=STEP;
+function gradient(dest,map=hunt){
+ const {cost}=map;if(map.field===dest)return cost;
+ map.field=dest;cost.fill(32767);cost[dest]=0;
  let a=0,b=1;queue[0]=dest;
  while(a<b){
    const i=queue[a++];
    for(let j=0;j<8;j++){
      const step=dirs[j],n=i+step;
-     if(!pass[n]||cost[n]<=cost[i]+1)continue;
+     if(!pass[n]||cost[n]<=cost[i]+1||!level(i,n))continue;
      if(j>=4&&(!pass[i+(step>0?W:-W)]||!pass[i+(step>0?step-W:step+W)]))continue;
      cost[n]=cost[i]+1;queue[b++]=n
    }
  }
+ return cost
+}
+// Tiles left to walk between two places, for whoever has to choose where to appear.
+export function trek(from,to){
+ const i=nearest(from.x,from.z,from.y),end=nearest(to.x,to.z,to.y);if(i<0||end<0)return Infinity;
+ const cost=gradient(end);return cost[i]>=32767?Infinity:cost[i]
+}
+// The walk itself, tile by tile, for the diamond that guides the player.
+export function walk(from,to){
+ let i=nearest(from.x,from.z,from.y),end=nearest(to.x,to.z,to.y);const out=[];if(i<0||end<0)return out;
+ const cost=gradient(end,lead);if(cost[i]>=32767)return out;
+ for(out.push(i);cost[i]>0;out.push(i)){let next=i;for(const d of dirs){const n=i+d;if(pass[n]&&cost[n]<cost[next]&&level(i,n))next=n}if(next===i)break;i=next}
+ return out
 }
 export function route(from,to,out){
- let i=nearest(from.x,from.z),end=nearest(to.x,to.z);
+ let i=nearest(from.x,from.z,from.y),end=nearest(to.x,to.z,to.y);
  if(i<0||end<0)return out.copy(to);
- gradient(end);
+ const cost=gradient(end);
  // Short string pull prevents diagonal corner cutting on the raised bays.
  let at=i;
- for(let j=0;j<6&&cost[i]>0;j++){
+ for(let j=0;j<7&&cost[i]>0;j++){
    let best=Infinity,next=i;
    for(const d of dirs){
     const n=i+d;
-    if(!pass[n]||cost[n]>=cost[i])continue;
+    if(!pass[n]||cost[n]>=cost[i]||!level(i,n))continue;
     const w=(cx(n)-to.x)**2+(cz(n)-to.z)**2;
     if(w<best){next=n;best=w}
    }
    if(next===i)break;
-   let dx=cx(next)-from.x,dz=cz(next)-from.z,len=hypot(dx,dz)||1,ok=true;
+   let dx=cx(next)-from.x,dz=cz(next)-from.z,len=hypot(dx,dz)||1,ok=true,h=floor(from.x,from.z,from.y);
    for(let k=.36;k<len;k+=.41){
-     const t=k/len,x=from.x+dx*t,z=from.z+dz*t;
-     if(solid(x+.6*dz/len,.32,z-.6*dx/len)||solid(x-.6*dz/len,.32,z+.6*dx/len)){ok=false;break}
+     const t=k/len,x=from.x+dx*t,z=from.z+dz*t,y=floor(x,z,h);
+     if(abs(y-h)>.31||solid(x+.7*dz/len,y+.36,z-.7*dx/len)||solid(x-.7*dz/len,y+.36,z+.7*dx/len)){ok=false;break}
+     h=y
    }
    if(!ok&&j>0)break;
    at=i=next
  }
- return out.set(cx(at),.01,cz(at))
+ return out.set(cx(at),tall[at]+.01,cz(at))
 }
 
 // Ground attacks. A low mist gathers where the blow is going to land, with no outline.
