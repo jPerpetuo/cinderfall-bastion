@@ -76,18 +76,8 @@ const SOLIDS=[
 const RELIEF=[[STORE,-50.1,-48.4,-11,-10.55,1.15],[HALL,36,36.46,-11.8,-9.1,1.15],[CISTERN,-39.7,-38.0,35.55,36,1.15],[STORE,-60,-59.12,4.55,5.45,2.2],[HALL,60.86,62,-14,-7.3,2.0],[HALL,43.0,44.1,-14,-12.95,2.2],[HALL,36,36.8,6.8,9.6,2.2]];
 const TANKS=[[YARD,-5.58,5.85],[YARD,5.59,-6],[YARD,-12.64,-12.31],[YARD,12.8,11.15],[STORE,-58.6,10],[STORE,-37.2,-9.6],[HALL,37.2,-7.6],[HALL,37.4,10.6],[NEST,58.8,16],[NEST,37.4,34.8],[CISTERN,-37.4,28.6],[MESS,59.9,-35.1]];
 
-// What still runs, for the ear: steam in the mains, iron under current, drives inside their casings, and the
-// fires. Kind, place, level and speed.
-export const HUMS=[
- ['flow',-59.2,5.3,2,1.0],['flow',-52.5,7.0,-6,.7,.74],['mains',-36.6,3.6,8.6,.55],
- ['flow',-47,7.0,-32.3,.9,.92],['mains',-36.6,3.8,-27.6,.6,.97],
- ['motor',46,1.5,-7,1.1],['motor',56,1.9,1.6,1.1,.86],['flow',60.9,5.4,-3,1.0,.82],['mains',36.7,1.9,8.0,.6],
- ['motor',54.6,3.4,27.2,.8,.68],['flow',59.1,6.0,25,.7,.7],
- ['flow',-59.0,8.9,25,1.0,.66],['flow',-46,8.6,35.1,.8,.8],['mains',-36.7,6.3,27.6,.5,.94],
- ['mains',59.9,1.2,-26.6,.8,.93],['mains',60.6,3.0,-31.6,.45],['flow',49,4.0,-16.6,.8,1.1],
- ['motor',-10,1.5,-10,.9,.9],['motor',10,1.5,10,.9],['motor',18,1.9,-22,.9,.78],['motor',-18,1.9,22,.9,.82],['flow',0,7.6,-32,.9,.6],
- ...SOLIDS.filter(a=>a[6]==='fire').map(([,x,z])=>['fire',x,1,z,1.2,.9+.013*(Math.abs(x*z)%17)])
-];
+// What is heard where it stands: the drums with a fire in them. Nothing else in here still works.
+export const HUMS=SOLIDS.filter(a=>a[6]==='fire').map(([,x,z])=>['fire',x,1,z,.5,.9+.013*(Math.abs(x*z)%17)]);
 export function draw(seed){
  const h=new Float32Array(W*H).fill(WALL),rooms=new Map(),doors=DOORS.map(d=>({...d})),solids=[];
  const paint=(x0,x1,z0,z1,y)=>{for(let z=Math.round(z0+H/2);z<Math.round(z1+H/2);z++)for(let x=Math.round(x0+W/2);x<Math.round(x1+W/2);x++)h[at(x,z)]=typeof y==='function'?y(x-W/2+.5,z-H/2+.5):y};
@@ -121,6 +111,16 @@ export function draw(seed){
    for(let n=0;n<q.length;n++){const i=q[n];for(const s of [1,-1,W,-W]){const j=i+s;if(o[j]&&seen[j]<0&&abs(h[i]-h[j])<=STEP){seen[j]=seen[i]+1;q.push(j)}}}
    return seen
  }
+ // Metres on foot from the open sky, for the rain. A shut door lets a little through, as if it were further.
+ function weather(){
+   const flood=map=>{
+     const seen=new Int16Array(W*H).fill(-1),q=[];
+     for(let i=0;i<W*H;i++)if(map[i]!==WALL&&abs(wx(i))<29){seen[i]=0;q.push(i)}
+     for(let n=0;n<q.length;n++){const i=q[n];for(const s of [1,-1,W,-W]){const j=i+s;if(j>=0&&j<W*H&&map[j]!==WALL&&seen[j]<0){seen[j]=seen[i]+1;q.push(j)}}}
+     return seen
+   },open=flood(h),shut=flood(bare);
+   return Int16Array.from(open,(v,i)=>v>=0?v:shut[i]>=0?shut[i]+8:60)
+ }
  // Cut the run: which rooms come first, and from which end each stage is entered.
  plan.deal=(R=Math.random)=>{
    const deal=DEALS[R()*DEALS.length|0].map(a=>R()<.5?[...a]:[...a].reverse());
@@ -133,6 +133,7 @@ export function draw(seed){
    doors.forEach((d,i)=>{d.shut=!(live.has(d.a)&&live.has(d.b));if(d.shut)for(const c of mouths[i])h[c]=WALL});
    plan.links=doors.filter(d=>!d.shut).map(d=>[d.a,d.b]);plan.home=set[0];plan.order=[set[set.length-1]];
    const [x,z,yaw]=ARRIVE[plan.home];plan.start={x,z,y:rooms.get(plan.home).y};plan.face=yaw;
+   plan.sky=weather();
    plan.reach=walkable(plan.start);plan.open=Uint8Array.from(plan.reach,v=>v>=0?1:0);
    plan.ok=set.every(k=>{const [a,b,t]=WOUNDS[k];return plan.reach[cell(a+3.2*sin(t),b+3.2*cos(t))]>=0});return plan
  };

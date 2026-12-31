@@ -55,7 +55,9 @@ module.exports=async function checkScares(){
    assert(!run(snd,5).some(r=>r.id===id),id+' went on');assert(id==='tread'||hit.n.to<after+.6,id+' was not cut short')
   }
   // A fight leaves no room for them, and one that is under way gives in.
-  const foe={x:5,y:0,z:5};assert.equal(only(run(snd,120,t=>{if(t%1.5<1/60)snd.creature('reaper','wind',foe,'sweep')})).length,0,'scared in a fight');
+  const foe={x:5,y:0,z:5},brawl=run(snd,120,t=>{if(t%1.5<1/60)snd.creature('reaper','wind',foe,'sweep')});assert.equal(only(brawl).length,0,'scared in a fight');
+  // The place itself is silent too while something hunts.
+  assert(!brawl.some(r=>['fan','gust','settle','chain','creak','howl','sheet','drag','wail','knock'].includes(r.id)),'the building spoke over a fight');
   // Between two rooms: what waits in the next one is heard before it is seen,
   // in a straight sprint as well as at a jog, and in time to be noticed.
   for(const speed of [9.35,7])  for(const [kind,from,to] of [['hound',0,62],['seer',62,0],['weaver',0,-62],['titan',-62,0]]){

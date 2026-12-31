@@ -38,7 +38,7 @@ const progress=async phase=>{
 // The sample has one map. The order of its rooms is drawn for every run.
 const plan=draw(1),level={plan};
 load(plan);survey();chart(plan);
-const snd=makeSound(boxes,false,{lean:device.handheld,wall:(x,z)=>plan.h[cell(x,z)]===WALL,place:(x,z)=>plan.rooms.get(roomAt(x,z)),hums:HUMS}),preparingAA=device.handheld?null:clarity(canvas);
+const snd=makeSound(boxes,false,{lean:device.handheld,wall:(x,z)=>plan.h[cell(x,z)]===WALL,place:(x,z)=>plan.rooms.get(roomAt(x,z)),hums:HUMS,sky:(x,z)=>plan.sky[cell(x,z)]}),preparingAA=device.handheld?null:clarity(canvas);
 await progress('FORGING STEEL');
 const m=finishes(r);sc.userData.field=m.field;
 await progress("BUILDING THE FOUNDRY");

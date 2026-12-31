@@ -71,12 +71,14 @@ function waveTest(M,scene,m,cam){
 // Every draw of the map has to be one somebody can walk: all rooms of a stage in reach of each other and
 // a wound at a fair distance. The doors are the only thing that changes, so the same few layouts return.
 function mapTest(M,plan){
- const {cell}=M.atlas,seen=new Set();
+ const {cell,W,H}=M.atlas,seen=new Set();
  for(let k=0;k<400;k++){
    const r=M.atlas.rng(k*7+1);for(let i=0;i<9;i++)r();plan.deal(r);
    for(let i=0;i<4;i++){
      plan.turn(i);const id=plan.stages[i].join('-');if(seen.has(id))continue;seen.add(id);
      assert(plan.ok,'no way through '+id);
+     // The rain is at its nearest under the open sky, and further with every step inside.
+     for(let c=0;c<W*H;c++)if(plan.open[c]){const x=c%W-W/2+.5,d=plan.sky[c];assert(Math.abs(x)<29?d===0:d>0,'sky '+x+' '+d);if(d>1&&plan.live.has(0))assert([1,-1,W,-W].some(k=>plan.sky[c+k]<d),'no way out of the rain at '+c)}
      const a=plan.alcove(plan.order[0]),far=plan.reach[cell(a.x+3.2*Math.sin(a.yaw),a.z+3.2*Math.cos(a.yaw))];
      assert(far>20&&far<260,id+' is '+far+' steps long')
    }
