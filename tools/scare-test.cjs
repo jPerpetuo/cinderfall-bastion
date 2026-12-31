@@ -40,7 +40,7 @@ module.exports=async function checkScares(){
   const only=list=>list.filter(r=>scares.includes(r.id)),begins=list=>only(list).filter((r,i,a)=>!i||r.t-a[i-1].t>(r.id==='above'&&a[i-1].id==='above'?6:3));
   // Standing in an empty room: now and then, never two in a hurry, never in plain view, and each one gets its turn.
   let snd=open();const idle=run(snd,600),first=begins(idle);
-  assert(first.length>=20&&first.length<=43,'scares in ten minutes '+first.length);assert(first[0].t>10,'too early');
+  assert(first.length>=11&&first.length<=24,'scares in ten minutes '+first.length);assert(first[0].t>10,'too early');
   for(let i=1;i<first.length;i++)assert(first[i].t-first[i-1].t>10,'too close');
   // The last step overhead is followed by silence, not by the next scare.
   only(idle).forEach((r,i,a)=>{if(i&&r.id!==a[i-1].id)assert(r.t-a[i-1].t>5,a[i-1].id+' ran into '+r.id)});
@@ -57,7 +57,7 @@ module.exports=async function checkScares(){
   // A fight leaves no room for them, and one that is under way gives in.
   const foe={x:5,y:0,z:5},brawl=run(snd,120,t=>{if(t%1.5<1/60)snd.creature('reaper','wind',foe,'sweep')});assert.equal(only(brawl).length,0,'scared in a fight');
   // The place itself is silent too while something hunts.
-  assert(!brawl.some(r=>['fan','gust','settle','chain','creak','howl','sheet','drag','wail','knock'].includes(r.id)),'the building spoke over a fight');
+  assert(!brawl.some(r=>['fan','groan','door','settle','chain','creak','drag','wail','knock'].includes(r.id)),'the building spoke over a fight');
   // Between two rooms: what waits in the next one is heard before it is seen,
   // in a straight sprint as well as at a jog, and in time to be noticed.
   for(const speed of [9.35,7])  for(const [kind,from,to] of [['hound',0,62],['seer',62,0],['weaver',0,-62],['titan',-62,0]]){

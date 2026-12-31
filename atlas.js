@@ -77,7 +77,7 @@ const RELIEF=[[STORE,-50.1,-48.4,-11,-10.55,1.15],[HALL,36,36.46,-11.8,-9.1,1.15
 const TANKS=[[YARD,-5.58,5.85],[YARD,5.59,-6],[YARD,-12.64,-12.31],[YARD,12.8,11.15],[STORE,-58.6,10],[STORE,-37.2,-9.6],[HALL,37.2,-7.6],[HALL,37.4,10.6],[NEST,58.8,16],[NEST,37.4,34.8],[CISTERN,-37.4,28.6],[MESS,59.9,-35.1]];
 
 // What is heard where it stands: the drums with a fire in them. Nothing else in here still works.
-export const HUMS=SOLIDS.filter(a=>a[6]==='fire').map(([,x,z])=>['fire',x,1,z,.5,.9+.013*(Math.abs(x*z)%17)]);
+export const HUMS=SOLIDS.filter(a=>a[6]==='fire').map(([,x,z])=>['fire',x,1,z,.3,.9+.013*(Math.abs(x*z)%17)]);
 export function draw(seed){
  const h=new Float32Array(W*H).fill(WALL),rooms=new Map(),doors=DOORS.map(d=>({...d})),solids=[];
  const paint=(x0,x1,z0,z1,y)=>{for(let z=Math.round(z0+H/2);z<Math.round(z1+H/2);z++)for(let x=Math.round(x0+W/2);x<Math.round(x1+W/2);x++)h[at(x,z)]=typeof y==='function'?y(x-W/2+.5,z-H/2+.5):y};
