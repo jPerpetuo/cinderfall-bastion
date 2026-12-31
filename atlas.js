@@ -45,6 +45,9 @@ const ROOMS=DRAWN.map(r=>{
  if(r.pit){const [a,b]=spread(r.k,r.pit.x0,r.pit.x1,r.z,0),[c,d]=spread(r.k,r.pit.z0,r.pit.z1,r.x,1);o.pit={...r.pit,x0:a,x1:b,z0:c,z1:d}}
  return o
 });
+// For whatever is built around the yard: does this patch of ground lie under a closed room? The rooms were
+// widened after the skyline was drawn, and the feet of its towers stood in the middle of them.
+export const indoors=(x0,x1,z0,z1)=>ROOMS.some(r=>r.head&&x1>r.x-r.hx-1&&x0<r.x+r.hx+1&&z1>r.z-r.hz-1&&z0<r.z+r.hz+1);
 // x0..z1 is the opening cut through the wall. `top` is the lintel. A ramp fills the last six metres of the
 // lower room and ends at the sill.
 const GAPS=[

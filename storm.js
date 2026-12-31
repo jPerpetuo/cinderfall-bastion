@@ -374,8 +374,8 @@ function dress(scene,m,cam,rnd,clock){
    mark(m.soot,x+.36,y+.019,z+.08,a,4.75*w,3.99*w)
  }
  // Cabinet transfer decals adhere to the flat printed identification plates.
- for(let [x,z,sign] of [[-10,10,1],[10,-10,-1],[-10,-10,1],[62,8,-1],[-62,-8,1]]){
-   const w=Math.abs(x)>20?1.95:2.1;
+ for(let [x,z,sign] of [[-10,10,1],[10,-10,-1],[-10,-10,1]]){
+   const w=2.1;
    mark(spray,x+sign*(w+.008),.96,z-.103,sign*Math.PI/2,1.71,1.03,true)
  }
  for(let [mat,list] of decals){

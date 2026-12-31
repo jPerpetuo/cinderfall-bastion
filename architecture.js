@@ -33,7 +33,7 @@ function decode([count,text],palette){
  const g=new T.BufferGeometry();
  for(const [id,a,n] of [['position',pos,3],['normal',norm,3],['uv',uv,2],['color',color,3],['finish',paint,4]])
    g.setAttribute(id,new T.BufferAttribute(a,n,id==='normal'));
- g.setIndex(new T.BufferAttribute(idx,1));g.computeBoundingSphere();
+ g.setIndex(new T.BufferAttribute(idx,1));g.computeBoundingBox();g.computeBoundingSphere();
  return g
 }
 
@@ -132,7 +132,7 @@ export function castings(m){
  return {mat,all:bastion.lamps,lamps:bastion.lamps.filter(([x])=>Math.abs(x)<31),get:name=>bastion.kit[name].map(data=>decode(data,palette))}
 }
 export function architecture(scene,m,camera,stage=around){
- const practical=scene.userData.lamps,fixtures=[],tint=new T.Color();
+ const practical=scene.userData.lamps,fixtures=[],tint=new T.Color(),wide=new T.Box3(),part=new T.Box3();
  const palette=bastion.palette.map(([,hex,mt,r,l])=>[new T.Color('#'+hex),mt,r,l]),kits=new Map(),draws=new Map();
  const mat=steel(m);
  for(const [name,parts] of Object.entries(bastion.kit)){
@@ -144,9 +144,13 @@ export function architecture(scene,m,camera,stage=around){
    const [district,name,x,y,z,angle,sx,sy,sz,variant,pitch]=row;
    const xf=new T.Matrix4().makeRotationFromEuler(new T.Euler(pitch,angle,0,'YXZ'));
    xf.scale(new T.Vector3(sx,sy,sz));
-   // Keep older baked stages clear of both southern access ramps.
-   const setback=name==='Venting spire'&&Math.abs(x)===28&&z>25;
-   xf.setPosition(setback?Math.sign(x)*33.9:x,y,z);
+   xf.setPosition(x,y,z);
+   // The spires in the corners stay inside the wall between the yard and the closed rooms.
+   if(name==='Venting spire'&&Math.abs(x)>=28&&Math.abs(z)<45){
+     // The narrow castings of a spire reach further out than its body.
+     wide.makeEmpty();for(const g of kits.get(name))wide.union(part.copy(g.boundingBox).applyMatrix4(xf));
+     const out=(x>0?wide.max.x:-wide.min.x)-Math.abs(x);xf.setPosition(Math.sign(x)*Math.min(Math.abs(x)===28?33.9:Math.abs(x),35.8-out),y,z)
+   }
    kits.get(name).forEach((geometry,level)=>{
      const bin=level===0?'':Math.floor(x/24)+','+Math.floor(z/24);
      const key=district+':'+name+':'+level+':'+bin;

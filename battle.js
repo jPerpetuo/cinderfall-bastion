@@ -181,7 +181,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end,level){
   if(flying){pos.y=at.y+.3;vertical(pos,2.2,body,rig.height)}
   let shade=new T.Mesh(shadowGeo,mat.shadow);shade.rotation.x=-PI/2;scene.add(rig.root,shade);
   const hp=(boss?3320:flying?480:hound?535:weaver?755:670)*([.82,1,1.16][skill])*power;
-  let e={rig,code,guards:false,lost:0,waiting:false,shade,pos,kind,pose:{floor},entry:{age:0,speed:0,attack:0,dead:0,hurt:0,foot:1.27,stepLength:stride,strideDistance:.51,floor:()=>e.home.y},body,stride,hound,weaver,arrival:GATE[kind].walk[1],veiled:true,cue:0,home:pos.clone(),guard:false,open:false,stagger:0,poise:0,recovery:0,armorDelay:0,action:'',turns:0,ranged:0,strideDistance:.51,foot:1.27,breath:2.2,pain:0,nav:0,
+  let e={rig,code,guards:false,lost:0,waiting:false,shade,pos,kind,pose:{floor},entry:{age:0,speed:0,attack:0,dead:0,hurt:0,foot:1.27,stepLength:stride,strideDistance:.51,floor:()=>e.home.y},body,stride,hound,weaver,arrival:GATE[kind].walk[1],veiled:true,cue:0,home:pos.clone(),guard:false,open:false,stagger:0,poise:0,recovery:0,armorDelay:0,action:'',turns:0,ranged:R()*8|0,past:'',strideDistance:.51,foot:1.27,breath:2.2,pain:0,nav:0,
     head:new V(),origin:new V(),target:new V(),waypoint:new V(),flying,boss,hp,max:hp,seed:R()*9,attack:0,stun:0,vy:0,age:0,hurt:0,dead:0,speed:0,delay:flying?.9:boss?.7:.55,side:R()<.5?-1:1,jump:0,center:new V(),weak:new V(),wind:.86,spring:0,beat:0};
   e.hand=REACH[kind]&&rig.root.getObjectByName(REACH[kind][0]);
   e.tip=new T.Vector2();e.tipV=new T.Vector2();rig.root.rotation.order='YXZ';
@@ -588,7 +588,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end,level){
     e.attack=0;e.delay=time+.36;e.poise=0;e.armorDelay=2.2;e.recovery=.2;voice(e,'stagger')
  }
  function beginMove(e,name,heading,d){
-    let [lead,fraction]=(e.boss?heavy:actions)[name];e.action=name;e.attack=.0001;e.turns++;e.wind=lead/fraction;
+    let [lead,fraction]=(e.boss?heavy:actions)[name];e.action=name;e.attack=.0001;e.turns++;e.wind=lead/fraction;if(name!=='guard')e.past=name;if(!e.boss)lately[name]={t:s.t,e};
     e.lockAngle=heading;e.guard=name==='guard';e.didStrike=false;e.origin.copy(e.pos);
     voice(e,e.guard?'guard':'wind');
     // Commit the feet short of the victim. The claws and chest lead the
@@ -615,6 +615,9 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end,level){
    for(const o of enemies)if(o!==e&&!o.dead&&o.attack>0&&!o.boss&&o.action!=='guard'&&afar(o,o.action)===far)busy++;
    return busy<(far?1:(s.stage>=3?3:2)+(d<3?1:0))
  }
+ // What one of a pack has just done, the others do not repeat right after it: they come on, or strike another way.
+ const lately={},ECHO=3.4;
+ const echo=(e,name)=>{const l=lately[name];return !!l&&l.e!==e&&s.t>=l.t&&s.t-l.t<ECHO&&enemies.includes(l.e)};
  function choose(e,d,Y){
    if(e.weaver){
      const open=!underpass(e.pos.x,e.pos.z)&&!underpass(s.p.x,s.p.z);
@@ -624,8 +627,9 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end,level){
    }
    if(e.hound){
      if(d<3.19&&abs(Y)<2.42)return 'sweep';
-     if(d<12.8&&!underpass(e.pos.x,e.pos.z)&&!underpass(s.p.x,s.p.z)&&e.turns%2===0)return 'leap';
-     return d>4.6?'charge':''
+     const leap=d<12.8&&!underpass(e.pos.x,e.pos.z)&&!underpass(s.p.x,s.p.z)&&!echo(e,'leap');
+     if(leap&&e.turns%2===0)return 'leap';
+     return d<=4.6?'':!echo(e,'charge')?'charge':leap?'leap':''
    }
    if(e.flying){
      // The chasing look is its bread and butter. In between comes one of the two that cut the deck,
@@ -642,12 +646,15 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end,level){
    const canLeap=d<12.5&&!underpass(e.pos.x,e.pos.z)&&!underpass(s.p.x,s.p.z);
    if(canLeap&&Y>1.38)return 'leap';
    if(d>=5.6&&d<15.2){
-     const move=midRange[e.ranged++%midRange.length];
-     if(move==='leap'&&!canLeap)return 'charge';
-     if(move.startsWith('cut')&&abs(Y)>1.08)return canLeap?'leap':'charge';
-     return move
+     for(let i=0;i<4;i++){
+       let move=midRange[e.ranged++%midRange.length];
+       if(move==='leap'&&!canLeap)move='charge';
+       if(move.startsWith('cut')&&abs(Y)>1.08)move=canLeap?'leap':'charge';
+       if(!echo(e,move)&&(i===3||move!==e.past))return move
+     }
+     return ''
    }
-   if(d>=15.2&&d<19.5)return 'charge';
+   if(d>=15.2&&d<19.5&&e.past!=='charge'&&!echo(e,'charge'))return 'charge';
    return ''
  }
  function resolve(e,d,Y,angle){

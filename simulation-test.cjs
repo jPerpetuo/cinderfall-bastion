@@ -115,7 +115,7 @@ function runTest(M,w){
  for(const seed of [74,512,33,7]){
    reseed(seed);g.reset(1);robot.reset();let r;
    for(let k=0;k<120;k++){
-     r=robot.play(4);for(const e of g.enemies)roster.add(e.kind);for(const o of s.signs)organs.add(o.id);
+     r=robot.play(4);for(const e of g.enemies)roster.add(e.kind);assert(g.enemies.filter(e=>!e.dead&&e.code==='s').length<2,'two Seers at once');for(const o of s.signs)organs.add(o.id);
      assert(s.alive);assert(!g.supplies.some(a=>a.type==='health'));if(r.map>1)break
    }
    const log=g.run.r.log.map(l=>l[1]),gains=log.filter(l=>l==='gain').length;

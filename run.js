@@ -16,7 +16,9 @@ import {GAINS} from 'gains';
 const HIGH=1.46;
 const V=T.Vector3,{min,max,abs,sin,cos,hypot,PI}=Math,R=Math.random;
 const STAGES=3,RIBS=8;
-const COST={h:3,s:3,m:4,w:4,t:12},CAP=[9,11,13,16],NEED=[20,26,32],BODIES=16;
+const COST={h:3,s:5,m:4,w:4,t:12},CAP=[9,11,13,16],NEED=[20,26,32],BODIES=16;
+// A pack of one kind strikes in one way. Each kind has its number, and a Seer comes alone, with a pause after it.
+const MOST=[{m:2,h:2},{m:2,h:2,w:1,s:1},{m:2,h:2,w:2,s:1},{m:3,h:2,w:2,s:1}],PAUSE=24;
 const MIX=[['m','h','h','m'],['m','h','s','w','h'],['m','h','s','w','m'],['m','h','s','w']];
 
 // Eight ribs, four on each side, that lock over the heart. Each one hangs from its own root.
@@ -34,9 +36,9 @@ export function makeRun(s,{scene,mat,enemies,level,spawn,remove,drop,fx,snd,weig
  const heart=heartMesh(mat),{cage,ribs}=cageMesh(mat),organs={};scene.add(heart.mesh,cage);
  for(const {id} of GAINS){organs[id]=organ(id,mat);scene.add(organs[id].mesh)}
  const r={map:0,closed:0,total:0,phase:'idle',clock:0,wait:0,used:new Set(),seen:new Set(),here:0,spot:null,gate:null,offer:null,choice:null,
-   left:0,started:false,next:0,calls:0,age:0,hunt:0,out:0,last:false,beat:0,boss:null,bare:0,path:60,calm:1,meet:0,ahead:false,look:null,next:null,through:0,log:[]};
+   left:0,started:false,next:0,calls:0,age:0,hunt:0,out:0,last:false,beat:0,boss:null,bare:0,seer:-99,sent:'',path:60,calm:1,meet:0,ahead:false,look:null,next:null,through:0,log:[]};
  const eye=new V(),spot=new V(),away=new V();let plan=null,think=0,load=0,bodies=0,guards=0,held=0;
- const alive=()=>{load=bodies=guards=held=0;for(const e of enemies)if(!e.dead){load+=COST[e.code];bodies++;if(e.guards){guards++;held+=COST[e.code]*min(1,e.hp/e.max)}}};
+ const alive=()=>{load=bodies=guards=held=0;for(const e of enemies)if(!e.dead){load+=COST[e.code];bodies++;if(e.code==='s')r.seer=r.clock;if(e.guards){guards++;held+=COST[e.code]*min(1,e.hp/e.max)}}};
  const cap=()=>CAP[min(3,r.closed)]+2*(r.map-1)+(r.phase==='guard'||r.phase==='heart'?min(3,Math.floor(r.age/45)):0);
 
  // A tile where a body fits: flat, clear, away from everyone else.
@@ -55,7 +57,7 @@ export function makeRun(s,{scene,mat,enemies,level,spawn,remove,drop,fx,snd,weig
  }
  const strength=()=>1+.06*r.total;
  // Counted at once: a hunter and a guard can be due in the same moment.
- const send=(code,at)=>{load+=COST[code];bodies++;return spawn(code,at,strength())};
+ const send=(code,at)=>{load+=COST[code];bodies++;r.sent=code;return spawn(code,at,strength())};
  // How far in front of the eyes a place is: 1 ahead, 0 beside, -1 behind. In a fight nothing opens at the back.
  const ahead=(x,z)=>{x-=s.p.x;z-=s.p.z;return -(x*sin(s.yaw)+z*cos(s.yaw))/(hypot(x,z)||1)};
  const pressed=(reach=18)=>enemies.reduce((n,e)=>n+(!e.dead&&!e.veiled&&hypot(e.pos.x-s.p.x,e.pos.z-s.p.z)<reach),0);
@@ -79,8 +81,9 @@ export function makeRun(s,{scene,mat,enemies,level,spawn,remove,drop,fx,snd,weig
    send(code,at).guards=true;r.left-=COST[code];r.log.push([Math.round(s.elapsed),'met',code]);return true
  }
  function kindFor(limit){
-   const seers=enemies.filter(e=>!e.dead&&e.code==='s').length,list=MIX[min(3,r.closed)].filter(c=>COST[c]<=limit&&(c!=='s'||seers<2));
-   return list[R()*list.length|0]
+   const n={},k=min(3,r.closed);for(const e of enemies)if(!e.dead)n[e.code]=(n[e.code]||0)+1;
+   const list=MIX[k].filter(c=>COST[c]<=limit&&(n[c]||0)<MOST[k][c]&&(c!=='s'||r.clock-r.seer>PAUSE)),other=list.filter(c=>c!==r.sent&&!n[c]),from=other.length?other:list;
+   return from[R()*from.length|0]
  }
  function hunt(){
    const mine=load-(guards?enemies.reduce((n,e)=>n+(!e.dead&&e.guards?COST[e.code]:0),0):0),room=min(cap()-load,max(4,cap()*.45)-mine);
@@ -148,8 +151,8 @@ export function makeRun(s,{scene,mat,enemies,level,spawn,remove,drop,fx,snd,weig
      else if(e==='end'){s.finish=null;s.inv=max(s.inv,.7);rip.hide()}
    }
  }
- // Through the wound on foot. The palm goes first, then the shoulder. The next place is built in the
- // picture where the flesh covers the visor, and it stays covered until that place has been drawn.
+ // Through the wound on foot, at the pace he came with. The next place is built in the picture where the
+ // opening fills the visor, and its likeness stays before the eyes until that place has been drawn.
  function cross(){
    const g=r.gate,yaw=Math.atan2(sin(g.mouth.w),cos(g.mouth.w));r.phase='leave';s.inv=9;s.prompt=null;
    s.finish={cross:true,t:0,after:-1,drawn:0,x0:s.p.x,z0:s.p.z,yaw0:s.yaw,turn:Math.atan2(sin(yaw-s.yaw),cos(yaw-s.yaw)),pitch0:s.pitch,gx:g.at.x,gz:g.at.z,wx:sin(yaw),wz:cos(yaw),hands:null,stow:0,strain:null,zoom:0}
@@ -158,21 +161,18 @@ export function makeRun(s,{scene,mat,enemies,level,spawn,remove,drop,fx,snd,weig
    f.t+=dt;s.inv=max(s.inv,.6);s.v.set(0,0,0);const smooth=(a,b,t)=>{const x=max(0,min(1,(t-a)/(b-a)));return x*x*(3-2*x)};
    if(f.after>=0&&++f.drawn>2)f.after+=dt;
    if(f.after<0){
-     // Up to the skin, a breath, and in.
-     const a=smooth(0,PASS.touch,f.t),b=smooth(PASS.go-.06,PASS.cover+.04,f.t),far=mix_(mix_(0,1,a),1,0),d=mix_(1.02,.10,b*b);
-     s.p.x=mix_(f.x0,f.gx+f.wx*1.02,far)+f.wx*(d-1.02);s.p.z=mix_(f.z0,f.gz+f.wz*1.02,far)+f.wz*(d-1.02);
-     s.yaw=f.yaw0+f.turn*a;s.pitch=mix_(f.pitch0,.03,a)
+     // The eye stops short of the skin: a step more and it would look at the wall behind the wound.
+     const a=min(1,f.t/PASS.cover),turn=smooth(0,PASS.cover,f.t);
+     s.p.x=mix_(f.x0,f.gx+f.wx*.46,a);s.p.z=mix_(f.z0,f.gz+f.wz*.46,a);
+     s.yaw=f.yaw0+f.turn*turn;s.pitch=mix_(f.pitch0,.03,turn)
    }else{
-     const k=1-(1-min(1,f.after/.95))**2.2;s.p.x=plan.start.x+f.bx*1.05*(1-k);s.p.z=plan.start.z+f.bz*1.05*(1-k);s.pitch=.03*(1-k)
+     const k=1-(1-min(1,f.after/PASS.end))**1.7;s.p.x=plan.start.x+f.bx*1.25*(1-k);s.p.z=plan.start.z+f.bz*1.25*(1-k);s.pitch=.03*(1-k)
    }
    const o=pass.step(f.t,dt,f.after,r.view,cam);f.hands=o.hands;f.stow=o.stow;f.strain=o.strain;f.zoom=f.after<0?-9*o.strain.k:-5*o.strain.k;
    if(o.strain.k>.05)weight.hum(.16+.30*o.strain.k);
    for(const e of o.events){
-     if(e==='touch'){
-       const g=r.gate,h=new V(.16,-.03,-1).applyQuaternion(cam.quaternion).multiplyScalar(1.0).add(cam.position);g.root.worldToLocal(h);g.u.touch.value.set(h.x,h.y,0,1);
-       snd.play('stab',null,{tune:.62,gain:.55});weight.jar(.25)
-     }else if(e==='edge'){snd.play('rip',null,{tune:.78,gain:.6});weight.jar(.35);const v=r.gate.u.touch.value;v.z=0;v.w=.8}
-     else if(e==='cover'){enter(r.next.n,r.next.fresh);f.after=0;f.drawn=0;f.bx=sin(plan.face);f.bz=cos(plan.face);s.finish=f;s.p.x+=f.bx*1.05;s.p.z+=f.bz*1.05;s.inv=3}
+     if(e==='edge'){snd.play('gib',null,{tune:.70,gain:.55});weight.jar(.30);smear(5,.62);s.soak=max(s.soak||0,.5)}
+     else if(e==='cover'){enter(r.next.n,r.next.fresh);f.after=0;f.drawn=0;f.bx=sin(plan.face);f.bz=cos(plan.face);s.finish=f;s.p.x+=f.bx*1.25;s.p.z+=f.bz*1.25;s.inv=3}
    }
    if(f.after>PASS.end){pass.hide();s.finish=null;s.inv=max(s.inv,1);s.p.x=plan.start.x;s.p.z=plan.start.z}
  }

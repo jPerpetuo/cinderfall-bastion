@@ -54,7 +54,8 @@ async function main(){
     await say('heart',"view.until('heart',240)");await say('look','view.look()');await shot('heart');
     await say('tear',"view.until('tear',60)");for(const t of [.9,.9,.8])await say('tearing','view.step('+t+')');await shot('tear');
     await say('organs',"view.until('pick',30)");await say('wait','view.step(1.4)');await say('look','view.look()');await shot('organs');
-    await say('open',"view.until('open',60)");await say('portal','view.step(3)');await say('look','view.look()');await shot('portal');
+    // Step back first: whoever stands at the wound when it opens walks right through.
+    await say('open',"view.until('open',60)");await say('back','view.look()');await say('portal','view.step(3)');await say('look','view.look()');await shot('portal');
     await say('through',"view.until('leave',60)");for(const t of [.5,.5])await say('passage','view.step('+t+')');await say('next room',"view.until('rest',20)");await say('picture','view.picture()');await shot('next');
     if(errors.length)throw Error('Errors in the browser: '+errors.length);
     console.log('One rift from door to door in Chrome, no errors')

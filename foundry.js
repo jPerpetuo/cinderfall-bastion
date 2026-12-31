@@ -2,6 +2,7 @@
 // is batched by finish; the crane joints remain separately articulated.
 import * as T from 'three';
 import {agedMetal} from 'terrain';
+import {indoors} from 'atlas';
 
 const PI=Math.PI, TAU=PI*2, {sin,cos,hypot}=Math;
 const vec=(x,y,z)=>new T.Vector3(x,y,z);
@@ -592,9 +593,11 @@ function chain(a,b,t){
       const x=j*8.45+rng()*5,z=(l%2&&Math.abs(x)<29?-88:-46)-rng()*29,h=22+rng()*28;
       if(l===0&&Math.abs(x)<10)continue;
       const w=4.2+rng()*5.4;
-      box('dark',x,h/2,z,w,h,6,.31,1.21);
+      // Over a closed room only the part above its roof is built. The walls of the yard hide where it ends.
+      vv.set(x,0,z).applyMatrix4(xf);const [u,v]=l%2?[4,w/2+1]:[w/2+1,4],low=indoors(vv.x-u,vv.x+u,vv.z-v,vv.z+v)?15.6:0;
+      box('dark',x,(h+low)/2,z,w,h-low,6,.31,1.21);
       for(let j=0;j<4;j++){
-        const y=h-2.61-4.75*j;
+        const y=Math.max(h-2.61-4.75*j,low&&low+.4);
         box('steel',x,y,z,w+1.23,.68,7.14,.37);
         if(rng()>.56&&j===2)for(let i=-3;i<=-2;i++)card('lamp',x+w*i/9,y-.67,z+3.03,.54,.31,[.30,.075,.022]);
       }
