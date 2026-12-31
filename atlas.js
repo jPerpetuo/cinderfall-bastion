@@ -76,6 +76,18 @@ const SOLIDS=[
 const RELIEF=[[STORE,-50.1,-48.4,-11,-10.55,1.15],[HALL,36,36.46,-11.8,-9.1,1.15],[CISTERN,-39.7,-38.0,35.55,36,1.15],[STORE,-60,-59.12,4.55,5.45,2.2],[HALL,60.86,62,-14,-7.3,2.0],[HALL,43.0,44.1,-14,-12.95,2.2],[HALL,36,36.8,6.8,9.6,2.2]];
 const TANKS=[[YARD,-5.58,5.85],[YARD,5.59,-6],[YARD,-12.64,-12.31],[YARD,12.8,11.15],[STORE,-58.6,10],[STORE,-37.2,-9.6],[HALL,37.2,-7.6],[HALL,37.4,10.6],[NEST,58.8,16],[NEST,37.4,34.8],[CISTERN,-37.4,28.6],[MESS,59.9,-35.1]];
 
+// What still runs, for the ear: steam in the mains, iron under current, drives inside their casings, and the
+// fires. Kind, place, level and speed.
+export const HUMS=[
+ ['flow',-59.2,5.3,2,1.0],['flow',-52.5,7.0,-6,.7,.74],['mains',-36.6,3.6,8.6,.55],
+ ['flow',-47,7.0,-32.3,.9,.92],['mains',-36.6,3.8,-27.6,.6,.97],
+ ['motor',46,1.5,-7,1.1],['motor',56,1.9,1.6,1.1,.86],['flow',60.9,5.4,-3,1.0,.82],['mains',36.7,1.9,8.0,.6],
+ ['motor',54.6,3.4,27.2,.8,.68],['flow',59.1,6.0,25,.7,.7],
+ ['flow',-59.0,8.9,25,1.0,.66],['flow',-46,8.6,35.1,.8,.8],['mains',-36.7,6.3,27.6,.5,.94],
+ ['mains',59.9,1.2,-26.6,.8,.93],['mains',60.6,3.0,-31.6,.45],['flow',49,4.0,-16.6,.8,1.1],
+ ['motor',-10,1.5,-10,.9,.9],['motor',10,1.5,10,.9],['motor',18,1.9,-22,.9,.78],['motor',-18,1.9,22,.9,.82],['flow',0,7.6,-32,.9,.6],
+ ...SOLIDS.filter(a=>a[6]==='fire').map(([,x,z])=>['fire',x,1,z,1.2,.9+.013*(Math.abs(x*z)%17)])
+];
 export function draw(seed){
  const h=new Float32Array(W*H).fill(WALL),rooms=new Map(),doors=DOORS.map(d=>({...d})),solids=[];
  const paint=(x0,x1,z0,z1,y)=>{for(let z=Math.round(z0+H/2);z<Math.round(z1+H/2);z++)for(let x=Math.round(x0+W/2);x<Math.round(x1+W/2);x++)h[at(x,z)]=typeof y==='function'?y(x-W/2+.5,z-H/2+.5):y};

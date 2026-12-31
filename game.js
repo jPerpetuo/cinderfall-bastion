@@ -8,7 +8,7 @@ import {clarity} from 'clarity';
 import * as T from 'three';
 import {makeWeapons} from 'weapons';
 import {makeFoundry} from 'foundry';
-import {draw,cell,rng,WALL,YARD} from 'atlas';
+import {draw,cell,rng,roomAt,HUMS,WALL,YARD} from 'atlas';
 import {load,bar,solid} from 'collision';
 import {bake} from 'bounce';
 import {makeRip} from 'heart';
@@ -38,7 +38,7 @@ const progress=async phase=>{
 // The sample has one map. The order of its rooms is drawn for every run.
 const plan=draw(1),level={plan};
 load(plan);survey();chart(plan);
-const snd=makeSound(boxes,false,{lean:device.handheld,wall:(x,z)=>plan.h[cell(x,z)]===WALL}),preparingAA=device.handheld?null:clarity(canvas);
+const snd=makeSound(boxes,false,{lean:device.handheld,wall:(x,z)=>plan.h[cell(x,z)]===WALL,place:(x,z)=>plan.rooms.get(roomAt(x,z)),hums:HUMS}),preparingAA=device.handheld?null:clarity(canvas);
 await progress('FORGING STEEL');
 const m=finishes(r);sc.userData.field=m.field;
 await progress("BUILDING THE FOUNDRY");

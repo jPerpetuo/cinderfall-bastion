@@ -19,9 +19,11 @@ module.exports=async function checkScares(){
  Object.defineProperty(globalThis,'AudioBuffer',{value:Sound,configurable:true,writable:true});
  Object.defineProperty(globalThis,'Worker',{value:undefined,configurable:true,writable:true});
  try{
-  const scares=['tread','nape','vent','hiss','ram','claw','cutoff','radio','loose'],name=n=>n.buffer.name?.split('~')[0];
+  const scares=['tread','nape','vent','hiss','ram','claw','cutoff','radio','loose','above'],name=n=>n.buffer.name?.split('~')[0];
   const cam={position:{x:0,y:1.64,z:0},quaternion:{x:0,y:0,z:0,w:1}};let yaw=0;
-  function open(air=.7){running.clear();started.length=0;const snd=makeSound([]);snd.mix(.8,air);snd.volume(.78);snd.start();snd.pause(false);return snd}
+  // A closed room with a floor above it, or the open yard.
+  let indoors=true;const place=()=>indoors?{theme:'store',y:0,head:8.2}:{theme:'yard',y:0,head:0};
+  function open(air=.7){running.clear();started.length=0;const snd=makeSound([],false,{place});snd.mix(.8,air);snd.volume(.78);snd.start();snd.pause(false);return snd}
   // Plays on, and returns what began: its name, when, and how far off the view it stood in degrees.
   function run(snd,seconds,each=()=>{}){
    const out=[];
@@ -29,19 +31,23 @@ module.exports=async function checkScares(){
     each(i/60);cam.quaternion.y=Math.sin(yaw/2);cam.quaternion.w=Math.cos(yaw/2);started.length=0;snd.listener(cam,1/60);
     for(const n of started){
      const e=[...snd.emitters].find(e=>e.source===n),x=e?e.point.x-cam.position.x:0,z=e?e.point.z-cam.position.z:0;
-     out.push({id:name(n),n,t:clock,off:e?Math.abs(Math.acos(Math.max(-1,Math.min(1,(-x*Math.sin(yaw)-z*Math.cos(yaw))/(Math.hypot(x,z)||1)))))*180/Math.PI:0})
+     out.push({id:name(n),n,t:clock,up:e?e.point.y:0,off:e?Math.abs(Math.acos(Math.max(-1,Math.min(1,(-x*Math.sin(yaw)-z*Math.cos(yaw))/(Math.hypot(x,z)||1)))))*180/Math.PI:0})
     }
     clock+=1/60;for(const n of running)if(clock>=n.to){running.delete(n);n.onended?.()}
    }
    return out
   }
-  const only=list=>list.filter(r=>scares.includes(r.id)),begins=list=>only(list).filter((r,i,a)=>!i||r.t-a[i-1].t>3);
+  const only=list=>list.filter(r=>scares.includes(r.id)),begins=list=>only(list).filter((r,i,a)=>!i||r.t-a[i-1].t>(r.id==='above'&&a[i-1].id==='above'?6:3));
   // Standing in an empty room: now and then, never two in a hurry, never in plain view, and each one gets its turn.
   let snd=open();const idle=run(snd,600),first=begins(idle);
   assert(first.length>=20&&first.length<=43,'scares in ten minutes '+first.length);assert(first[0].t>10,'too early');
   for(let i=1;i<first.length;i++)assert(first[i].t-first[i-1].t>10,'too close');
-  for(const r of first)assert(r.off>45,r.id+' began in view at '+r.off);
+  // The last step overhead is followed by silence, not by the next scare.
+  only(idle).forEach((r,i,a)=>{if(i&&r.id!==a[i-1].id)assert(r.t-a[i-1].t>5,a[i-1].id+' ran into '+r.id)});
+  for(const r of first)if(r.id==='above')assert(r.up>8.2,'a step below the ceiling');else assert(r.off>45,r.id+' began in view at '+r.off);
   for(const id of scares)assert(idle.some(r=>r.id===id),'never heard '+id);
+  // Nobody walks over the open yard.
+  indoors=false;snd=open();assert(!run(snd,400).some(r=>r.id==='above'),'steps in the sky');indoors=true;snd=open();
   // Whoever turns round finds nothing, and hears nothing more.
   for(const id of ['tread','nape','claw']){
    let hit=null;for(let i=0;i<90000&&!hit;i++)hit=run(snd,1/60).find(r=>r.id===id);assert(hit,id);
