@@ -149,7 +149,7 @@ export function draw(seed){
  for(const [x,z,w,d,top,type] of GROUND)stand(YARD,{x,z,w,d,top,type},0,0);
 
  // ---- The islands -----------------------------------------------------------------------------------------
- const tempers=Object.keys(TEMPERS).sort(()=>R()-.5);
+ const tempers=Object.keys(TEMPERS);for(let i=tempers.length-1;i>0;i--){const j=R()*(i+1)|0;[tempers[i],tempers[j]]=[tempers[j],tempers[i]]}
  SLOTS.forEach((slot,n)=>{
    let o=null;for(let i=0;i<900&&!o;i++)o=grow(R,slot,i<600?4+(R()*3|0):4,tempers[i%90<60?n:(n+i)%4],taken);
    if(!o)throw Error('No island for seed '+seed);

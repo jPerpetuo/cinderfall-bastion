@@ -126,7 +126,7 @@ export function furnish(kit){
     for(let i=0;i<(low?1:2);i++){const a=at(swing(len*.7),1+span*2*R()*.8,top-.5),b=at(swing(len*.7),1+span*2*R()*.8,top-.5);sag(a,b,.5+.7*R(),.024);const c=at(swing(len*.6),2+span*R(),top-.4);sag(c,[c[0]+swing(.8),max(level(c[0],c[2])+2.9,top-2.8),c[2]+swing(.8)],-.2,.024);torn(c[0]+swing(.1),max(level(c[0],c[2])+2.9,top-2.8),c[2],6)}}
    // Walls. A slot is the middle between two columns, with level floor and nothing tall in front.
    const sides=new Map(),side=(i,lv)=>{const key=i+'|'+lv;if(!sides.has(key)){const q={...r,y:r.y+lv,head:r.head-lv},f=[];walls(q,s=>f.push(s));sides.set(key,{...f[i],r:q,u:p=>p})}return sides.get(key)};
-   const list=[...HANGS[theme]].sort(()=>R()-.5);let turn=0;
+   const list=[...HANGS[theme]];for(let i=list.length-1;i>0;i--){const j=R()*(i+1)|0;[list[i],list[j]]=[list[j],list[i]]}let turn=0;
    faces.now.forEach((s,i)=>s.runs.forEach((run,j)=>{const posts=s.posts[j],slots=[];for(let q=1;q<posts.length;q++){const g=posts[q]-posts[q-1],m=max(1,round(g/5));if(g>2.2)for(let w=0;w<m;w++)slots.push([posts[q-1]+g*(w+.5)/m,g/m])}
      for(const [u,wide] of slots){
        const [x,z]=s.at(u,.6),lv=+(level(x,z)-r.y).toFixed(2),[a,b]=s.at(u-.9,.6),[c,d]=s.at(u+.9,.6);if(abs(level(a,b)-level(x,z))>.02||abs(level(c,d)-level(x,z))>.02||held.some(e=>hypot(e.x-x,e.z-z)<5.4))continue;
