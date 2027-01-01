@@ -45,7 +45,7 @@ function makeRobot({game:g,plan,B,V}){
       if(draw)draw();else g.advance(1/60);o.time+=1/60;o.damage+=Math.max(0,was-s.hp-s.armor);
       if(!Number.isFinite(s.p.x+s.p.y+s.p.z))throw Error('The player left the numbers');
       if(i%6===0){const c=g.run.count();o.over=Math.max(o.over,c.load-g.run.cap());o.bodies=Math.max(o.bodies,c.bodies)}
-      for(const e of g.enemies)if(!e.dead&&!e.arrival&&!(e.pos.y>-1&&e.pos.y<16))throw Error(e.kind+' left the map at '+e.pos.toArray())
+      for(const e of g.enemies)if(!e.dead&&!e.arrival&&!(e.pos.y>-1&&e.pos.y<plan.rooms.get(B.atlas.roomAt(e.pos.x,e.pos.z)).y+12))throw Error(e.kind+' left the map at '+e.pos.toArray())
     }
     return {phase:run.phase,map:run.map,closed:run.closed,total:run.total,kills:s.kills,time:+o.time.toFixed(0)}
   };

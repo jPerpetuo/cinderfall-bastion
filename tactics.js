@@ -22,7 +22,8 @@ export function sight(a,b,lock,ay=0,by=0){
 // height of its floor, so a path climbs a ramp and never walks off a ledge or over a crate.
 const N=W*H,cx=wx,cz=wz,tile=cell;
 let pass=new Uint8Array(N),tall=new Float32Array(N);
-const queue=new Uint16Array(N);
+// The map has more tiles than sixteen bits can count.
+const queue=new Uint32Array(N);
 // One field leads to the player and is shared by every enemy. The other leads the player.
 const hunt={cost:new Int16Array(N),field:-1},lead={cost:new Int16Array(N),field:-1};
 const dirs=[1,-1,W,-W,W+1,W-1,1-W,-1-W];

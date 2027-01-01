@@ -23,7 +23,8 @@ module.exports=function doorTest(M,{g,s,plan}){
     const e=g.spawn(code,{x:start[0],y:start[1],z:start[2]});let through=false;
     for(let t=0;t<26*60&&!through;t++){
       s.p.set(...player);s.v.set(0,0,0);s.hp=s.full;s.inv=9;e.delay=9;g.advance(1/60);
-      through=!e.arrival&&(atlas.roomAt(e.pos.x,e.pos.z)===to||e.center.distanceTo(s.p)<7)
+      // The Weaver fights from thirteen metres. Where it sees the player from there it has arrived.
+      through=!e.arrival&&(atlas.roomAt(e.pos.x,e.pos.z)===to||e.center.distanceTo(s.p)<7||e.weaver&&e.clear&&e.center.distanceTo(s.p)<14)
     }
     assert(through,e.kind+' never got from room '+from+' to '+to+', stopped at '+e.pos.toArray().map(v=>v.toFixed(1)));n++
   }});

@@ -1,11 +1,11 @@
 // Drawn levels: the other modules know this file under the name atlas, and it answers to the
-// same names. The yard stays where it always was and waits for the Warden. Around it lie three islands, one
-// for each stage, and nothing but a wound leads from one to the next. An island is a handful of rooms from
+// same names. The yard stays where it always was and waits for the Warden. Around it lie six islands, three
+// for one round and three for whoever goes on after it, and nothing but a wound leads from one to the next. An island is a handful of rooms from
 // suites.js, turned, mirrored and hung on each other door to door, each as high or as deep as the passage
 // that leads there. No two floors lie above each other, so one height for every tile is still enough.
-// One tile is one metre. World x and z run from -128 to 128.
+// One tile is one metre. World x runs from -128 to 128 and z from -256 to 256.
 import {SUITES,THEMES,FREE,STORE,QUARTERS,HALL,NEST,CISTERN,MESS} from 'suites';
-const W=256,H=256,UP=2.1,WALL=99,STEP=.43,YARD=0;
+const W=256,H=512,UP=2.1,WALL=99,STEP=.43,YARD=0;
 export {W,H,UP,WALL,STEP,YARD,STORE,QUARTERS,HALL,NEST,CISTERN,MESS};
 export const rng=s=>()=>((s=Math.imul(s^s>>>15,1|s)+0x6D2B79F5|0,((s^s>>>14)>>>0)/4294967296));
 const {abs,min,max,floor,hypot,sin,cos,atan2,round,sign,PI}=Math,at=(x,z)=>x+W*z;
@@ -69,8 +69,8 @@ function gaps(p,wide=DOOR,deep=4,edge=1,tall=HIGH){
  return out
 }
 
-// How much floor of a room a large creature can use. A tight one never follows another, every island has a wide
-// one somewhere, and the heart hangs where there is space to fight for it.
+// How much floor of a room a large creature can use. A tight one never follows another, every island has one of
+// the six wide ones somewhere, and the heart hangs where there is space to fight for it.
 const TIGHT=480,VAST=780,HEART=450,sizes=new Map(),room_=S=>{if(!sizes.has(S)){const p=parts(S);sizes.set(S,{free:max(...p.size),ends:p.ends})}return sizes.get(S)};
 export const tight=S=>room_(S).free<TIGHT;
 export const vast=S=>room_(S).free>=VAST;
@@ -84,8 +84,8 @@ const place=(p,x,z,y)=>Object.assign(p,{x,z,y,x0:x-p.hx,x1:x+p.hx,z0:z-p.hz,z1:z
 function grow(R,{wide,deep},count,temper,taken){
  const pick=a=>a[R()*a.length|0],rooms=[],halls=[],steps=TEMPERS[temper],fits=list=>{let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(const o of list){x0=min(x0,o.x0);x1=max(x1,o.x1);z0=min(z0,o.z0);z1=max(z1,o.z1)}return x1-x0<=wide&&z1-z0<=deep};
  const grand=1+(R()*(count-1)|0),choose=last=>{
-   const i=rooms.length,list=SUITES.filter(S=>!taken.has(S.id)&&!rooms.some(r=>r.S===S)&&(!last||S.k!==last.S.k&&!(tight(S)&&tight(last.S)))&&rooms.filter(r=>r.S.k===S.k).length<2&&(i<count-1||worthy(S))),large=i===grand?list.filter(vast):[];
-   return pick(large.length?large:list)
+   const i=rooms.length,list=SUITES.filter(S=>!taken.has(S.id)&&!rooms.some(r=>r.S===S)&&(!last||S.k!==last.S.k&&!(tight(S)&&tight(last.S)))&&rooms.filter(r=>r.S.k===S.k).length<2&&(i<count-1||worthy(S))&&vast(S)===(i===grand));
+   return pick(list)
  };
  // The passage between two walls that face each other. `a` and `b` are rooms in their places.
  const hall=(a,b,ga,gb)=>{
@@ -93,7 +93,7 @@ function grow(R,{wide,deep},count,temper,taken){
    return {a,b,ga,gb,across:!!dx,x0:dx?lo:c-DOOR/2,x1:dx?hi:c+DOOR/2,z0:dx?c-DOOR/2:lo,z1:dx?c+DOOR/2:hi,la,lb}
  };
  const clear=(o,skip=[])=>!rooms.some(r=>!skip.includes(r)&&cross(r,o,2))&&!halls.some(h=>cross(h,o,2));
- rooms.push(place(pose(choose(),R()*4|0,R()<.5),0,0,0));
+ const head=choose();if(!head)return null;rooms.push(place(pose(head,R()*4|0,R()<.5),0,0,0));
  for(let i=1;i<count;i++){
    const last=rooms[i-1],came=halls[i-2]?.gb,exits=gaps(last).filter(g=>!came||g.s!==came.s);let found=false;
    for(let n=0;n<70&&!found&&exits.length;n++){
@@ -144,12 +144,15 @@ const GROUND=[
  [7.45,11.2,.32,.32,.9,'fire'],[-7.45,-11.2,.32,.32,.9,'fire'],[-15.8,24.0,.32,.32,.9,'fire'],[-5.5,19.5,.32,.32,.9,'fire'],[7.5,22.5,.32,.32,.9,'fire']
 ];
 export const HUMS=GROUND.filter(a=>a[5]==='fire').map(([x,z])=>['fire',x,1,z,.3,.9+.013*(abs(x*z)%17)]);
-// Two long strips beside the yard and one behind it.
-const SLOTS=[{x:83,z:-42,wide:82,deep:166},{x:-83,z:-42,wide:82,deep:166},{x:0,z:84,wide:246,deep:80}];
+// Two long strips beside the yard and one behind it. The second round lies further out, at both ends.
+const ROUND=3,SLOTS=[{x:83,z:-42,wide:82,deep:166},{x:-83,z:-42,wide:82,deep:166},{x:0,z:84,wide:246,deep:80},
+ {x:62,z:-190,wide:120,deep:124},{x:-62,z:-190,wide:120,deep:124},{x:0,z:190,wide:246,deep:124}];
 
 export function draw(seed){
  const R=rng(seed*7919+13);for(let i=0;i<8;i++)R();
- const h=new Float32Array(W*H).fill(WALL),rooms=new Map(),doors=[],solids=[],boxes=[],islands=[],taken=new Set();owner.fill(0);
+ const h=new Float32Array(W*H).fill(WALL),rooms=new Map(),doors=[],solids=[],boxes=[],islands=[];owner.fill(0);
+ // What was drawn already, and what of it this round has used. No room comes twice while there are others.
+ const taken=new Set();let round_=new Set();
  const each=(x0,x1,z0,z1,fn)=>{for(let z=round(z0+H/2);z<round(z1+H/2);z++)for(let x=round(x0+W/2);x<round(x1+W/2);x++)if(x>=0&&z>=0&&x<W&&z<H)fn(at(x,z),x-W/2+.5,z-H/2+.5)};
  const paint=(x0,x1,z0,z1,y)=>each(x0,x1,z0,z1,(i,x,z)=>{h[i]=typeof y==='function'?y(x,z):y}),own=(x0,x1,z0,z1,k)=>each(x0,x1,z0,z1,i=>{owner[i]=k});
  const box=(x0,x1,z0,z1,lo,hi,type,ramp=null)=>boxes.push([x0,x1,z0,z1,lo,hi,type,ramp]);
@@ -168,11 +171,12 @@ export function draw(seed){
  // ---- The islands -----------------------------------------------------------------------------------------
  const tempers=Object.keys(TEMPERS);for(let i=tempers.length-1;i>0;i--){const j=R()*(i+1)|0;[tempers[i],tempers[j]]=[tempers[j],tempers[i]]}
  SLOTS.forEach((slot,n)=>{
-   let o=null;for(let i=0;i<900&&!o;i++)o=grow(R,slot,i<600?4+(R()*3|0):4,tempers[i%90<60?n:(n+i)%4],taken);
+   if(n%ROUND===0)round_=new Set();
+   let o=null;for(let i=0;i<1500&&!o;i++)o=grow(R,slot,i<600?4+(R()*3|0):4,tempers[i%90<60?n%4:(n+i)%4],i<900?taken:round_);
    if(!o)throw Error('No island for seed '+seed);
    const x0=min(...o.rooms.map(r=>r.x0)),x1=max(...o.rooms.map(r=>r.x1)),z0=min(...o.rooms.map(r=>r.z0)),z1=max(...o.rooms.map(r=>r.z1)),u=round(slot.x-(x0+x1)/2),v=round(slot.z-(z0+z1)/2),ids=[];
    for(const p of o.rooms){
-     p.x+=u;p.z+=v;p.x0+=u;p.x1+=u;p.z0+=v;p.z1+=v;const k=p.k_=rooms.size,{x,z,hx,hz,y}=p,{head}=p.S,c=middle(p);ids.push(k);taken.add(p.S.id);
+     p.x+=u;p.z+=v;p.x0+=u;p.x1+=u;p.z0+=v;p.z1+=v;const k=p.k_=rooms.size,{x,z,hx,hz,y}=p,{head}=p.S,c=middle(p);ids.push(k);taken.add(p.S.id);round_.add(p.S.id);
      const move=o=>({...o,x0:o.x0+x,x1:o.x1+x,z0:o.z0+z,z1:o.z1+z,y:y+(o.y||0)}),r={k,level:(a,b)=>{const v=p.level(a-x,b-z);return v===WALL?WALL:y+v},eye:[x+c[0],y+p.level(...c)+min(3.4,head-p.level(...c)-.7),z+c[1]],bulk:p.bulk.map(b=>({x0:b.x0+x,x1:b.x1+x,z0:b.z0+z,z1:b.z1+z})),kind:p.S.k,theme:THEMES[p.S.k],id:p.S.id,skin:p.S.skin,x,z,hx,hz,y,head,doors:[],decks:p.decks.map(move),water:p.water.map(move),lamps:p.lamps.map(([a,b,...q])=>[a+x,b+z,p.level(a,b)+y,...q])};
      r.ramps=p.ramps.map(o=>({...move(o),from:o.from+(o.across?x:z),to:o.to+(o.across?x:z),base:y+o.y0,lo:y+o.y0,hi:y+o.y1,slope:(o.y1-o.y0)/(o.to-o.from)}));rooms.set(k,r);
      own(x-hx-2,x+hx+2,z-hz-2,z+hz+2,k);paint(x-hx,x+hx,z-hz,z+hz,r.level);
@@ -223,7 +227,14 @@ export function draw(seed){
  }
  // Only the yard lies under the open sky.
  plan.sky=new Int16Array(W*H).fill(60);each(-36,36,-38,38,i=>{plan.sky[i]=0});
- plan.deal=(R=Math.random)=>{const list=islands.map(o=>[...o.ids]);for(let i=2;i>0;i--){const j=R()*(i+1)|0;[list[i],list[j]]=[list[j],list[i]]}plan.stages=[...list,[YARD]];return plan};
+ // Three islands make a round. The next round takes the other three. Once all six have been seen, every round
+ // is a mixture that did not exist before: two of the older ones with one of the last, then the rest.
+ const mix=(list,R)=>{for(let i=list.length-1;i>0;i--){const j=R()*(i+1)|0;[list[i],list[j]]=[list[j],list[i]]}return list};let bag=[...islands],last=[];
+ const lay=set=>{last=set;plan.stages=[...set.map(o=>[...o.ids]),[YARD]];plan.tanks=[...yardTanks,...[0,1,2,3,4,5,6,7].map(n=>set[n%ROUND].tanks[n/ROUND|0])];return plan};
+ plan.deal=(R=Math.random)=>{
+   if(bag.length<ROUND){const old=mix(islands.filter(o=>!last.includes(o)),R),late=mix([...last],R);bag=[old[0],old[1],late[0],old[2],late[1],late[2]]}
+   return lay(mix(bag.splice(0,ROUND),R))
+ };
  // Every door of an island stands open. What lies on another one is out of reach anyway.
  plan.closed=(d,n)=>!plan.stages[n].includes(d.a);
  plan.arrive=k=>ENDS.get(k).start;plan.alcove=k=>ENDS.get(k).heart;
@@ -241,16 +252,16 @@ export function draw(seed){
    plan.reach=walkable(plan.start);plan.open=Uint8Array.from(plan.reach,v=>v>=0?1:0)
  };
  // A barrel stands where a body could, out of the way of doors and of whoever arrives.
- plan.tanks=[[-5.58,5.85],[5.59,-6],[-12.64,-12.31],[12.8,11.15]].map(([x,z])=>({k:YARD,x,z,y:0}));
- for(let n=0;n<8;n++){
-   const o=islands[n%3],k=o.ids[1+(n/3|0)%(o.ids.length-1)],r=rooms.get(k);let best=null;
+ const yardTanks=[[-5.58,5.85],[5.59,-6],[-12.64,-12.31],[12.8,11.15]].map(([x,z])=>({k:YARD,x,z,y:0}));
+ for(const o of islands)o.tanks=[0,1,2].map(n=>{
+   const k=o.ids[1+n%(o.ids.length-1)],r=rooms.get(k);let best=null;
    for(let i=0;i<400&&!best;i++){
      const x=round(r.x+(R()-.5)*(2*r.hx-4)),z=round(r.z+(R()-.5)*(2*r.hz-4)),y=h[cell(x+.5,z+.5)];if(y===WALL)continue;let ok=!r.doors.some(d=>hypot(d.x-x,d.z-z)<(d.across?d.x1-d.x0:d.z1-d.z0)/2+6)&&hypot(o.heart.x-x,o.heart.z-z)>7;
      for(let a=-2;a<2&&ok;a++)for(let b=-2;b<2;b++)if(abs(h[cell(x+a+.5,z+b+.5)]-y)>.01||abs(y-r.level(x+a+.5,z+b+.5))>.01){ok=false;break}if(ok)best={k,x,z,y}
    }
-   plan.tanks.push(best||{k,x:r.eye[0],z:r.eye[2],y:r.level(r.eye[0],r.eye[2])})
- }
- return plan.deal(R).turn(0)
+   return best||{k,x:r.eye[0],z:r.eye[2],y:r.level(r.eye[0],r.eye[2])}
+ });
+ return lay(islands.slice(0,ROUND)).turn(0)
 }
 export function walkRooms(plan,from){
  const d=new Map([[from,0]]),back=new Map(),q=[from];
