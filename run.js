@@ -8,8 +8,8 @@ import {floor} from 'terrain';
 import {sight,walk} from 'tactics';
 import {cell,wx,wz,roomAt,walkRooms} from 'atlas';
 import {tube,plain,noise3,weld} from 'props';
-import {heartMesh,makeRip,RIP} from 'heart';
-import {PASS} from 'passage';
+import {heartMesh,boneMaterial,makeRip,RIP} from 'heart';
+import {PASS,SILL,stride} from 'passage';
 import {organ} from 'organs';
 import {GAINS} from 'gains';
 // How high the organs hang.
@@ -23,11 +23,11 @@ const MIX=[['m','h','h','m'],['m','h','s','w','h'],['m','h','s','w','m'],['m','h
 
 // Eight ribs, four on each side, that lock over the heart. Each one hangs from its own root.
 function cageMesh(m){
- const cage=new T.Group(),mat=plain(m,0x8d8068,.46,{bump:.003,scale:1.5,name:'Rib'}),noise=noise3(77),ribs=[];
+ const cage=new T.Group(),mat=boneMaterial(m),noise=noise3(77),ribs=[];
  for(let i=0;i<RIBS;i++){
    const side=i%2?1:-1,v=((i>>1)-1.5)/1.5,pts=[];
    for(let k=0;k<=7;k++){const a=-.25+k/7*2.05;pts.push([-side*(1-cos(a))*1.18*(1-.16*v*v),-.16*k/7*(1+v)+.05*sin(k+i),sin(a)*1.12*(1-.12*v*v)])}
-   const mesh=new T.Mesh(tube(pts,t=>.115*(1-t)**.55*(1+.7*Math.exp(-t*9))*(.86+.28*noise(t*9+i,i,1))*Math.sqrt(min(1,(t+.001)/.09))+.006,26,9),mat);
+   const mesh=new T.Mesh(tube(pts,t=>.115*(1-t)**.55*(1+.7*Math.exp(-t*9))*(.86+.28*noise(t*9+i,i,1))*Math.sqrt(min(1,(t+.001)/.09))+.006,34,13),mat);{const at=mesh.geometry.attributes.uv;for(let j=0;j<at.count;j++)at.setY(j,at.getY(j)+10*i)}
    mesh.position.set(side*1.02*(1-.13*v*v),v*.86,-.42);mesh.userData={side,v,open:0};mesh.castShadow=true;mesh.receiveShadow=true;cage.add(mesh);ribs.push(mesh)
  }
  cage.visible=false;cage.name='Rift / ribs';return {cage,ribs}
@@ -151,32 +151,30 @@ export function makeRun(s,{scene,mat,enemies,level,spawn,remove,drop,fx,snd,weig
      else if(e==='end'){s.finish=null;s.inv=max(s.inv,.7);rip.hide()}
    }
  }
- // Through the wound on foot, at the pace he came with. The next place is built in the picture where the
- // opening fills the visor, and its likeness stays before the eyes until that place has been drawn.
+ // Through the wound on foot, with care. The next place is built in the picture where the opening fills the
+ // visor, and its likeness stays before the eyes until that place has been drawn. The distance to the plane
+ // of the wound runs on through both places: here it is measured from the wound, there from the arrival.
  function cross(){
-   const g=r.gate,yaw=Math.atan2(sin(g.mouth.w),cos(g.mouth.w));r.phase='leave';s.inv=9;s.prompt=null;
-   s.finish={cross:true,t:0,after:-1,drawn:0,x0:s.p.x,z0:s.p.z,yaw0:s.yaw,turn:Math.atan2(sin(yaw-s.yaw),cos(yaw-s.yaw)),pitch0:s.pitch,gx:g.at.x,gz:g.at.z,wx:sin(yaw),wz:cos(yaw),hands:null,stow:0,strain:null,zoom:0}
+   const g=r.gate,yaw=Math.atan2(sin(g.mouth.w),cos(g.mouth.w)),wx=sin(yaw),wz=cos(yaw),x=s.p.x-g.at.x,z=s.p.z-g.at.z;r.phase='leave';s.inv=9;s.prompt=null;g.quiet=true;
+   s.finish={cross:true,t:0,after:-1,from:x*wx+z*wz,side:x*wz-z*wx,yaw0:s.yaw,turn:Math.atan2(sin(yaw-s.yaw),cos(yaw-s.yaw)),pitch0:s.pitch,gx:g.at.x,gz:g.at.z,wx,wz,hands:null,stow:0,strain:null,zoom:0}
  }
  function crossing(f,dt){
-   f.t+=dt;s.inv=max(s.inv,.6);s.v.set(0,0,0);const smooth=(a,b,t)=>{const x=max(0,min(1,(t-a)/(b-a)));return x*x*(3-2*x)};
-   if(f.after>=0&&++f.drawn>2)f.after+=dt;
-   if(f.after<0){
-     // The eye stops short of the skin: a step more and it would look at the wall behind the wound.
-     const a=min(1,f.t/PASS.cover),turn=smooth(0,PASS.cover,f.t);
-     s.p.x=mix_(f.x0,f.gx+f.wx*.46,a);s.p.z=mix_(f.z0,f.gz+f.wz*.46,a);
-     s.yaw=f.yaw0+f.turn*turn;s.pitch=mix_(f.pitch0,.03,turn)
-   }else{
-     const k=1-(1-min(1,f.after/PASS.end))**1.7;s.p.x=plan.start.x+f.bx*1.25*(1-k);s.p.z=plan.start.z+f.bz*1.25*(1-k);s.pitch=.03*(1-k)
-   }
-   const o=pass.step(f.t,dt,f.after,r.view,cam);f.hands=o.hands;f.stow=o.stow;f.strain=o.strain;f.zoom=f.after<0?-9*o.strain.k:-5*o.strain.k;
-   if(o.strain.k>.05)weight.hum(.16+.30*o.strain.k);
+   f.t+=dt;s.inv=max(s.inv,.6);s.v.set(0,0,0);if(f.after>=0)f.after+=dt;
+   const turn=min(1,f.t/.9),k=turn*turn*(3-2*turn),d=stride(f.t,f.from),side=f.side*(1-min(1,f.t/1.3))**2;
+   s.p.x=f.gx+f.wx*d+f.wz*side;s.p.z=f.gz+f.wz*d-f.wx*side;if(f.after<0)s.yaw=f.yaw0+f.turn*k;s.pitch=f.pitch0*(1-k);
+   const o=pass.step(f.t,dt,f.after,r.view,cam);f.hands=o.hands;f.stow=o.stow;f.strain=o.strain;f.zoom=2.5*o.strain.k;
+   if(o.strain.k>.05)weight.hum(.07*o.strain.k);
    for(const e of o.events){
-     if(e==='edge'){snd.play('gib',null,{tune:.70,gain:.55});weight.jar(.30);smear(5,.62);s.soak=max(s.soak||0,.5)}
-     else if(e==='cover'){enter(r.next.n,r.next.fresh);f.after=0;f.drawn=0;f.bx=sin(plan.face);f.bz=cos(plan.face);s.finish=f;s.p.x+=f.bx*1.25;s.p.z+=f.bz*1.25;s.inv=3}
+     if(e==='foot'){snd.play('stepDry',null,{tune:.86,gain:.9});weight.jar(.10)}
+     else if(e==='cover'){
+       enter(r.next.n,r.next.fresh);f.after=0;s.finish=f;s.inv=3;snd.play('gib',null,{tune:.62,gain:.28});
+       f.wx=sin(plan.face);f.wz=cos(plan.face);f.gx=plan.start.x+f.wx*SILL;f.gz=plan.start.z+f.wz*SILL;s.p.x=f.gx+f.wx*d;s.p.z=f.gz+f.wz*d
+     }
    }
-   if(f.after>PASS.end){pass.hide();s.finish=null;s.inv=max(s.inv,1);s.p.x=plan.start.x;s.p.z=plan.start.z}
+   if(f.after>PASS.end){pass.hide();s.finish=null;s.inv=max(s.inv,1)}
  }
- const mix_=(a,b,k)=>a+(b-a)*k;
+ // The likeness of the next place, for where the eye is now.
+ function face(){const f=s.finish;if(f?.cross)pass.step(f.t,0,f.after,r.view,cam)}
  // What lands on the glass of the helmet: near the rim, so the hands stay in sight.
  function smear(n,k){for(let i=0;i<n;i++){const a=R()*2*PI,d=.62+.42*R();s.visor.push({x:.5+.5*d*cos(a),y:.47+.5*d*sin(a),k:k*(.6+.7*R()),i:R()*997|0,a:R()*6.3,t:s.t})}while(s.visor.length>16)s.visor.shift()}
  function die(p,dir){
@@ -187,10 +185,10 @@ export function makeRun(s,{scene,mat,enemies,level,spawn,remove,drop,fx,snd,weig
  }
  // Step into a place: its doors, its supplies, and the wound that closes behind.
  function enter(n,fresh=false){
-   if(fresh)r.map++;clean();plan=level.enter(n);r.closed=n;s.stage=n;r.seen=new Set([plan.home]);r.here=plan.home;r.phase='rest';r.wait=n<STAGES?3.2:1.2;r.gate=r.spot=r.boss=r.offer=r.look=r.next=null;r.last=r.ahead=false;r.meet=r.through=0;r.path=60;s.glance=s.prompt=s.finish=null;level.lead(null,-1);
+   if(fresh)r.map++;clean();plan=level.enter(n);r.closed=n;s.stage=n;r.seen=new Set([plan.home]);r.here=plan.home;r.phase='rest';r.wait=n<STAGES?3.2:1.2;r.gate=r.spot=r.boss=r.offer=r.look=r.next=null;r.last=r.ahead=false;r.meet=r.through=0;r.path=60;r.moved=true;s.glance=s.prompt=s.finish=null;level.lead(null,-1);
    s.p.set(plan.start.x,plan.start.y,plan.start.z);s.v.set(0,0,0);s.boost.set(0,0,0);s.dash=0;s.grounded=true;
    s.yaw=plan.face;s.pitch=0;s.inv=1.3;
-   const back=fx.arrive(spot.set(s.p.x+sin(s.yaw)*1.5,s.p.y,s.p.z+cos(s.yaw)*1.5),s.yaw+PI,'titan',0);back.age=2.2;fx.shut(back);snd.play('seal',new V(back.at.x,s.p.y+2,back.at.z),{tune:.8});
+   const back=fx.arrive(spot.set(s.p.x+sin(s.yaw)*1.5,s.p.y,s.p.z+cos(s.yaw)*1.5),s.yaw+PI,'titan',0);back.age=2.2;back.ripped=back.quiet=true;fx.shut(back);snd.play('seal',new V(back.at.x,s.p.y+2,back.at.z),{tune:.8});
    for(const k of plan.live){
      const room=plan.rooms.get(k);const at=(k!==plan.home||n===STAGES)&&find([k],()=>0);if(at)drop('ammo',at.x,at.z,at.y+.3);
      const b=k!==plan.home&&find([k],()=>0);if(b)drop('shield',b.x,b.z,b.y+.3)
@@ -304,5 +302,5 @@ export function makeRun(s,{scene,mat,enemies,level,spawn,remove,drop,fx,snd,weig
  function stop(){r.phase='idle';r.offer=r.look=null;s.glance=s.prompt=s.finish=s.gained=null;rip.hide();pass.hide();r.gate=r.view=null;s.mark=null;heart.mesh.visible=cage.visible=false;for(const g in organs)organs[g].mesh.visible=false;lights.rift.power=0;s.veil=0;level.lead(null,-1)}
  // Every organ, the heart and its cage, once before the first run.
  function warm(on,at){let i=0;for(const g in organs){const o=organs[g].mesh;o.visible=on;o.position.set(at.x-1.4+.25*i++,at.y,at.z);o.scale.setScalar(.2)}heart.mesh.visible=cage.visible=on;heart.mesh.position.copy(at);cage.position.copy(at);cage.scale.setScalar(.5);if(on){rip.warm();pass.warm()}else{rip.hide();pass.hide()}}
- return {r,start,stop,tick,show,warm,probe,strike,take,use,enter,get plan(){return plan},cap,count:()=>{alive();return {load,bodies,guards}},killed(e){r.log.push([Math.round(s.elapsed),'kill',e.code])}}
+ return {r,start,stop,tick,show,face,warm,probe,strike,take,use,enter,get plan(){return plan},cap,count:()=>{alive();return {load,bodies,guards}},killed(e){r.log.push([Math.round(s.elapsed),'kill',e.code])}}
 }

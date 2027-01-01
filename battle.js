@@ -1095,6 +1095,9 @@ function enemy(e,dt){
   if(slow>0){slow-=dt;dt*=.3}
   let n=Math.max(1,Math.ceil(dt*120));for(let i=0;i<n&&s.alive;i++)tick(dt/n);
    run.show(dt);
+   // Taken to another place in this very picture: the eye goes along before anything is drawn. The new place
+   // seen from the old coordinates is a red wall that flashes by.
+   if(run.r.moved){run.r.moved=false;look(0);run.face()}
    const g=gunPose;
    g.time=s.t;g.weapon=s.weapon;g.charge=s.charge/100;g.speed=s.speed;g.grounded=s.grounded;
    g.vy=s.v.y;g.dash=s.dash/.155;g.lookX=dx;g.lookY=dy;g.strafe=s.strafe;g.spray=s.spray;

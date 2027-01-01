@@ -667,16 +667,19 @@ export function makeRooms(scene,m,pics,plan){
      lo=max(lo,-half);hi=min(hi,half);if(hi<=lo)continue;look(to,x,z,mid+(lo+hi)/2,(hi-lo)/2+.02,depth+1,d)
    }
  }
- const ahead=new V(),lamplight=new T.Color();let solo=null;
+ const ahead=new V(),lamplight=new T.Color();let solo=null,later=null;
  function reveal(cam){
    shown.clear();
-   if(solo!==null)shown.add(solo);
+   if(solo!==null){
+     // A picture of a place as it will be: what its open doors will let one see is in it too.
+     shown.add(solo);if(later!==null)for(const d of plan.rooms.get(solo).doors)if(!plan.closed(d,later))shown.add(d.a===solo?d.b:d.a)
+   }
    else if(!cam)for(const k of plan.rooms.keys())shown.add(k);
    else{
      const k=roomAt(cam.position.x,cam.position.z);cam.getWorldDirection(ahead);const flat=hypot(ahead.x,ahead.z),half=atan(tan(cam.fov*PI/360)*max(1,cam.aspect));
      if(flat<.5)look(k,cam.position.x,cam.position.z,0,PI,0,null);else look(k,cam.position.x,cam.position.z,atan2(ahead.x,ahead.z),min(PI,half/flat+.12),0,null)
    }
-   for(const [k,g] of groups)g.visible=shown.has(k);for(const [d,mesh] of leaves)mesh.visible=!!d.shut;for(const o of yard)o.visible=shown.has(YARD)
+   for(const [k,g] of groups)g.visible=shown.has(k);for(const [d,mesh] of leaves)mesh.visible=later!==null?plan.closed(d,later):!!d.shut;for(const o of yard)o.visible=shown.has(YARD)
  }
  // `route` lists the points of the way to the open rift, `sick` the room it is in.
  let route=null,sick=-1;
@@ -691,5 +694,5 @@ export function makeRooms(scene,m,pics,plan){
    for(const [k,mesh] of patches){const u=mesh.userData;u.grown+=((k===sick?1:0)-u.grown)*min(1,dt*(k===sick?.8:.35));mesh.visible=u.grown>.02;if(mesh.visible)mesh.position.copy(u.out).multiplyScalar(-.75*(1-u.grown)).add(ahead.set(0,-.35*(1-u.grown),0))}
  }
  loose_.gate(k=>shown.has(k));
- return {update,lead,shown,yard,groups,patches,loose:loose_,cost,only(k){solo=k;reveal(null)}}
+ return {update,lead,shown,yard,groups,patches,loose:loose_,cost,only(k,stage=null){solo=k;later=stage;reveal(null)}}
 }

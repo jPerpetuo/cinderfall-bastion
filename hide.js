@@ -64,6 +64,18 @@ vec4 tissueForm(vec3 p,vec3 n,out vec3 X,out vec3 Y,out vec3 Z){
  return a*w.x+b*w.y+c*w.z;
 }
 `;
+// Dead meat is dull. What shines on it is a broken film: specks and short runs that stand in the hollows, never
+// one long gleam, which is what rubber does. `a` and `b` are two sizes of noise, `low` is 1 at the bottom of a fold.
+export const film=`
+float filmOf(vec3 a,vec3 b,float low){return smoothstep(.60,.74,.46*a.b+.54*b.r+.20*low)*smoothstep(.34,.56,a.g*.6+b.g*.4);}
+// Old blood, bruises and dirt lie over it in patches of their own, whatever the shape underneath.
+vec3 foul(vec3 c,vec3 a,vec3 b){
+ float grey=dot(c,vec3(.45,.40,.15)),rot=smoothstep(.44,.62,a.r*.7+b.b*.3),bruise=smoothstep(.50,.66,a.b*.65+b.g*.35);
+ c=mix(c,vec3(grey)*vec3(1.05,.80,.66),.30);
+ c=mix(c,c*vec3(.34,.40,.46),bruise*.75);
+ return mix(c,c*vec3(.20,.17,.15)+vec3(.0022,.0012,.0008),rot*.85)*(.50+1.0*b.r);
+}
+`;
 // Creatures read bone, metal and tissue from the quarters of their atlas.
 const quarters=`vec2 quarter=step(.5,vMapUv);
    float mineral=quarter.x,forged=(1.-quarter.x)*quarter.y,living=(1.-quarter.x)*(1.-quarter.y),soak=.86;`;

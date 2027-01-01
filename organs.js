@@ -145,13 +145,13 @@ export function organ(id,m){
       float clot=smoothstep(.485,.60,g.b*.58+f.b*.42),film=smoothstep(.40,.72,g.r),grey=dot(diffuseColor.rgb,vec3(.4,.4,.2));
       diffuseColor.rgb=mix(vec3(grey),diffuseColor.rgb,.78)*(.20+.78*g.g)*(.55+.8*f.r);
       diffuseColor.rgb*=mix(vec3(1.),vec3(.60,.26,.21),film*.62);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.030,.0014,.0011),.90*clot);`)
-     .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=clamp(mix(roughnessFactor+.5*(f.b-.40),.34,clot*.85),.30,.88);')
+     .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=clamp(mix(roughnessFactor+.24+.5*(f.b-.40),.50,clot*.85),.42,.92);')
      .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n normal=slope(-vViewPosition,normal,raw);')
      .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
       float rim=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
       float ember=smoothstep(.18,.95,hot)*hot*(1.-.75*clot)*smoothstep(.25,.62,f.b+.2*hot);
       totalEmissiveRadiance+=fire*(ember*(.30+.75*beat)+rim*(.022+.035*beat));`)
  };
- mat.customProgramCacheKey=()=>'organ-v4';
+ mat.customProgramCacheKey=()=>'organ-v5';
  const mesh=new T.Mesh(geo,mat);mesh.name='Rift / organ '+id;mesh.castShadow=mesh.receiveShadow=false;mesh.visible=false;mesh.frustumCulled=false;rate.value=id==='air'?2.2:1;return {mesh,beat}
 }

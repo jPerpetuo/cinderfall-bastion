@@ -98,7 +98,7 @@ export function worldLights(renderer,scene,view,mat){
  key.shadow.normalBias=.029;key.shadow.bias=-.00013;key.shadow.radius=1.52;
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;renderer.shadowMap.autoUpdate=true;renderer.shadowMap.needsUpdate=true;
  const sky0=new T.HemisphereLight(0xb8c4cf,0x2a2422,.1);scene.add(sky0);
- const lamps=practicals(scene);scene.userData.lamps=lamps;let chambers=null,baking=false;
+ const lamps=practicals(scene);scene.userData.lamps=lamps;let chambers=null,baking=false,held=null;
  const steelLight=direct(view,0xd3dde2,3.45,-4,7,1),hotLight=direct(view,0xff621e,3.48,6,3,-5);
  steelLight.castShadow=true;steelLight.shadow.mapSize.set(1024,1024);
  Object.assign(steelLight.shadow.camera,{left:-.78,right:.78,top:.78,bottom:-.78,near:4,far:11});steelLight.shadow.camera.updateProjectionMatrix();
@@ -169,7 +169,13 @@ export function worldLights(renderer,scene,view,mat){
    view.environmentIntensity=(opts.reflections?1.5:.8)*(.6+.6*near)+bolt*.26*open;
    scene.userData.field.rainUniform.value=open*opts.rain*.01;
    scene.fog.color.setRGB(.0065+bolt*.134*open,.0085+bolt*.225*open,.0115+bolt*.39*open)
- },capture(stops){baking=true;for(const old of chambers||[])old.dispose();chambers=probes(renderer,scene,stops);baking=false},settle(pos){lamps.settle(pos)},update(t,pos,seal=0){
+ },capture(stops){baking=true;for(const old of chambers||[])old.dispose();chambers=probes(renderer,scene,stops);baking=false},settle(pos){lamps.settle(pos)},
+ // What lies on the gun and the hands. Between two places it turns from one light into the other instead of
+ // switching: `slow` while he is on his way through.
+ hold(dt,slow){
+  const k=slow?1-Math.exp(-dt*3.4):1,now=[steelLight.intensity,hotLight.intensity,view.environmentIntensity,...hotLight.position.toArray()];
+  held=held?held.map((v,i)=>v+(now[i]-v)*k):now;[steelLight.intensity,hotLight.intensity,view.environmentIntensity]=held;hotLight.position.fromArray(held,3)
+ },update(t,pos,seal=0){
   lamps.update(t,pos);
   // The faint light around the player hangs behind the shoulders, so a wall at arm's length stays dark.
   const yaw=scene.userData.heading||0;carry.position.set(pos.x+1.5*Math.sin(yaw),pos.y+.9,pos.z+1.5*Math.cos(yaw));

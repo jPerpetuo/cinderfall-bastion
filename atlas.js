@@ -176,11 +176,12 @@ export function draw(seed){
  plan.deal=(R=Math.random)=>{
    plan.stages=[...DEALS[R()*DEALS.length|0].map(a=>[...a]),[YARD]];return plan
  };
+ // Only the doors along the way stay open. A short cut past the middle room would end the search early.
+ plan.closed=(d,n)=>{const a=plan.stages[n].indexOf(d.a),b=plan.stages[n].indexOf(d.b);return a<0||b<0||abs(a-b)!==1};
  // Open the doors inside one stage, shut all the others and point the match at its two ends.
  plan.turn=n=>{
    const set=plan.stages[n],live=plan.live=new Set(set);plan.stage=n;h.set(bare);
-   // Only the doors along the way stay open. A short cut past the middle room would end the search early.
-   doors.forEach((d,i)=>{d.shut=abs(set.indexOf(d.a)-set.indexOf(d.b))!==1||!live.has(d.a)||!live.has(d.b);if(d.shut)for(const c of mouths[i])h[c]=WALL});
+   doors.forEach((d,i)=>{d.shut=plan.closed(d,n);if(d.shut)for(const c of mouths[i])h[c]=WALL});
    plan.links=doors.filter(d=>!d.shut).map(d=>[d.a,d.b]);plan.home=set[0];plan.order=[set[set.length-1]];
    const [x,z,yaw]=ARRIVE[plan.home];plan.start={x,z,y:rooms.get(plan.home).y};plan.face=yaw;
    plan.sky=weather();

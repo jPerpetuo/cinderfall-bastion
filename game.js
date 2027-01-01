@@ -12,7 +12,7 @@ import {draw,cell,rng,roomAt,HUMS,WALL,YARD} from 'atlas';
 import {load,bar,solid} from 'collision';
 import {bake} from 'bounce';
 import {makeRip} from 'heart';
-import {makePassage} from 'passage';
+import {makePassage,SILL} from 'passage';
 import {HUE} from 'gains';
 import {survey} from 'ground';
 import {chart} from 'tactics';
@@ -75,17 +75,17 @@ const glimpse=(()=>{
  cube.coordinateSystem=r.coordinateSystem;cube.updateCoordinateSystem();
  function side(){
    if(!job)return true;
-   const {k,at}=job,old=r.getRenderTarget(),env=sc.environmentIntensity,hidden=[];
+   const {k,n,at}=job,old=r.getRenderTarget(),env=sc.environmentIntensity,hidden=[];
    // Rain would stand still in a picture. It is left out here and falls again in whoever shows it.
    for(const o of sc.children)if(o.visible&&(/^(Rift|Breach)/.test(o.name)||WET.includes(o.name))){o.visible=false;hidden.push(o)}
-   scenery.only(k);lights.settle(at);lights.update(s.t,at);lights.adjust(opts,0,at);
+   scenery.only(k,n);lights.settle(at);lights.update(s.t,at);lights.adjust(opts,0,at);
    target.texture.generateMipmaps=job.i===5;r.setRenderTarget(target,job.i);r.clear();r.render(sc,cube.children[job.i]);r.setRenderTarget(old);
    for(const o of hidden)o.visible=true;scenery.only(null);lights.settle(s.p);lights.adjust(opts,0,cam.position);sc.environmentIntensity=env;map(s.t);post.invalidate();
    if(++job.i===6)job=null;return !job
  }
  return {side,open(n){
-   const k=plan.stages[n][0],o=plan.rooms.get(k),{x,y,z,yaw}=plan.arrive(k),at=new V(x+1.05*Math.sin(yaw),y+1.64,z+1.05*Math.cos(yaw));
-   cube.position.copy(at);cube.updateMatrixWorld(true);job={k,at,i:0};
+   const k=plan.stages[n][0],o=plan.rooms.get(k),{x,y,z,yaw}=plan.arrive(k),at=new V(x+SILL*Math.sin(yaw),y+1.64,z+SILL*Math.cos(yaw));
+   cube.position.copy(at);cube.updateMatrixWorld(true);job={k,n,at,i:0};
    return {place:target.texture,yaw,at,rain:k===YARD?(opts.rain??100)/100:0,lo:new V(o.x-o.hx-at.x,o.y-at.y,o.z-o.hz-at.z),hi:new V(o.x+o.hx-at.x,o.y+(o.head?o.head-o.y:19)-at.y,o.z+o.hz-at.z)}
  }}
 })();
@@ -283,7 +283,7 @@ function loop(now){
  // The poisoned edge of the image beats with every bite of the venom.
  sc.userData.venom=intro?0:Math.min(1,s.venom*1.6)*(.72+.28*Math.exp((s.sear-.5)*7));
  sc.userData.bolt=bolt;sc.userData.fxDensity=opts.particles*.01;
- lights.adjust(opts,bolt,cam.position);
+ lights.adjust(opts,bolt,cam.position);lights.hold(dt,!!s.finish?.cross);
  snd.weather(opts.rain*.01,bolt);
  cam.updateMatrixWorld();game.vessels.cull(cam);
  gore.flush(r);

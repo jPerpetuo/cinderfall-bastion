@@ -5,6 +5,7 @@ import * as T from 'three';
 import {device} from 'device';
 import {floor} from 'terrain';
 import {RAIN} from 'passage';
+import {film} from 'hide';
 const V=T.Vector3,{PI,min,max,sin,cos,exp}=Math;
 // Half width, half height and centre of the wound in metres. The body starts `deep` behind it and
 // stops `gap` in front. `walk` holds the seconds when it starts to move and when it is free.
@@ -38,16 +39,17 @@ const NOISE=`
 // Turn a material into one of the solid parts. `shape` gives the point and the side it faces.
 function flesh(mat,shape,[skin,swell],uniforms,name){
  mat.transparent=true;mat.depthWrite=true;mat.side=T.DoubleSide;mat.forceSinglePass=true;
- mat.customProgramCacheKey=()=>'breach-v2-'+name;
+ mat.customProgramCacheKey=()=>'breach-v3-'+name;
  mat.onBeforeCompile=shader=>{
    Object.assign(shader.uniforms,uniforms);
    shader.vertexShader='uniform vec4 tear;uniform float grow,time,spread,torn;varying vec3 meat;varying vec4 part;\n'+TEAR+NOISE+shape+'\n'+shader.vertexShader
      .replace('#include <beginnormal_vertex>','vec3 objectNormal,place;part=vec4(0.);form(place,objectNormal);meat=place;')
      .replace('#include <begin_vertex>','vec3 transformed=place;');
-   shader.fragmentShader='uniform sampler2D field;uniform vec4 tear;uniform float beat,time;varying vec3 meat;varying vec4 part;\n'+NOISE+`
+   shader.fragmentShader='uniform sampler2D field;uniform vec4 tear;uniform float beat,time;varying vec3 meat;varying vec4 part;\n'+NOISE+film+`
      vec3 grainAt(vec3 m){return texture2D(field,m.xy*.43+m.z*.31+tear.w).rgb;}
      vec3 fineAt(vec3 m){return texture2D(field,m.yx*1.35+m.z*.8+tear.w*2.).rgb;}
-     float swell(vec3 m,vec4 q){vec3 grain=grainAt(m),fine=fineAt(m);return ${swell};}
+     vec3 tinyAt(vec3 m){return texture2D(field,m.xy*4.7+m.z*vec2(3.1,-2.6)).rgb;}
+     float swell(vec3 m,vec4 q){vec3 grain=grainAt(m),fine=fineAt(m),tiny=tinyAt(m);return ${swell}+.0075*tiny.g+.004*tiny.b;}
      // The height is asked for beside the pixel, never read off the screen: that gives four pixels one slope.
      vec3 dent(vec3 at,vec3 n){
        vec3 sx=dFdx(at),sy=dFdy(at),r1=cross(sy,n),r2=cross(n,sx),x=dFdx(meat),y=dFdy(meat);float det=dot(sx,r1),h=swell(meat,part);
@@ -55,10 +57,12 @@ function flesh(mat,shape,[skin,swell],uniforms,name){
        return normalize(abs(det)*n-sign(det)*((swell(meat+x*k,part+dFdx(part)*k)-h)/k*r1+(swell(meat+y*l,part+dFdy(part)*l)-h)/l*r2));
      }\n`+shader.fragmentShader
      .replace('#include <color_fragment>',`#include <color_fragment>
-       vec3 grain=grainAt(meat),fine=fineAt(meat);
+       vec3 grain=grainAt(meat),fine=fineAt(meat),tiny=tinyAt(meat);
        float wet=0.,lit=0.;
        ${skin}`)
-     .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.16,wet);')
+     .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+       float moist=wet*filmOf(fine,tiny,1.-tiny.r);roughnessFactor=mix(mix(.86,.70,wet),.28,moist);`)
+     .replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\nmaterial.specularColor*=mix(.40,1.,moist);')
      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
        normal*=dot(normal,vViewPosition)<0.?-1.:1.;normal=dent(-vViewPosition,normal);`)
      .replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=vec3(.80,.036,.010)*lit;')
@@ -117,7 +121,7 @@ export function makeBreach(scene,m,clock,{roll:R,fling,plume,burst,splat,density
    if(k>.02+shred*1.05)discard;
    float thin=smoothstep(0.,.8,k);
    diffuseColor.rgb=mix(vec3(.088,.021,.016),vec3(.020,.011,.010),smoothstep(.26,.62,grain.r+.35*thin));
-   diffuseColor.rgb*=.55+.9*fine.r;
+   diffuseColor.rgb=foul(diffuseColor.rgb*1.6,fine,tiny);
    wet=.80-.5*thin;
    lit=(1.-smoothstep(.0,.30,part.x))*.16*beat*smoothstep(.45,.75,fine.b+.15*beat);`,'.026*fine.g+.034*grain.b+.006*n1(q.y*190.+q.x*9.)'];
  const RIB=`
@@ -131,15 +135,18 @@ export function makeBreach(scene,m,clock,{roll:R,fling,plume,burst,splat,density
      vec3 at=vec3(tearMid(v,tear.w)*tear.x+side*(w+.02+.10*tear.x*pry),v*tear.y,-.13*tear.x*pry-.02);
      at+=vec3(side*len/bend*(sin(a)-sin(a0)),len*t*(.42*bone.y+.10*sin(bone.w*5.)),len/bend*(cos(a0)-cos(a)));
      vec3 out_=vec3(side*sin(a),0.,-cos(a)),up=vec3(0.,1.,0.);
-     float r=.058*tear.x*pow(max(0.,1.-t),.62)*(1.+.16*sin(t*21.+bone.w*3.)*(1.-t)+.55*exp(-t*9.))*min(1.,spread*2.);
+     float r=.058*tear.x*pow(max(0.,1.-t),.62)*(1.+.10*sin(t*9.+bone.w*3.)*(1.-t)+.55*exp(-t*9.))*min(1.,spread*2.);
      vec3 round_=out_*cos(ring)*.78+up*sin(ring)*1.28;
      p=at+round_*r;n=normalize(out_*cos(ring)/.78+up*sin(ring)/1.28);part=vec4(t,bone.w,cos(ring),sin(ring));
    }`;
  const RIBSKIN=[`
    float gore=smoothstep(.95,.05,part.x+.55*(grain.r-.5)+.35*(fine.g-.5)),crack=1.-smoothstep(.0,.09,abs(fine.r-.5));
-   vec3 ivory=mix(vec3(.27,.225,.165),vec3(.095,.072,.052),smoothstep(.35,.7,grain.g));
-   diffuseColor.rgb=mix(ivory*(1.-.6*crack),vec3(.060,.010,.008),gore*.92);
-   wet=.12+.5*gore;`,'.010*fine.r-.012*(1.-smoothstep(.0,.09,abs(fine.r-.5)))+.008*sin(q.x*60.+q.y)*(1.-q.x)'];
+   // Old bone: grooves along it, stained brown from the root, dry. Shreds of meat still cling to it.
+   float groove=.5*n1(part.z*3.1+part.y*9.+.8*grain.b)+.5*n1(part.w*3.1+part.y*5.+.8*grain.r),shred=smoothstep(.50,.62,.55*n1(part.x*13.+part.y*5.+2.*grain.g)+.45*fine.b);
+   vec3 ivory=mix(vec3(.205,.165,.115),vec3(.050,.034,.023),smoothstep(.30,.72,grain.g*.6+groove*.4));
+   ivory*=mix(1.,.45,smoothstep(.85,.15,part.x))*(.60+.75*fine.g)*(1.-.65*crack);
+   diffuseColor.rgb=mix(ivory,foul(vec3(.085,.020,.015),fine,tiny),max(gore*.94,shred*.8*(1.-part.x)));
+   wet=.08+.60*gore;`,'.012*fine.r-.012*(1.-smoothstep(.0,.09,abs(fine.r-.5)))+.010*n1(q.z*3.1+q.y*9.+.8*grain.b)+.010*n1(q.w*3.1+q.y*5.+.8*grain.r)'];
  const CORD=`
    attribute vec4 cord;
    vec3 rope(float s,float side,float cut){
@@ -159,12 +166,14 @@ export function makeBreach(scene,m,clock,{roll:R,fling,plume,burst,splat,density
      vec3 x=normalize(cross(d,vec3(.13,.21,1.))),y=cross(d,x);
      float pull=clamp(tear.z,0.,1.),r=(.006+.019*pow(h1(cord.w+1.),2.))*tear.x*(mix(1.,.34+.66*s*s,pull*(1.-cut))+.9*pow(s,9.));
      r*=mix(1.,smoothstep(-.02,.30,s)*(1.+.8*exp(-pow((s-.22)*9.,2.))),cut)*min(1.,grow*3.);
-     n=x*cos(ring)+y*sin(ring);p+=n*r;part=vec4(s,cord.w,cut,0.);
+     n=x*cos(ring)+y*sin(ring);p+=n*r;part=vec4(s,cord.w,cut,cos(ring));
    }`;
  const CORDSKIN=[`
-   float strand=n1(part.y*31.+meat.y*70.+meat.z*50.);
+   // Fibres run the length of it. Across it they would be the stripes of a sweet.
+   float strand=n1(part.w*5.+part.y*31.+part.x*1.7+.9*grain.b);
    diffuseColor.rgb=mix(vec3(.22,.105,.080),vec3(.060,.012,.010),smoothstep(.25,.70,strand*.6+grain.r*.6));
-   wet=.95;lit=.018*beat;`,'.004*n1(q.y*31.+m.y*70.+m.z*50.)+.006*fine.g'];
+   diffuseColor.rgb=foul(diffuseColor.rgb,fine,tiny);
+   wet=.90;lit=.018*beat;`,'.007*n1(q.w*5.+q.y*31.+q.x*1.7+.9*grain.b)+.005*fine.g'];
 
  const VERT=`
    uniform vec4 tear;varying vec2 p;varying vec3 eye;
@@ -256,13 +265,15 @@ export function makeBreach(scene,m,clock,{roll:R,fling,plume,burst,splat,density
    g.base=floor(g.at.x,g.at.z,at.y+.3);g.foot=at.y;
    g.mouth.set(g.at.x,g.foot+(kind==='seer'?k.y-2.5:k.y),g.at.z,yaw);
    g.root.position.set(g.mouth.x,g.mouth.y,g.mouth.z);g.root.rotation.y=yaw;g.root.visible=true;
-   g.tear.set(k.w,k.h,.02,R()*7);g.age=0;g.shut=99;g.body=-9;g.live=true;g.ripped=false;g.snaps=0;g.owed=g.drip=0;g.u.glass.value=g.u.torn.value=g.u.grow.value=g.u.spread.value=0;
+   g.tear.set(k.w,k.h,.02,R()*7);g.age=0;g.shut=99;g.body=-9;g.live=true;g.ripped=g.quiet=false;g.snaps=0;g.owed=g.drip=0;g.u.glass.value=g.u.torn.value=g.u.grow.value=g.u.spread.value=0;
    g.root.updateMatrixWorld(true);return g
  }
  // Close at once, wherever the clock stands.
  function shut(g){if(g.live&&g.shut>90)g.shut=g.age}
  const across=(g,v,x)=>p.set(g.mouth.x+cos(g.mouth.w)*x,g.mouth.y+v*g.spec.h,g.mouth.z-sin(g.mouth.w)*x);
+ // A quiet one closes behind the back of whoever came through. Nothing of it may fly past his eyes.
  function spill(g,n,speed,size){
+   if(g.quiet)return;
    for(let i=0;i<n;i++){
      const v=-.75+1.6*R(),x=(R()<.5?-1:1)*g.spec.w*g.tear.z*Math.pow(max(0,1-v*v),.6)*(.75+.3*R());across(g,v,x);
      if(p.y<g.base)continue;

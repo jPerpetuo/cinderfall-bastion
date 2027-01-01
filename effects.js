@@ -43,7 +43,7 @@ export function makeEffects(scene,m,camera){
  {const n=chunk.attributes.normal,sum=new Map(),at=i=>[0,1,2].map(k=>Math.round(pos.getComponent(i,k)*900)).join();
   for(let i=0;i<n.count;i++){const k=at(i),s=sum.get(k)||[0,0,0];s[0]+=n.getX(i);s[1]+=n.getY(i);s[2]+=n.getZ(i);sum.set(k,s)}
   for(let i=0;i<n.count;i++){const s=sum.get(at(i)),l=Math.hypot(...s)||1;n.setXYZ(i,s[0]/l,s[1]/l,s[2]/l)}}
- const tissue=new T.MeshStandardMaterial({color:0x3d0807,emissive:0x060000,metalness:0,roughness:.24,map:m.rust.map,normalMap:m.rust.normalMap,normalScale:new T.Vector2(.30,.30)});
+ const tissue=new T.MeshStandardMaterial({color:0x2e0a08,emissive:0x040000,metalness:0,roughness:.58,map:m.rust.map,normalMap:m.rust.normalMap,normalScale:new T.Vector2(.30,.30)});
  const pools=[pool(chunk,tissue,980),pool(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({color:0xffffff}),980)];
  const red=new T.Color(13,1.79,.088),volt=new T.Color(6.4,7.9,9.8),orange=new T.Color(14,5.5,.68);
  // Prime the colored spark shader during the existing warmup draws.
@@ -96,7 +96,8 @@ export function makeEffects(scene,m,camera){
       float thin=-at.z*.0011,fat=max(go.w,thin);
       at.xy+=(along*q.y*(fat+min(.17,pace*.0125))+vec2(along.y,-along.x)*q.x*fat)*live;
       look=vec3(t/fate.y,exp(-24.*t),fate.z);
-      near=mix(1.,smoothstep(.45,1.7,-at.z),fate.z);
+      // A drop right at the visor would cross the whole view as one red blot.
+      near=mix(smoothstep(.30,.95,-at.z),smoothstep(.45,1.7,-at.z),fate.z);
       gl_Position=projectionMatrix*at;
     }`,
    fragmentShader:`
@@ -573,7 +574,7 @@ export function makeEffects(scene,m,camera){
          c.v.set(R()-.5,.4,R()-.5).multiplyScalar(.5);c.max=.34+.5*R();c.size=.3+.24*R();c.k=o.life>o.max*.55?8:6;c.opacity=.72
        }
      }
-     let w=o.size*Math.min(1,o.life*18),spd=o.v.length();
+     let w=o.size*Math.min(1,o.life*18),spd=o.v.length();if(!o.i)w*=Math.min(1,Math.max(0,camera.position.distanceTo(o.p)-.45)*2);
      dummy.position.copy(o.p);dummy.scale.set(w,w*(o.big?.71:1),o.len||(o.i?Math.min(.246,.014+spd*.013):w*(o.big?1.19:1+spd*.24)));
      dummy.quaternion.setFromUnitVectors(axis,vec.copy(o.v).normalize());
      if(o.big)dummy.rotateX(o.bounces?1.41:o.life*10.7);

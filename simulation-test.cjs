@@ -111,7 +111,15 @@ function walkTest(M,g,plan){
 }
 // Whole runs: guard, heart, organ, portal, three wounds and the Warden, on the maps the seeds give.
 function runTest(M,w){
- const {g,s,robot,reseed}=w,organs=new Set(),roster=new Set();
+ const {g,s,robot,reseed,cam,view}=w,organs=new Set(),roster=new Set();let crossed=0,skin;
+ view.traverse(o=>{if(o.material?.name==='Passage / other side')skin=o});
+ // What each picture is drawn with. The eye must be where the player is, above all in the picture of the change
+ // of place, and the likeness of the new place must stand before it.
+ const advance=g.advance;g.advance=dt=>{
+   const f=s.finish;advance(dt);if(!s.alive)return;
+   assert(Math.hypot(cam.position.x-s.p.x,cam.position.z-s.p.z)<1.2,'the eye stayed behind');
+   if(f?.cross&&f.after===0){crossed++;assert(skin.visible&&skin.material.uniforms.show.value>.99,'nothing covers the change of place')}
+ };
  for(const seed of [74,512,33,7]){
    reseed(seed);g.reset(1);robot.reset();let r;
    for(let k=0;k<120;k++){
@@ -124,6 +132,7 @@ function runTest(M,w){
    assert(robot.bodies<=16&&robot.over<=0,'crowd '+robot.bodies+' over '+robot.over);assert(robot.stuck.length<6,robot.stuck.join());
    console.log('Run',seed,JSON.stringify(r),'gains',s.signs.map(o=>o.id+o.level).join(' '),'falls',robot.falls)
  }
+ g.advance=advance;assert(crossed>=12,'crossings '+crossed);console.log('Every one of '+crossed+' changes of place was covered');
  assert(roster.size===5,[...roster].join());assert(organs.size>5);g.reset(1);
  for(const id of ['heart','tear','stab'])assert(w.played.has(id),'never heard '+id);
  assert.equal(w.voices.size,5)

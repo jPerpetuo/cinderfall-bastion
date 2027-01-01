@@ -1,7 +1,7 @@
 import {bytes} from 'packed';
 import * as T from 'three';
 import {blight} from 'blight';
-import {tissue,form} from 'hide';
+import {tissue,form,film} from 'hide';
 import {relief} from 'surfaces';
 const tau=Math.PI*2,V=T.Vector3;
 
@@ -244,14 +244,14 @@ function bloodMap(rnd,vertical){
 // part of them, sinew on the ridges and old blood in between. `laid` is for shapes that carry their own
 // lengths in metres (uv), so the bundles follow a root or a wall. Anything else is wrapped from three sides.
 export function fleshMaterial(m,laid=false){
- const flesh=new T.MeshStandardMaterial({vertexColors:true,roughness:.34,metalness:0});flesh.name='Meat';
+ const flesh=new T.MeshStandardMaterial({vertexColors:true,roughness:.7,metalness:0});flesh.name='Meat';
  flesh.onBeforeCompile=s=>{
    s.uniforms.bile={value:m.field};s.uniforms.tissueSet=tissue();
    s.vertexShader='attribute float iron;varying float castIron;varying vec3 dermis,restN;varying vec2 along;\n'+s.vertexShader.replace('#include <begin_vertex>',`
      #include <begin_vertex>
      castIron=iron;dermis=position;restN=normal;${laid?'along=uv;':'along=vec2(0.);'}
    `);
-   s.fragmentShader='varying float castIron;varying vec3 dermis,restN;varying vec2 along;uniform sampler2D bile;\n'+relief+form+(laid?`
+   s.fragmentShader='varying float castIron;varying vec3 dermis,restN;varying vec2 along;uniform sampler2D bile;\n'+relief+form+film+(laid?`
      // Two sizes of the same tissue. \`rise\` gets the change per pixel of folds and of fibres.
      vec4 lay(vec2 q,out vec4 rise){
        float e=max(.003,.6*length(fwidth(q)));vec4 h=texture2D(tissueSet,q);
@@ -271,15 +271,19 @@ export function fleshMaterial(m,laid=false){
      float strand=H.g*(.62+.38*F.g),fold=H.r*(.72+.28*F.r),body=mix(strand,.35+.65*fold,skinned);
      float vein=skinned*pow(1.-abs(2.*texture2D(bile,${laid?'along*.62+H.rg*.03':'dermis.zy*1.4+dermis.x*.6'}).g-1.),16.);
      float tone=.34+2.5*dot(vColor.rgb,vec3(.8,.2,0.));
-     vec3 muscle=mix(vec3(.020,.0034,.0028),vec3(.172,.031,.022),smoothstep(.10,.85,strand))*tone;
-     vec3 veil=mix(vec3(.108,.026,.020),vec3(.205,.080,.060),smoothstep(.10,.80,fold))*tone;
+     vec3 muscle=mix(vec3(.016,.0040,.0034),vec3(.150,.036,.026),smoothstep(.10,.85,strand))*tone;
+     vec3 veil=mix(vec3(.056,.019,.015),vec3(.172,.082,.064),smoothstep(.10,.80,fold))*tone;
      vec3 meat=mix(mix(muscle,veil,skinned*.86),vec3(.024,.0022,.0050),vein*.75);
-     meat=mix(meat,vec3(.0085,.0009,.0008),clot*.88);
+     vec3 coarse=texture2D(bile,${laid?'along*.83+.19':'dermis.zy*1.9+dermis.x*.7'}).rgb,fine=texture2D(bile,${laid?'along.yx*3.7+.41':'dermis.xy*6.3+dermis.z*3.1'}).rgb;
+     // Sinew stays pale on the crests of the bundles, torn and not along all of them.
+     meat=mix(meat,vec3(.155,.104,.070)*tone,(1.-skinned)*smoothstep(.72,.92,strand)*smoothstep(.50,.66,coarse.g*.6+fine.g*.4)*.55);
+     meat=foul(meat*1.95,coarse,fine);meat=mix(meat,vec3(.0095,.0022,.0016),clot*.86);
+     float moist=bare*filmOf(coarse,fine,1.-smoothstep(.10,.55,body));
      vec3 old=diffuseColor.rgb*vec3(.44,.33,.25)*(.35+.9*mix(H.b,H.g,.4));
      diffuseColor.rgb=mix(meat,old,max(marrow,castIron));
    `).replace('#include <roughnessmap_fragment>',`
-     // Wet everywhere, but never evenly: the film is thin on the ridges and stands in the folds.
-     float roughnessFactor=mix(mix(mix(.46,.27,smoothstep(.35,.62,F.a)),.24+.16*F.r,skinned),.15,clot);
+     float roughnessFactor=mix(mix(.84-.14*fine.g,.72-.12*F.r,skinned),.58,clot);
+     roughnessFactor=mix(roughnessFactor,.30,moist);
      roughnessFactor=mix(roughnessFactor,.50+.20*(F.b-.5),max(marrow,castIron));
      // Folds too small for a pixel still scatter the light. Without this they glitter.
      roughnessFactor=mix(roughnessFactor,.62,smoothstep(.006,.05,length(fwidth(dermis))));
@@ -287,16 +291,18 @@ export function fleshMaterial(m,laid=false){
      float metalnessFactor=.76*castIron;
    `).replace('#include <normal_fragment_maps>',`
      #include <normal_fragment_maps>
-     {vec2 k=mix(vec2(.0020,.0100),vec2(.0070,.0022),skinned)*(1.-.7*clot)*(1.-castIron*.8)${laid?'':'*.42'},f=k*vec2(.12,.13);
+     {vec2 k=mix(vec2(.0016,.0092),vec2(.0036,.0042),skinned)*(1.-.7*clot)*(1.-castIron*.8)${laid?'':'*.42'},f=k*vec2(.26,.24);
       normal=reliefAlong(normal,-vViewPosition,vec2(dot(big.xy,k)+dot(small.xy,f),dot(big.zw,k)+dot(small.zw,f)),faceDirection);}
+   `).replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>
+     material.specularColor*=mix(1.,mix(.42,1.,moist),bare);
    `).replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
      // Nothing shines from the bottom of a fold.
      float open_=mix(.30,1.,smoothstep(.08,.50,body));reflectedLight.directSpecular*=open_;reflectedLight.indirectSpecular*=open_;
      // Light enters thin tissue and comes back red at the rim.
-     reflectedLight.directDiffuse+=reflectedLight.directDiffuse*vec3(1.2,.16,.10)*bare*pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.5);
+     reflectedLight.directDiffuse+=reflectedLight.directDiffuse*vec3(.40,.07,.05)*bare*pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.5);
    `)
  };
- flesh.customProgramCacheKey=()=>'flesh-v2'+(laid?'-laid':'');
+ flesh.customProgramCacheKey=()=>'flesh-v3'+(laid?'-laid':'');
  return flesh
 }
 export function carrion([raw,rgb,faces]){

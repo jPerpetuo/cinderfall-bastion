@@ -2,7 +2,7 @@
 // to the eyes, so the gloves, the halves and the threads between them share one light and one camera.
 import * as T from 'three';
 import {plain} from 'props';
-import {tissue,form} from 'hide';
+import {tissue,form,film} from 'hide';
 import {relief} from 'surfaces';
 const V=T.Vector3,{min,max,abs,sin,cos,hypot,exp,PI}=Math,R=Math.random;
 // Where it gives way. The same line in both languages.
@@ -30,7 +30,7 @@ export function heartMesh(m,{squash=1.16,knots=1,tone=[1,1,1],cut=0,glow=.75}={}
  mat.onBeforeCompile=shader=>{
    shader.uniforms.beat=beat;shader.uniforms.grime={value:m.field};shader.uniforms.tissueSet=tissue();
    shader.vertexShader='varying vec3 raw,rawN;uniform float beat;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n raw=position;rawN=normal;transformed*=1.+.07*beat*sin(position.y*3.+position.x*2.);');
-   shader.fragmentShader='varying vec3 raw,rawN;uniform float beat;uniform sampler2D grime;\n'+relief+form+`
+   shader.fragmentShader='varying vec3 raw,rawN;uniform float beat;uniform sampler2D grime;\n'+relief+form+film+`
      // The vessels that feed it: they stand on the muscle and fork over it.
      float vessel(vec3 q){float a=1.-abs(2.*texture2D(grime,q.xy*.42+q.z*.31).r-1.),b=1.-abs(2.*texture2D(grime,q.zy*.71+q.x*.4+.3).g-1.);return max(smoothstep(.86,.985,a),.6*smoothstep(.90,.99,b));}
      vec3 dents(vec3 n,vec3 P,vec3 at,vec2 rise,float side){vec3 x=dFdx(at),y=dFdy(at);float h=vessel(at),k=max(1.,.012/max(length(x),1e-6)),l=max(1.,.012/max(length(y),1e-6));
@@ -40,17 +40,40 @@ export function heartMesh(m,{squash=1.16,knots=1,tone=[1,1,1],cut=0,glow=.75}={}
       // Bundles of muscle that wind around it, and a film of fat where they do not work.
       vec3 X,Y,Z,wound=raw*.92+.05*sin(raw.yzx*4.1+raw.zxy*2.3);vec4 H=tissueForm(wound,normalize(rawN),X,Y,Z);
       float cleft=1.-smoothstep(.10,.52,vColor.r+.18*(f.g-.5)),fat=smoothstep(.50,.66,H.a*.6+vColor.g*.4)*(1.-cleft),vein=vessel(raw);
-      vec3 climb=mix(vec3(.0018,.0095,0.),vec3(.0058,.0020,0.),fat)*(1.-.5*cleft)${cut?'*.7':''},px=dFdx(wound),py=dFdy(wound),run_=vec3(dot(X,climb),dot(Y,climb),dot(Z,climb));
-      diffuseColor.rgb=${cut?'2.1*':''}mix(mix(vec3(.022,.0025,.0022),vec3(.135,.019,.014),smoothstep(.08,.80,H.g)),mix(vec3(.085,.022,.016),vec3(.185,.080,.058),smoothstep(.1,.8,H.r)),fat*.8)*own;
+      vec3 climb=mix(vec3(.0018,.0095,0.),vec3(.0036,.0034,0.),fat)*(1.-.5*cleft)${cut?'*.7':''},px=dFdx(wound),py=dFdy(wound),run_=vec3(dot(X,climb),dot(Y,climb),dot(Z,climb));
+      diffuseColor.rgb=${cut?'2.1*':''}mix(mix(vec3(.022,.0025,.0022),vec3(.135,.019,.014),smoothstep(.08,.80,H.g)),mix(vec3(.060,.019,.014),vec3(.165,.080,.058),smoothstep(.1,.8,H.r)),fat*.8)*own;
+      vec3 wide=texture2D(grime,raw.xy*.63+raw.z*.47).rgb;diffuseColor.rgb=foul(diffuseColor.rgb*1.25,wide,f);float moist=.8*filmOf(wide,f,.25*cleft);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.040,.0040,.0085)*own,vein*.8);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.010,.001,.001),cleft*.85);`)
      .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n normal=dents(normal,-vViewPosition,raw,vec2(dot(run_,px),dot(run_,py)),faceDirection);')
-     .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=clamp(mix(.34,.27,fat)+.22*(f.b-.42)-.10*vein,.18,.6);')
+     .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(clamp(mix(.72,.60,fat)+.22*(f.b-.42)-.10*vein,.45,.85),.26,moist);')
+     .replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\n material.specularColor*=mix(.45,1.,moist);')
      .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance+='+(cut?.085:glow).toFixed(3)+'*vec3(1.5,.11,.024)*own*cleft*(.35+1.9*beat)*(.4+f.b);')
  };
- mat.customProgramCacheKey=()=>'heart-v7'+cut+glow;
+ mat.customProgramCacheKey=()=>'heart-v8'+cut+glow;
  const mesh=new T.Mesh(geo,mat);mesh.name='Rift / heart';mesh.castShadow=mesh.receiveShadow=false;mesh.visible=false;mesh.frustumCulled=false;
  return {mesh,beat,skin}
+}
+
+// Bare bone that was inside something until a moment ago: grooves along it, brown stains, cracks, and meat that
+// did not come off. `uv` holds metres around and along it.
+export function boneMaterial(m){
+ const mat=new T.MeshStandardMaterial({roughness:.86,metalness:0});mat.name='Rib';
+ mat.onBeforeCompile=shader=>{
+   shader.uniforms.grime={value:m.field};
+   shader.vertexShader='varying vec3 raw;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n raw=vec3(uv,0.);');
+   shader.fragmentShader='varying vec3 raw;uniform sampler2D grime;\n'+film+`
+     vec3 longAt(vec3 q){return texture2D(grime,q.xy*vec2(1.9,.34)).rgb;}vec3 fineAt(vec3 q){return texture2D(grime,q.yx*vec2(2.3,3.3)+.3).rgb;}
+     float clingOf(vec3 a,vec3 b,float y){return smoothstep(.50,.62,a.b*.45+b.g*.55+.26*exp(-fract(y*.1)*16.)-.03);}
+     float relief(vec3 q){vec3 a=longAt(q),b=fineAt(q);return (.0055*a.g+.0025*b.r-.004*(1.-smoothstep(.0,.05,abs(a.r-.5)))+.0065*clingOf(a,b,q.y)*(.5+b.b))*smoothstep(.02,.40,fract(q.y*.1)*10.);}\n`+SLOPE+shader.fragmentShader
+     .replace('#include <color_fragment>',`vec3 a=longAt(raw),b=fineAt(raw);float crack=1.-smoothstep(.0,.05,abs(a.r-.5)),cling=clingOf(a,b,raw.y);
+      diffuseColor.rgb=mix(vec3(.128,.098,.064),vec3(.030,.019,.012),smoothstep(.34,.66,a.g*.6+b.r*.4))*(1.-.72*crack)*(.55+.8*b.b);
+      diffuseColor.rgb=mix(diffuseColor.rgb,foul(vec3(.072,.018,.013),a,b),.95*cling);float moist=cling*filmOf(a,b,.1);`)
+     .replace('#include <roughnessmap_fragment>','float roughnessFactor=mix(mix(.92,.74,cling),.34,moist);')
+     .replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\n material.specularColor*=mix(.40,1.,moist);')
+     .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n normal=slope(-vViewPosition,normal,raw);')
+ };
+ mat.customProgramCacheKey=()=>'rib-v2';return mat
 }
 
 const ease=(a,b,t)=>{const x=min(1,max(0,(t-a)/(b-a)));return x*x*(3-2*x)},mix=(a,b,k)=>a+(b-a)*k;
@@ -63,7 +86,7 @@ const spring=(w,z)=>{const o={x:0,v:0,to(goal,dt){for(let n=Math.ceil(dt*180),h=
 export function makeRip(view,m){
  const lamp=new T.PointLight(0xffb08c,0,3,1.6);lamp.position.set(.10,.34,-.30);view.add(lamp);
  const root=new T.Group();root.name='Rip';root.visible=false;view.add(root);
- const meat=new T.MeshStandardMaterial({vertexColors:true,roughness:.44,metalness:0,side:T.DoubleSide}),wet=plain(m,0x6d0a07,.16,{bump:.0006,name:'Strand'});meat.name='Rip / inside';
+ const meat=new T.MeshStandardMaterial({vertexColors:true,roughness:.66,metalness:0,side:T.DoubleSide}),wet=plain(m,0x4a0a07,.44,{bump:.0006,name:'Strand'});meat.name='Rip / inside';
  // Torn muscle: bundles that run out from the middle, frayed and wet.
  meat.onBeforeCompile=shader=>{shader.uniforms.grime={value:m.field};
   shader.vertexShader='varying vec3 raw;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n raw=position;');
@@ -73,7 +96,7 @@ export function makeRip(view,m){
      float q=atan(raw.z,raw.y),far=length(raw.yz);vec3 wide=texture2D(grime,vec2(q*.95+.12*sin(far*9.),far*.24)).rgb,fine=texture2D(grime,vec2(q*3.8+wide.r*.3,far*.55)).rgb,clot=texture2D(grime,raw.yz*.9).rgb;
      float strand=pow(1.-abs(2.*wide.g-1.),1.6),thread=1.-abs(2.*fine.r-1.),blood=smoothstep(.44,.60,clot.r*.6+clot.b*.4);
      diffuseColor.rgb*=.30+1.05*strand*(.45+.8*thread);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.045,.0016,.0012),.8*blood);`)
-   .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(.44+.4*fine.b,.28,blood);')
+   .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(.62+.3*fine.b,.40,blood);')
    .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n normal=slope(-vViewPosition,normal,raw);')};
  meat.customProgramCacheKey=()=>'torn-v3';
  const halves=[-1,1].map(s=>{

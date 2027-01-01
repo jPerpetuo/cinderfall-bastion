@@ -1259,12 +1259,14 @@ export function makeWeapons(scene, camera) {
     const stow=state.stow||0;rig.visible=stow<.97;rig.position.y-=.40*stow;rig.position.z+=.10*stow;rig.rotation.x-=.55*stow;
     grasp(state.hands)
   }
-  // Each hand: where the palm is in metres, how it is turned, and how hard it is closed.
+  // Each hand: where the palm is in metres, how it is turned, and how hard it is closed. The gloves were made
+  // to lie under a gun. With the palm turned to the floor the thumb is on the other side, so then each arm
+  // wears the glove of the other: `far`.
   function grasp(list){
     fists.visible=!!list;if(!list)return;
     arms.slice(-2).forEach(({arm,sign,thumb,tip,slider,fingers},i)=>{
       const o=list[i],g=bare[i];g.position.set(o.x,o.y,o.z).multiplyScalar(100);g.rotation.set(o.rx,o.ry,o.rz,'YXZ');
-      arm.rotation.set(.57,sign*1.04,0);g.updateMatrixWorld(true);solveElbow(arm,sign);slider.position.z=1.6*o.grip;
+      arm.rotation.set(.57,sign*1.04,0);g.updateMatrixWorld(true);solveElbow(arm,o.far?-sign:sign);slider.position.z=1.6*o.grip;
       thumb.rotation.set(.05,0,sign*(.10+.5*o.grip));tip.rotation.set(-.15-.4*o.grip,0,sign*.1);for(const f of fingers)f.rotation.z=sign*(.02+.32*o.grip)
     })
   }
