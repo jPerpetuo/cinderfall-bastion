@@ -52,8 +52,8 @@ export function makeRun(s,{scene,mat,enemies,level,spawn,burden,spill,slay,remov
    let best=null,top=-1e9;
    for(let n=0;n<130;n++){
      const room=plan.rooms.get(rooms[R()*rooms.length|0]);if(!room)continue;
-     const x=Math.floor(room.x+(R()-.5)*(2*room.hx-3))+.5,z=Math.floor(room.z+(R()-.5)*(2*room.hz-3))+.5;if(!free(x,z,room.y,wide))continue;
-     const v=rate(x,room.y,z)+R()*2;if(v>top){top=v;best={x,y:room.y,z}}
+     const x=Math.floor(room.x+(R()-.5)*(2*room.hx-3))+.5,z=Math.floor(room.z+(R()-.5)*(2*room.hz-3))+.5;const y=plan.made?plan.h[cell(x,z)]:room.y;if(!free(x,z,y,wide))continue;
+     const v=rate(x,y,z)+R()*2;if(v>top){top=v;best={x,y,z}}
    }
    return top>-900?best:null
  }

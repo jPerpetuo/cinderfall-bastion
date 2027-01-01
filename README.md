@@ -160,6 +160,7 @@ The Hound and Weaver are built from joint-weighted muscle, tendon, chitin and or
 | weapons.js, fiends.js, beasts.js | Generated meshes, bone weights, skinned enemy rigs, constrained ragdolls, inverse kinematics, spring recoil, mechanical reloads and shell ejection |
 | bastion.py, bastion.js, architecture.js | Linked Blender stage, local occlusion, packed meshes, sector visibility, surface shaders and detail bands |
 | atlas.js, run.js, gains.js | The rooms and doors a run draws, the order of a run, the twelve upgrades and the small gains |
+| maze.js, suites.js, furnish.js | Levels drawn from thirty rooms, with their own shape and height. A preview: `node build.cjs --maze` writes `outputs/Cinderfall-Maze.html` |
 | rooms.js, dressing.js, props.js, stock/, bounce.js, loose.js | What stands in each room, its surfaces, the light it throws back and the things that can be knocked about. Origin of the pieces in [stock/README.md](stock/README.md) |
 | heart.js, organs.js, passage.js, signs.js, blood.js, scrap.js | The heart and its tearing, the organ of each upgrade, the glands of the carriers, the plates the Warden loses, the opening between rooms, the icons and the blood on the floor |
 | bestiary.py, bestiary.js, motion.js, reaper.js, fiends.js | Blender body generation, compact geometry, rigs, deformation and reactive wounds |

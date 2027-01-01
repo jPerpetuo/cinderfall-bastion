@@ -14,6 +14,7 @@ const NAMES=['yard','store','quarters','hall','nest','cistern','mess'],SIDES=[[1
 
 import {gore as gore_,drown} from 'blood';
 import {dress} from 'dressing';
+import {furnish} from 'furnish';
 export function makeRooms(scene,m,pics,plan){
  const R=rng(4517),pick=a=>a[R()*a.length|0],swing=k=>(R()-.5)*2*k,field=noise3(9127);
  // ---- What things are made of -----------------------------------------------------------------
@@ -90,7 +91,8 @@ export function makeRooms(scene,m,pics,plan){
  }
  const euler=new T.Euler(0,0,0,'YXZ'),scale=new V(),lay=(x,y,z,rx,ry,rz,w,h,d)=>new T.Matrix4().makeRotationFromEuler(euler.set(rx,ry,rz)).scale(scale.set(w,h,d)).setPosition(x,y,z);
  const add=(kind,id,matrix,color)=>{carry(kind,matrix);const key=own+'|'+kind+'|'+id+'|'+tag;if(!lots.has(key))lots.set(key,[]);lots.get(key).push([matrix,color])};
- const room=k=>{own=k;base=plan.rooms.get(k).y/8;warping=k!==YARD;return was.get(k)};
+ const room=k=>{own=k;base=plan.rooms.get(k).y/8;warping=k!==YARD&&!plan.made;return was.get(k)};
+ const called=k=>plan.made?plan.rooms.get(+k).theme+' '+k:NAMES[k];
  let gore=0;
  const box=(id,x,y,z,w,h,d,{ry=0,rx=0,rz=0,k=1,g=gore}={})=>add('box',id,lay(x,y,z,rx,ry,rz,w,h,d),pics_[id]?[k,base,g]:[k,k,k]);
  const pics_=Object.fromEntries(['wall','peel','pier','slab','tile','tileWall','ward','plate','sheet','gridiron','brick','vault','metro','cream','oxide','rebar','ruin','flake','panel','lattice','flag','moss','shutter'].map(k=>[k,1]));
@@ -213,9 +215,9 @@ export function makeRooms(scene,m,pics,plan){
        s.posts.push(list);list.forEach((u,j)=>{if(abs(abs(u)-s.half)>.4&&w>2.2)column(s,R_,u+(j===0?.2:j===list.length-1?-.2:0),post,r.head,.75+.3*R())})
      });
      for(const {d,a,b} of s.cuts){
-       const t=d.top-r.y,sill=(d.a===r.k?d.la:d.lb)-r.y+(d.ramp&&d.a===r.k?d.lb-d.la:0),c=(a+b)/2,w=b-a;
+       const t=(d.tops?d.tops[d.a===r.k?0:1]:d.top)-r.y,sill=(d.a===r.k?d.la:d.lb)-r.y+(!d.tops&&d.ramp&&d.a===r.k?d.lb-d.la:0),c=(a+b)/2,w=b-a;
        s.on(high,c,(t+r.head)/2,w,r.head-t,.6,-.3);
-       if(sill>.3)s.on(low,c,(sill-.34)/2,w+.1,sill-.06,.12,-.55,{k:.7});
+       if(sill>.3&&!d.tops)s.on(low,c,(sill-.34)/2,w+.1,sill-.06,.12,-.55,{k:.7});
        // A heavy steel portal, darker than the wall, so the way out reads from across the room.
        for(const [u,m] of [[a,-1],[b,1]]){s.on('dark',u+m*.17,t/2+sill/2,.34,t-sill,.42,.12);s.on('rust',u+m*.05,t/2+sill/2,.08,t-sill,.5,.12,{k:.7});for(let v=sill+.5;v<t;v+=1.1)s.on('trim',u+m*.2,v,.09,.09,.05,.35,{k:.5})}
        s.on('dark',c,t+.2,w+.68,.42,.46,.12);s.on('rust',c,t+.02,w+.1,.07,.54,.12,{k:.7});s.on('steel',c,t+.52,w*.7,.16,.3,.1,{k:.6})
@@ -243,10 +245,10 @@ export function makeRooms(scene,m,pics,plan){
  }
  // What shuts a doorway: a slatted shutter that somebody beat on, or two blast leaves with a bar across.
  // One hangs on each side of the wall, and both are there only while the door is shut.
- function gate(d,n){
+ function gate(d,n,forever=false){
    const h=d.top-d.lb,along=d.across?(d.z0+d.z1)/2:(d.x0+d.x1)/2,wide=(d.across?d.z1-d.z0:d.x1-d.x0);
    for(const k of [d.a,d.b]){
-     const other=k===d.a?d.b:d.a,o=plan.rooms.get(k),y=k===d.a&&!d.ramp?d.la:d.lb;own=k;base=y/8;tag='g'+n;
+     if(k<0)continue;const other=k===d.a?d.b:d.a,o=plan.rooms.get(k),y=k===d.a&&!d.ramp?d.la:d.lb;own=k;base=y/8;tag=forever?'':'g'+n;
      const out=d.across?(k===YARD?-Math.sign(d.x):Math.sign(d.x)):Math.sign(o.z-d.z),face=d.across?Math.sign(d.x)*(k===YARD?30.35:35.5):d.z+out*(abs(d.z1-d.z0)/2-.42);
      const at=(id,u,v,w,t,deep,off=0,q={})=>{const a=q.roll||0,rest={k:q.k,g:q.g??0};if(d.across)box(id,face+out*off,y+v,along+u,deep,t,w,{...rest,rx:-a*out,rz:-(q.lean||0)*out});else box(id,along+u,y+v,face+out*off,w,t,deep,{...rest,rz:a*out,rx:(q.lean||0)*out})};
      at('black',0,h/2-.1,wide+.5,h+.5,.1,-.3);if(k===YARD&&d.across){for(const s of [-1,1]){at('dark',s*(wide/2+1.2),h/2+.35,2.5,h+1.7,.16,-.42,{k:.55});at('rust',s*(wide/2+.10),h/2+.3,.16,h+1.2,.22,-.30,{k:.6})}at('dark',0,h+.62,wide+3.4,1.4,.16,-.42,{k:.5})}at('dark',0,-.09,wide+.3,.2,.62,-.02,{k:.6});
@@ -566,17 +568,19 @@ export function makeRooms(scene,m,pics,plan){
    hung(45.4,2.95,-20.4,{power:330,tone:'f0dcae',drop:1.9,reach:15,ry:.05,cone:1.18});hung(52.4,2.9,-22.6,{power:300,tone:'ecd6a4',drop:1.9,reach:15,tilt:.14,cone:1.18});hung(49.6,3.05,-33.0,{power:360,tone:'d6e2da',drop:1.7,reach:14,fault:1,cone:1.2});
    mounted(south,5.4,2.7,{power:80,tone:'ffc998',reach:11});mounted(east,-6.0,2.8,{power:64,tone:'cfe0cc',reach:10});mounted(west,2.2,2.7,{power:84,tone:'f2e2bc',reach:12})
  }
- for(const make of [store,quarters,hall,nest,cistern,mess])make();
+ if(!plan.made)for(const make of [store,quarters,hall,nest,cistern,mess])make();
  // The two walls of a yard corner do not quite meet.
  own=YARD;base=0;gore=0;for(const s of [-1,1])for(const t of [-1,1])box('dark',s*29.7,6.5,t*33.25,1.6,15,.9,{k:.5});
- warping=false;plan.doors.forEach(gate);
- for(const d of plan.doors){room(d.a===YARD?d.b:d.a);real(()=>way(d))}
+ warping=false;if(plan.made)plan.seals.forEach((d,i)=>gate(d,i,true));
+ else plan.doors.forEach((d,i)=>gate(d,i));
+ if(!plan.made)for(const d of plan.doors){room(d.a===YARD?d.b:d.a);real(()=>way(d))}
 
  const flow={value:0},fires=[];
- dress({plan,R,swing,room,walls,box,prop,laid,free,mark,blob,cyl,geo,tube,lamp,lit,lay,add,meat,strap,pipe,sag,torn,rubble,cases,trail,solids,fires,rigid,row,real,hung});gore=0;warping=false;
+ const lent={plan,R,swing,room,walls,box,prop,laid,free,mark,blob,cyl,geo,tube,lamp,lit,lay,add,meat,strap,pipe,sag,torn,rubble,cases,trail,solids,fires,rigid,row,real,hung},hangings=dress(lent);
+ if(plan.made)furnish({...lent,...hangings,shell,sheet,field,mounted,beam,engine,partition,crates,drums,shelves,bag,lump,V,T});gore=0;warping=false;
  // ---- What a rift does to the wall it opens in ----------------------------------------------------
  const patches=new Map();
- for(const k of [STORE,QUARTERS,HALL,NEST,CISTERN,MESS]){
+ for(const k of plan.made?plan.islands.map(o=>o.ids[o.ids.length-1]):[STORE,QUARTERS,HALL,NEST,CISTERN,MESS]){
    const o=plan.alcove(k),n=new V(sin(o.yaw),0,cos(o.yaw)),u=new V().crossVectors(new V(0,1,0),n),r=plan.rooms.get(k),off=abs(n.x)>.5?(n.x>0?r.x-r.hx-o.x:r.x+r.hx-o.x)*n.x:(n.z>0?r.z-r.hz-o.z:r.z+r.hz-o.z)*n.z;
    const wide=9,start=new V(o.x,o.y-.05,o.z).addScaledVector(n,off).addScaledVector(u,-wide/2),high=min(r.head,6.6);
    const wall=sheet(start,u,new V(0,1,0),wide,high,.15,(a,b)=>{const x=(a-wide/2)/3.9,y=(b-2.3)/3.7,d=hypot(x,y),c=field.cord(a*.8+k*7,b*.8,3),f=field.fbm(a*1.6,b*1.6,k*3);return .72*c*c+.42*f-.36-.62*d*d+.34*exp(-((d-.62)**2)*24)-1.1*exp(-((d/.46)**4))},(a,b)=>{const v=field.fbm(a*1.7,b*1.7,k);return [.15+.30*v,.012+.03*v,.010+.02*v]});
@@ -586,11 +590,11 @@ export function makeRooms(scene,m,pics,plan){
 
  // ---- Into the scene --------------------------------------------------------------------------------
  const groups=new Map(),white=new T.Color(),bodies={nest:[],hook:[],arm:[],bones:[]};
- for(const k of plan.rooms.keys()){const g=new T.Group();g.name='Rooms / '+NAMES[k];g.matrixAutoUpdate=false;groups.set(k,g);scene.add(g)}
+ for(const k of plan.rooms.keys()){const g=new T.Group();g.name='Rooms / '+called(k);g.matrixAutoUpdate=false;groups.set(k,g);scene.add(g)}
  for(const [k,mesh] of patches)groups.get(k).add(mesh);
  // Pieces with many faces are sorted for every picture: only the copies in sight are sent.
  const packs=[],place=(k,name,geometry,mat,list,{mass,cast=false,receive=true,order=0,tinted=true}={})=>{
-   const mesh=new T.InstancedMesh(share(geometry),mat,list.length);mesh.name='Rooms / '+NAMES[k]+' / '+name;
+   const mesh=new T.InstancedMesh(share(geometry),mat,list.length);mesh.name='Rooms / '+called(k)+' / '+name;
    list.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);if(tinted&&color)mesh.setColorAt(i,white.setRGB(...color))});
    mesh.userData.staticBatch=true;if(mass)mesh.userData.mass=mass;mesh.matrixAutoUpdate=false;mesh.castShadow=cast;mesh.receiveShadow=receive;mesh.renderOrder=order;mesh.computeBoundingSphere();groups.get(k).add(mesh);
    const g=mesh.geometry,faces=(g.index?g.index.count:g.attributes.position.count)/3;if(list.length>1&&faces*list.length>1500&&name!=='bulbs'&&name!=='tubes'){
@@ -602,7 +606,7 @@ export function makeRooms(scene,m,pics,plan){
  const pieceMeat=new Map(),leaves=[],cost={};
  // The free pieces share meshes too, but these move.
  {const sets=new Map();for(const o of loose_.bodies){const key=o.k+'|'+o.name;if(!sets.has(key))sets.set(key,[]);sets.get(key).push(o)}
-  for(const [key,list] of sets){const [k,name]=key.split('|'),mesh=new T.InstancedMesh(shapeOf(name),own_[name]?own_[name][1]:skinOf(name),list.length);mesh.name='Rooms / '+NAMES[k]+' / loose '+name;mesh.castShadow=mesh.receiveShadow=true;mesh.frustumCulled=false;
+  for(const [key,list] of sets){const [k,name]=key.split('|'),mesh=new T.InstancedMesh(shapeOf(name),own_[name]?own_[name][1]:skinOf(name),list.length);mesh.name='Rooms / '+called(k)+' / loose '+name;mesh.castShadow=mesh.receiveShadow=true;mesh.frustumCulled=false;
    list.forEach((o,i)=>{o.mesh=mesh;o.index=i;mesh.setColorAt(i,white.setRGB(...o.tone))});groups.get(+k).add(mesh)}
   litter(plan);const t0=performance.now();loose_.settle();loose_.reset();cost.settle=performance.now()-t0}
  for(const [key,list] of lots){
@@ -618,7 +622,7 @@ export function makeRooms(scene,m,pics,plan){
    if(on)for(const mesh of groups.get(k).children.slice(before))leaves.push([plan.doors[+on.slice(1)],mesh])
  }
  for(const [key,list] of geos){
-   const [k,id]=key.split('|'),mesh=new T.Mesh(weld(list),loose[id]);mesh.name='Rooms / '+NAMES[k]+' / '+id;mesh.userData.staticBatch=true;if(id!=='flesh'&&loose[id].side===T.FrontSide)mesh.userData.mass='plain';
+   const [k,id]=key.split('|'),mesh=new T.Mesh(weld(list),loose[id]);mesh.name='Rooms / '+called(k)+' / '+id;mesh.userData.staticBatch=true;if(id!=='flesh'&&loose[id].side===T.FrontSide)mesh.userData.mass='plain';
    mesh.castShadow=id==='pipe'||id==='vinyl';mesh.receiveShadow=true;mesh.matrixAutoUpdate=false;mesh.geometry.computeBoundingSphere();groups.get(+k).add(mesh)
  }
  {const sets=new Map();for(const [k,name,matrix] of castPlaces){const key=k+'|'+name;if(!sets.has(key))sets.set(key,[]);sets.get(key).push([matrix])}
@@ -629,7 +633,9 @@ export function makeRooms(scene,m,pics,plan){
  for(const [key,list] of sets){const [k,kind,id]=key.split('|'),mesh=kind==='bulb'?place(+k,'bulbs',bulb,glass,list,{receive:false}):place(+k,'tubes',get(id).geometry,skinOf(id),list,{mass:'plain'});glows.push({k:+k,mesh,ids:list.map(a=>a[2])})}
 
  // ---- Water -------------------------------------------------------------------------------------
- {const {x0,x1,z0,z1,step}=plan.rooms.get(CISTERN).pit,w=x1-x0-2,d=z1-z0-2,mat=new T.MeshStandardMaterial({color:0x0b0f0b,roughness:.07,metalness:0,transparent:true,opacity:.86});mat.name='Water';
+ {const pools=[];if(plan.made){for(const r of plan.rooms.values())for(const a of r.water||[])pools.push([r.k,a.x0,a.x1,a.z0,a.z1,a.y])}
+  else{const {y,pit:{x0,x1,z0,z1,step}}=plan.rooms.get(CISTERN);pools.push([CISTERN,x0+1,x1-1,z0+1,z1-1,y-step-.12])}
+  const mat=new T.MeshStandardMaterial({color:0x0b0f0b,roughness:.07,metalness:0,transparent:true,opacity:.86});mat.name='Water';
   mat.onBeforeCompile=shader=>{
     shader.uniforms.flow=flow;shader.uniforms.grimeField={value:m.field};
     shader.vertexShader='varying vec3 vAt;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvAt=(modelMatrix*vec4(transformed,1.)).xyz;');
@@ -642,7 +648,7 @@ export function makeRooms(scene,m,pics,plan){
      .replace('#include <normal_fragment_maps>',`vec2 a=texture2D(grimeField,q*.52+vec2(flow*.021,flow*.013)).rg-.5,b=texture2D(grimeField,q*1.31+vec2(-flow*.027,flow*.019)).gb-.5;
       normal=normalize((viewMatrix*vec4(normalize(vec3((a.x+b.x*.6)*.17,1.,(a.y+b.y*.6)*.17)),0.)).xyz);`)
   };mat.customProgramCacheKey=()=>'water-v1';
-  const mesh=new T.Mesh(new T.PlaneGeometry(w,d).rotateX(-PI/2),mat);mesh.name='Rooms / water';mesh.position.set((x0+x1)/2,plan.rooms.get(CISTERN).y-step-.12,(z0+z1)/2);mesh.receiveShadow=true;mesh.renderOrder=3;groups.get(CISTERN).add(mesh)}
+  for(const [k,x0,x1,z0,z1,y] of pools){const mesh=new T.Mesh(new T.PlaneGeometry(x1-x0,z1-z0).rotateX(-PI/2),mat);mesh.name='Rooms / water';mesh.position.set((x0+x1)/2,y,(z0+z1)/2);mesh.receiveShadow=true;mesh.renderOrder=3;groups.get(k).add(mesh)}}
 
  // ---- Fire ------------------------------------------------------------------------------------------
  // Embers in the drum and a few flat flames that turn with their own noise. The light is one more lamp.
@@ -697,7 +703,7 @@ export function makeRooms(scene,m,pics,plan){
    const few=!whole&&device.pack;if(few)frustum.setFromProjectionMatrix(clip.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
    for(const {k,mesh,balls,batch} of packs)if(!few)batch.restore();else if(shown.has(k)&&mesh.visible)batch.show(i=>frustum.intersectsSphere(balls[i])&&sees(k,balls[i].center,balls[i].radius));
    // Changes with every room and every gate that comes or goes: a shadow that was kept is then out of date.
-   stamp_=0;for(const k of shown)stamp_|=1<<k;plan.doors.forEach((d,i)=>{if(d.shut)stamp_+=256*2**i})
+   stamp_=0;for(const k of shown)stamp_|=1<<k;if(!plan.made)plan.doors.forEach((d,i)=>{if(d.shut)stamp_+=256*2**i})
  }
  // `route` lists the points of the way to the open rift, `sick` the room it is in.
  let route=null,sick=-1;

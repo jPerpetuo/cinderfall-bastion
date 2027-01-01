@@ -3,6 +3,9 @@ const {Script}=require('node:vm');
 const read=f=>fs.readFileSync(f,'utf8');
 const base='node_modules/three/';
 const rapier=process.argv.includes('--rapier');
+// --maze builds the same game on drawn levels: maze.js stands in for atlas.js, under its name.
+const maze=process.argv.includes('--maze');
+if(maze&&process.argv.includes('--pages'))throw Error('Drawn levels are a preview only. Use --maze.');
 if(rapier&&process.argv.includes('--pages'))throw Error('Rapier is a preview only. Use --rapier --preview.');
 const modules=[];
 const declared=new Set();
@@ -66,7 +69,7 @@ for(const [name,t] of Object.entries(stock.tex)){t.c=raw('tex/'+name+'.c.webp');
 link('stock','export const stock='+JSON.stringify(stock)+';');
 const assetEnd=modules.length;
 link('packed',read('packed.js'));
-for(const f of ['device','surfaces','hide','atlas','collision','ground','terrain','blood','tether','upheaval','rift','tactics','pointer','touch','settings','lamps','bounce','storm','architecture','foundry','gains','signs','props','heart','passage','organs','loose','dressing','rooms','smaa','compression','reaper','seer','fiends','arachnid','beasts','weapons','webgpu-visibility','clarity','temporal-gl','prepass','graphics','sound','equipment','stare','quills','breach','effects','breakage','scrap','impact','run','battle','screen','game']){
+for(const f of ['device','surfaces','hide','atlas','collision','ground','terrain','blood','tether','upheaval','rift','tactics','pointer','touch','settings','lamps','bounce','storm','architecture','foundry','gains','signs','props','heart','passage','organs','loose','dressing','furnish','rooms','smaa','compression','reaper','seer','fiends','arachnid','beasts','weapons','webgpu-visibility','clarity','temporal-gl','prepass','graphics','sound','equipment','stare','quills','breach','effects','breakage','scrap','impact','run','battle','screen','game']){
  if(f==='breakage'){
    if(rapier){
      // The compat package embeds its WASM. Keep both experimental builds
@@ -78,7 +81,8 @@ for(const f of ['device','surfaces','hide','atlas','collision','ground','terrain
      link('fragment-physics',read('fragment-physics.js'))
    }else link('fragment-physics','export function createFragmentPhysics(){return null}')
  }
- link(f,read(f+'.js'))
+ if(f==='atlas'&&maze)link('suites',read('suites.js'));
+ link(f,read((f==='atlas'&&maze?'maze':f)+'.js'))
 }
 const wrap=chunks=>'(async function launchCinderfall(){\n"use strict";\nconst __bundle=Object.create(null);\n'+chunks.join('\n')+
  '\n})().catch(function(error){console.error(error);const loading=document.getElementById("loading");loading.hidden=false;loading.textContent=String(error.message||error).slice(0,168)});';
@@ -93,7 +97,7 @@ const shell=read('shell.html').replace('<!--VERSION-->',JSON.parse(read('package
 const html=shell.replace('/*GAME_BUNDLE*/',()=>js).replace('<!--LICENSE-->',license);
 if(!html.includes(js)||/type=["'](?:importmap|module)["']/.test(html))throw Error('Incorrect offline shell');
 fs.mkdirSync('outputs',{recursive:true});
-fs.writeFileSync(rapier?'outputs/Cinderfall-Rapier.html':'outputs/Cinderfall-Bastion.html',html);
+fs.writeFileSync(maze?'outputs/Cinderfall-Maze.html':rapier?'outputs/Cinderfall-Rapier.html':'outputs/Cinderfall-Bastion.html',html);
 console.log('Built offline HTML, '+Buffer.byteLength(html)+' bytes');
 
 

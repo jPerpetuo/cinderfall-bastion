@@ -12,6 +12,15 @@ export const wz=i=>(i/W|0)-H/2+.5;
 const YARD=0,STORE=1,QUARTERS=2,HALL=3,NEST=4,CISTERN=5,MESS=6;
 export {YARD,STORE,QUARTERS,HALL,NEST,CISTERN,MESS};
 // Inside a wall this gives the room on the nearer side, so a doorway changes hands in its middle.
+// Which level is drawn. There is only one of these.
+export const SEED=()=>1;
+// How high the light grid of the rooms reaches, and where the yard ends along x and z.
+export const TALL=12;
+export const SPAN=[33,1e3];
+// How far outside the yard a place lies, as the sky and the rain see it, and how far the nearest doorway is,
+// where the reflections of one room give way to the next.
+export const outward=x=>Math.abs(x);
+export const seam=(x,z)=>Math.min(Math.abs(Math.abs(x)-33),x<-33?Math.min(Math.abs(z+12),Math.abs(z-12.5)):x>33?Math.min(Math.abs(z-13),Math.abs(z+15)):99);
 export const roomAt=(x,z)=>abs(x)<33?YARD:x<0?(z<-12?QUARTERS:z>12.5?CISTERN:STORE):z>13?NEST:z<-15?MESS:HALL;
 
 // The rooms were drawn small and then opened. Everything below is written where it was first drawn; a cut

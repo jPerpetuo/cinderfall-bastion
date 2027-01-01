@@ -3,8 +3,8 @@
 // comes from. Materials read it instead of one constant glow, so a corner without a lamp is dark, and
 // a wet floor mirrors no more light than there is around it. The yard keeps the sky it always had.
 import * as T from 'three';
-import {roomAt} from 'atlas';
-const X=160,Z=96,Y=12,DY=1.05,{abs,min,max,sin,cos,sqrt,floor,PI}=Math,half=T.DataUtils.toHalfFloat;
+import {roomAt,YARD,W,H,TALL,SPAN} from 'atlas';
+const X=W,Z=H,Y=TALL,DY=1.05,{abs,min,max,sin,cos,sqrt,floor,PI}=Math,half=T.DataUtils.toHalfFloat;
 const grid=()=>{const t=new T.Data3DTexture(new Uint16Array(X*Y*Z*4),X,Y,Z);t.format=T.RGBAFormat;t.type=T.HalfFloatType;t.minFilter=t.magFilter=T.LinearFilter;t.wrapS=t.wrapT=t.wrapR=T.ClampToEdgeWrapping;t.unpackAlignment=1;t.needsUpdate=true;t.clone=()=>t;return t};
 const light=grid(),lean=grid(),tint=new T.Vector3(2.8,2.8,2.85);tint.clone=()=>tint;
 // One change in two shared pieces of three.js reaches every lit material of the game, creatures included.
@@ -16,7 +16,7 @@ if(!pars.includes('roomLight')){
  uniform highp sampler3D roomLight,roomLean;uniform vec3 roomTint;
  // Inside the rooms: rgb is the light that comes back, a is how bright the place is next to its room.
  vec4 comeBack(vec3 at,vec3 n,out float inside){
-   inside=smoothstep(32.6,34.4,abs(at.x))*step(1e-6,dot(cameraPosition,cameraPosition));
+   inside=max(smoothstep(${SPAN[0]-.4},${SPAN[0]+1.4},abs(at.x)),smoothstep(${SPAN[1].toFixed(1)},${(SPAN[1]+2).toFixed(1)},abs(at.z)))*step(1e-6,dot(cameraPosition,cameraPosition));
    if(inside<=0.)return vec4(0.,0.,0.,1.);
    vec3 q=(at+n*.55+vec3(${X/2}.,0.,${Z/2}.))/vec3(${X}.,${(Y*DY).toFixed(3)},${Z}.);
    vec4 e=texture(roomLight,q);vec3 way=texture(roomLean,q).xyz;
@@ -40,8 +40,8 @@ const RAYS=40,ways=Array.from({length:RAYS},(_,i)=>{const y=1-2*(i+.5)/RAYS,r=sq
 export function bake(plan,lamps,solid){
  const n=X*Y*Z,at=(i,j,k)=>i+X*(j+Y*k),open=new Uint8Array(n),cells=[],near=(d,x,z)=>x>min(d.x0,d.x1)&&x<max(d.x0,d.x1)&&z>min(d.z0,d.z1)&&z<max(d.z0,d.z1);
  for(let k=0;k<Z;k++)for(let i=0;i<X;i++){
-   const x=i-X/2+.5,z=k-Z/2+.5;if(abs(x)<33)continue;const r=plan.rooms.get(roomAt(x,z)),d=plan.doors.find(d=>near(d,x,z));
-   const inner=abs(x-r.x)<r.hx&&abs(z-r.z)<r.hz,low=d&&!inner?d.lb:-1,top=d&&!inner?d.top:r.y+r.head;if(!inner&&!d)continue;
+   const x=i-X/2+.5,z=k-Z/2+.5;if(abs(x)<33&&roomAt(x,z)===YARD)continue;const r=plan.rooms.get(roomAt(x,z)),d=plan.doors.find(d=>near(d,x,z));
+   const inner=abs(x-r.x)<r.hx&&abs(z-r.z)<r.hz,low=d&&!inner?d.lo??d.lb:-1,top=d&&!inner?d.top:r.y+r.head;if(!inner&&!d)continue;
    for(let j=0;j<Y;j++){const y=(j+.5)*DY;if(y<low||y>top||solid(x,y,z))continue;const c=at(i,j,k);open[c]=1;cells.push(c)}
  }
  const px=c=>c%X-X/2+.5,py=c=>((c/X|0)%Y+.5)*DY,pz=c=>(c/(X*Y)|0)-Z/2+.5;
@@ -49,7 +49,7 @@ export function bake(plan,lamps,solid){
  // What reaches the middle of each cell straight from the lamps, and from which side.
  const F=new Float32Array(n*3),V=new Float32Array(n*3),STEADY=[1,.86,.85,.35];
  for(const l of lamps){
-   if(abs(l.p.x)<33)continue;const c0=cos(l.cone),c1=cos(l.cone*.38),own=l.own,grey=own.r*.3+own.g*.55+own.b*.15,col={r:own.r+(grey-own.r)*.62,g:own.g+(grey-own.g)*.62,b:own.b+(grey-own.b)*.62},w=l.power*STEADY[l.fault];
+   if(l.k===YARD)continue;const c0=cos(l.cone),c1=cos(l.cone*.38),own=l.own,grey=own.r*.3+own.g*.55+own.b*.15,col={r:own.r+(grey-own.r)*.62,g:own.g+(grey-own.g)*.62,b:own.b+(grey-own.b)*.62},w=l.power*STEADY[l.fault];
    for(const c of cells){
      const dx=l.p.x-px(c),dy=l.p.y-py(c),dz=l.p.z-pz(c),d2=dx*dx+dy*dy+dz*dz;if(d2>l.reach*l.reach)continue;
      const d=sqrt(d2)||.01,u=d/l.reach;let I=w/(d2+.55)*(1-u**4)**2;

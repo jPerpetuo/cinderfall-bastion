@@ -15,6 +15,8 @@ Uma publicação posterior feita diretamente pela `main` substitui o site comple
 
 `npm test` roda tudo em sequência. Para dividir o trabalho, abra as cinco partes ao mesmo tempo: `node simulation-test.cjs --part=runs`, `doors`, `map`, `foes` e `rest`. A parte `doors` faz cada inimigo atravessar todas as portas nos dois sentidos. A primeira joga partidas completas em quatro mapas. A segunda confere os mapas, as melhorias, as rampas e a colisão. A terceira cuida dos inimigos e a última do restante.
 
+`node tools/maze-check.mjs` confere a prévia do mapa sorteado: as portas de cada sala precisam se ligar e cada fase de 40 sorteios precisa ter caminho da chegada ao coração. Dois números mudam o intervalo de sorteios. Rode depois de mexer em `suites.js` ou `maze.js`.
+
 `node tools/arcade-view.cjs --gpu` faz no computador o mesmo teste de Chrome do GitHub, usando a placa de vídeo.
 
 ## Comparação do Rapier nos fragmentos

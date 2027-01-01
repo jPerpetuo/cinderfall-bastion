@@ -1,3 +1,4 @@
+import {outward} from 'atlas';
 import * as T from 'three';
 import {device} from 'device';
 import {makeBreakage} from 'breakage';
@@ -103,7 +104,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end,level){
  const zones=groundEffects(scene,mat,damage,fx,snd,(...a)=>vessels.scatter(...a),()=>poison(1.6),(...a)=>weight.thump(...a),(...a)=>weight.drone(...a)),weight=makeImpact(s);
  const prints=scene.userData.footfalls, sole=new V();
  function wetContact(p,strength){
-   if(prints&&abs(p.x)<29.85&&p.y<4.36){
+   if(prints&&outward(p.x,p.z)<29.85&&p.y<4.36){
       const y=floor(p.x,p.z,p.y);
       if(abs(y-p.y)<.32&&!underpass(p.x,p.z))prints.push(p.x,y,p.z,s.t,strength)
    }
@@ -1160,7 +1161,7 @@ function enemy(e,dt){
    if(s.grounded){
     s.bob+=s.speed*dt*14;s.step-=dt*s.speed;
     if(s.step<=0&&s.speed>.15){
-      snd.play(abs(p.x)<33?ground>1.2?'stepGrate':'step':footing(p.x,p.z)===footing(p.x,p.z)?'stepDry':'stepGrate');s.step=.31;s.boot=-(s.boot||1);
+      snd.play(outward(p.x,p.z)<33?ground>1.2?'stepGrate':'step':footing(p.x,p.z)===footing(p.x,p.z)?'stepDry':'stepGrate');s.step=.31;s.boot=-(s.boot||1);
       wetContact(sole.set(p.x+s.boot*.145*cos(s.yaw),ground,p.z-s.boot*.145*sin(s.yaw)),s.dash?.9:.48)
     }
    }

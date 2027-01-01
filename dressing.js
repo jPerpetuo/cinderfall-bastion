@@ -74,6 +74,8 @@ export function dress(kit){
  const scatter=list=>{for(const [n,x,y,z,a=0,q=1,o={}] of list)free(n,x,y,z,a,q,o)};
  const last=(k,type)=>solids(k).filter(s=>s.type===type);
 
+ // A level that was put together brings its own rooms: furnish.js dresses them with the tools handed back below.
+ if(!plan.made){
  // ---- Store: the barricade was built with whatever was at hand --------------------------------------
  {const w=sides(STORE);
   pendant(-57.0,3.1,8.6,{power:300,reach:12,cone:1.1,swing:-.08});breach(w.north,-38.4,2.1,1.7,1.9);cabinets(w.north,[['cabinet2',-49.6],['cabinet',-48.7]],7.2);
@@ -128,8 +130,10 @@ export function dress(kit){
  const more={[STORE]:[[-40.6,5.4,-3.4,{power:430,tone:'d8d4bc',tilt:.08}]],[QUARTERS]:[[-51.6,4.0,-27.4,{power:520,tone:'c0d6c8',ry:PI/2,tilt:-.06}]],[HALL]:[[51.0,6.1,8.2,{power:470,tone:'dfd2ae',drop:2.8,ry:.08}],[41.0,5.9,-3.4,{power:380,tone:'d8d2ba',drop:2.8,ry:PI/2}]],
    [NEST]:[[50.4,4.8,26.4,{power:430,tone:'cdd0c4',drop:2.2,tilt:.14,ry:.7}],[63.4,4.8,36.2,{power:360,tone:'d2ccba',drop:2.2,ry:PI/2,fault:1}]],[CISTERN]:[[-60.6,4.7,35.0,{power:560,tone:'c8dace',drop:3.8,ry:PI/2,tilt:.06}],[-45.4,4.7,17.0,{power:480,tone:'d2dccc',drop:3.8}]],[MESS]:[[41.4,2.95,-25.6,{power:300,tone:'ecd9ac',drop:1.6,reach:15,ry:PI/2,cone:1.15}],[63.6,2.95,-28.4,{power:260,tone:'dbe2d4',drop:1.6,reach:14,cone:1.15}]]};
  for(const k of [STORE,QUARTERS,HALL,NEST,CISTERN,MESS]){const y=room(k).y;real(()=>{for(const s of solids(k).filter(s=>s.type==='barrier'))barrier(s);for(const [a,h,b,o] of more[k])hung(a,y+h,b,o)})}
+ }
  {room(YARD);for(const s of last(YARD,'barrier'))barrier(s);for(const s of last(YARD,'fire'))fire(s);
   scatter([['suitcase',-3.4,.05,17.8,.3,1.05],['suitcase',-2.5,.05,18.5,1.1,1.05],['suitcase',-4.3,.2,18.9,2,1.05,{rx:1.5}],['suitcase',4.6,.2,24.6,1,1.05,{rx:1.5}],['suitcase',5.8,.05,23.6,2.3,1.05],['wheelchair',-6.4,.05,21.6,2.0,1.05,{g:.3}],['woodcrate',5.4,.05,19.8,.4,1.15],['woodcrate',6.7,.05,20.6,1.9,1.15],['woodlid',4.3,.2,20.7,.9,1.15,{rx:.3}],['radio',-1.6,.05,25.8,2.6,1.25],
    ['tyre',-12.8,.3,27.0,0,1.15,{rx:1.5}],['tyre',-11.7,.3,28.0,1,1.15,{rx:1.4}],['tyre',-13.4,.3,28.4,2,1.15,{rx:1.6}],['rim',-12.0,.2,26.0,1,1.15,{rx:1.5}],['welder',-13.2,.05,-9.0,1.7,1.05],['toolchest',-13.4,.05,-10.4,1.4,1.1],['wrench',-14.2,.2,-9.8,1,1.1,{rx:1.5}],['compressor',13.4,.05,-10.6,-1.6,1.1],['jerrycan',14.4,.05,-9.4,1,1.1],['jerrycan',13.6,.3,-8.6,2,1.1,{rz:1.5}],
    ['toolcart',19.6,.05,9.2,-1.5,1.05],['trashcan',20.2,.05,11.4,1,1.05],['trashbag',19.8,.05,12.4,1,1.25],['trashbag',20.2,.05,13.3,2,1.1],['trashcan',-20.2,.3,-12.2,1,1.05,{rx:1.5}],['trashbag',-20.0,.05,-13.4,2,1.25],['storcart',-19.6,.05,9.6,1.6,1],['aircon',19.8,.3,-13.2,1.8,1.15,{rx:-1.4}],['ladder',-19.4,.4,14.6,1.5,1.5,{rx:1.45}],['sledge',2.6,.3,-17.6,1,1,{rx:1.4,g:.4}],['machete',-1.4,.3,-20.4,2,1,{rx:1.5,g:1}],['extinguisher',7.2,.2,-23.4,1,1.1,{rz:1.5}],['jerrycan',-6.0,.05,-24.6,1,1.1],['woodcrate',-8.4,.05,-22.6,.8,1.15,{g:.3}],['can',-7.8,.05,12.4,0,1.1],['can',7.0,.05,12.6,0,1.1],['can',-6.9,.1,-12.8,1,1.1,{rz:1.5}],['chair',6.6,.05,13.0,2.6,1],['stool',8.0,.05,13.4,1,1],['chair',-6.6,.05,-13.2,.4,1]])}
+ return {hang,spot,cell,extractor,plates,breach,tools,screen,cooler,bottle,cabinets,eye,flue,fire,barrier}
 }

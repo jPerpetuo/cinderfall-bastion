@@ -5,7 +5,7 @@ import {plate,deck} from 'surfaces';
 import {morphological} from 'smaa';
 import {temporalGL} from 'temporal-gl';
 import {depthFirst} from 'prepass';
-import {roomAt} from 'atlas';
+import {roomAt,outward,seam} from 'atlas';
 import * as T from 'three';
 const clamp=(v)=>Math.min(255,Math.max(0,v));
 // Bake periodic fractal fields once. Their values drive the finish, corrosion, pitting and clouds.
@@ -136,8 +136,6 @@ export function worldLights(renderer,scene,view,mat){
    sh.mapSize.set(size,size);sh.map?.dispose();sh.map=null;sh.needsUpdate=true
  };
  let frame=0,last=0;
- // How far the nearest doorway is, where one captured room gives way to the next.
- const seam=p=>Math.min(Math.abs(Math.abs(p.x)-33),p.x<-33?Math.min(Math.abs(p.z+12),Math.abs(p.z-12.5)):p.x>33?Math.min(Math.abs(p.z-13),Math.abs(p.z+15)):99);
  return {flash,muzzle,rift,load:lamps.load,lamps:lamps.lamps,adjust(opts,bolt,pos){
    const shadows=opts.shadows??1;
    const resolution=512<<shadows;
@@ -153,7 +151,7 @@ export function worldLights(renderer,scene,view,mat){
    steelLight.shadow.needsUpdate=steelLight.castShadow;last=shadows;
    lamps.shadows(shadows);
    // Open sky over the forge only. Past the pressure doors the storm is gone.
-   const open=Math.max(0,Math.min(1,(33-Math.abs(pos.x))/4)),lock=seam(pos);
+   const open=Math.max(0,Math.min(1,(33-outward(pos.x,pos.z))/4)),lock=seam(pos.x,pos.z);
    key.intensity=3.9*open+bolt*10.8*open;if(!key.intensity)key.shadow.needsUpdate=false;
    sky0.intensity=.05+.73*open+bolt*.5*open;
    // Captures lean on neutral bounce, so the furnace does not stain every metal in the forge.
@@ -228,7 +226,7 @@ const fogBuffer=rt();
    float large=noise(u),detail=noise(u*2.65+large*.29+vec3(0.,-.037*time,0.));
    float f=smoothstep(.32,.71,.65*large+.35*detail);
    float heightFog=exp(-abs(q.y-1.23)*.38);
-   float mask=1.-smoothstep(28.,31.,abs(q.x));
+   float mask=(1.-smoothstep(28.,31.,abs(q.x)))*(1.-smoothstep(37.,39.,abs(q.z)));
    float sky=smoothstep(4.,18.,q.y);
    float shaft=pow(max(0.,cos((q.x+q.y*.54+q.z*.17)*.53)),7.);
    float shaft2=pow(max(0.,cos((q.z-q.y*.37)*.175)),4.);

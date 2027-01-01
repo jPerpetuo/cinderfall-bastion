@@ -4,7 +4,7 @@ import {W,H} from 'atlas';
 const {min,max,abs,sqrt,sign}=Math, skin=.0012,step=.295;
 const clamp=(x,l,r)=>min(r,max(l,x));
 export const boxes=[];
-const world=[],bins=new Map(),gates=[];let pushed=null;
+const world=[],bins=new Map(),gates=[];let pushed=null,storeys=false;
 // Small things that rooms.js leaves on a floor. A boot steps up on them, and they stop no route.
 export function litter(plan){for(const [x0,x1,z0,z1,hi] of plan.lumps)block(x0,x1,z0,z1,hi-.3,hi,'litter')}
 // A shut door is one more solid. An open one sinks below the ground.
@@ -25,7 +25,9 @@ const cell=(x,z)=>Math.floor(x/6)+64*Math.floor(z/6);
 const none=[];
 // The whole level comes from atlas.js. Loading another one forgets the last.
 export function load(plan){
- world.length=boxes.length=gates.length=0;bins.clear();
+ world.length=boxes.length=gates.length=0;bins.clear();storeys=!!plan.made;
+ // A level put together by maze.js brings its floors, walls and ceilings as a list.
+ if(storeys)for(const b of plan.boxes)block(...b);else{
  // Closed rooms: a floor of their own, a ceiling, and four walls with the openings left out.
  for(const r of plan.rooms.values()){
    if(!r.head)continue;const {x,z,hx,hz,y,head}=r,t=3;
@@ -50,6 +52,7 @@ export function load(plan){
    const across=x1-x0>5&&Math.abs((x0+x1)/2)<34,cx=(x0+x1)/2,cz=(z0+z1)/2;
    if(across)block(Math.sign(cx)*30.1,Math.sign(cx)*36,z0-.2,z1+.2,-4,ROOF,'gate');else block(x0-.2,x1+.2,cz-Math.abs(z1-z0)/2,cz+Math.abs(z1-z0)/2,-4,ROOF,'gate');
    gates.push({d,box:pushed})
+ }
  }
  bar();
  for(const s of plan.solids){
@@ -96,7 +99,7 @@ export function visitTankSolids(visit){
 export function underpass(){return false}
 export function floor(x,z,y=0){
  let h=0;
- for(const a of bins.get(cell(x,z))||none)if(a.hi<7&&span(x,z,a)&&(a.lo<0||y+.24>=a.lo))h=max(h,top(a,x,z));
+ for(const a of bins.get(cell(x,z))||none)if((a.hi<7||storeys&&(a.type==='deck'||a.type==='ramp'||a.type==='litter'||a.type==='cover'&&a.hi-a.lo<4.5))&&span(x,z,a)&&(a.lo<0||y+.24>=a.lo))h=max(h,top(a,x,z));
  return h
 }
 export function solid(x,y,z,lock=null){
@@ -165,10 +168,14 @@ export function move(p,dx,dz,r,lock=null,height=1.81,tanks=null,velocity=null,cl
    const safeX=p.x,safeZ=p.z;
    let u=dx/steps,v=dz/steps;
    gather(p,p.x+u,p.z+v,r+.58);
+   // On a drawn level a ramp ends right at the floor it leads to. Whoever climbs it may touch that floor
+   // before the middle of the body is up, or a wide one would catch on the edge and never arrive.
+   let crest=-1;if(storeys)for(const a of candidates)if(a.gradient&&span(p.x,p.z,a))crest=max(crest,a.hi);
    for(let i=0;i<8;i++){
      first=1;depth=0;nx=nz=0;
      for(const a of candidates){
        if(a.lo>=p.y+height-.0001||a.hi<=p.y+climb+.0001)continue;
+       if(crest>=0&&a.type==='deck'&&abs(a.hi-crest)<.01&&a.hi<p.y+climb+.43*r+.05)continue;
        if(a.gradient){
          const dest=top(a,p.x+u,p.z+v);
          if(dest<=p.y+max(.145,climb)+.0001)continue
@@ -239,7 +246,7 @@ export function clearance(x,y,z,r,height,over,lock,out){
 // footprint so a straddled ledge cannot put the camera inside the slab.
 export function vertical(p,dy,r,height,tanks=null,snap=0){
  gather(p,p.x,p.z,r);
- let ground=0,roof=abs(p.x)<30?15.5:40;
+ let ground=0,roof=abs(p.x)<30&&abs(p.z)<38?15.5:40;
  for(const a of candidates){
    if(d2(p.x,p.z,a)>=r*r-1e-7)continue;
    const h=top(a,p.x,p.z);

@@ -8,7 +8,7 @@ import {clarity} from 'clarity';
 import * as T from 'three';
 import {makeWeapons} from 'weapons';
 import {makeFoundry} from 'foundry';
-import {draw,cell,rng,roomAt,HUMS,WALL,YARD} from 'atlas';
+import {draw,cell,rng,roomAt,outward,SEED,HUMS,WALL,YARD} from 'atlas';
 import {load,bar,solid} from 'collision';
 import {bake} from 'bounce';
 import {makeRip} from 'heart';
@@ -36,9 +36,9 @@ const progress=async phase=>{
   await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))
 };
 // The sample has one map. The order of its rooms is drawn for every run.
-const plan=draw(1),level={plan};
+const plan=draw(SEED()),level={plan};
 load(plan);survey();chart(plan);
-const snd=makeSound(boxes,false,{lean:device.handheld,wall:(x,z)=>plan.h[cell(x,z)]===WALL,place:(x,z)=>plan.rooms.get(roomAt(x,z)),hums:HUMS,sky:(x,z)=>plan.sky[cell(x,z)]}),preparingAA=device.handheld?null:clarity(canvas);
+const snd=makeSound(boxes,false,{lean:device.handheld,wall:(x,z)=>plan.h[cell(x,z)]===WALL,place:(x,z)=>plan.rooms.get(roomAt(x,z)),hums:HUMS,outward,sky:(x,z)=>plan.sky[cell(x,z)]}),preparingAA=device.handheld?null:clarity(canvas);
 await progress('FORGING STEEL');
 const m=finishes(r);sc.userData.field=m.field;
 await progress("BUILDING THE FOUNDRY");
@@ -360,7 +360,7 @@ window.addEventListener('pagehide',e=>{if(!e.persisted){for(const mat of pinned)
  }
 }
 // Reflections: capture each room once, with its own lamps burning and the others closed off.
-lights.capture([...plan.rooms.values()].map(o=>({at:o.head?new V(o.x,o.y+3.4,o.z):new V(0,5.2,4),prepare(at){
+lights.capture([...plan.rooms.values()].map(o=>({at:o.eye?new V(...o.eye):o.head?new V(o.x,o.y+3.4,o.z):new V(0,5.2,4),prepare(at){
  scenery.only(o.k);cam.position.copy(at);lights.settle(at);map(0);lights.adjust(opts,0,at)
 }})));
 scenery.only(null);cam.position.set(0,2.35,10.9);cam.rotation.set(.061,0,0);map(0);lights.settle(cam.position);

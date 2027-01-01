@@ -1,3 +1,4 @@
+import {outward} from 'atlas';
 import {bytes} from 'packed';
 import * as T from 'three';
 import {blight} from 'blight';
@@ -521,7 +522,7 @@ export function storm(scene,m,cam){
  const burst=t=>t<0||t>1.32?0:
    Math.min(1,Math.exp(-14*t)+.67*Math.exp(-Math.abs(t-.125)*30)+.37*Math.exp(-Math.abs(t-.367)*12));
  return (t,opts={})=>{
-   const x=Math.abs(cam.position.x);
+   const x=outward(cam.position.x,cam.position.z);
    clock.value=t;
    const cycle=t%31.71;
    const k=burst(cycle-3.29)+.84*burst(cycle-12.63)+.93*burst(cycle-18.83)+.7*burst(cycle-28.07);

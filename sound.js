@@ -4,8 +4,8 @@ export function makeSound(cover=[],baking=false,plan={}){
   // lean: fewer takes, for phones. share and crew: which part of the bank this thread makes.
   // wall: tells whether a spot of the drawn map is solid, for what is heard through it.
   // place: the room over a spot, with its theme, floor and headroom. hums: what sounds where it
-  // stands. sky: metres on foot to the open yard.
-  const {lean=false,share=0,crew=1,wall=null,place=null,hums=[],sky=null}=plan;
+  // stands. sky: metres on foot to the open yard. outward: how far outside the yard a place lies.
+  const {lean=false,share=0,crew=1,wall=null,place=null,hums=[],sky=null,outward=x=>Math.abs(x)}=plan;
   let ctx,master,bus,room,vault,background,muted=false,level=.78,failed=false;
   let gameplay,fxBus,airBus,uiBus,skyTone,downpour,previewNode,previewLevel;
   let fxLevel=1,airLevel=1,precipitation=0,covered=0,lastFlash=0,nextPeal=0;
@@ -1912,8 +1912,8 @@ export function makeSound(cover=[],baking=false,plan={}){
     Object.assign(head,{x:p.x,y:p.y,z:p.z,fx:-2*(x*z+w*y),fy:-2*(y*z-w*x),fz:2*(x*x+y*y)-1,
       rx:1-2*(y*y+z*z),ry:2*(x*y+w*z),rz:2*(x*z-w*y)});
     const now=ctx.currentTime;
-    const zone=cap((Math.abs(p.x)-25)/10);
-    covered=cap((Math.abs(p.x)-29)*.2);sky_=sky?.(p.x,p.z)??Math.max(0,Math.abs(p.x)-29);
+    const zone=cap((outward(p.x,p.z)-25)/10);
+    covered=cap((outward(p.x,p.z)-29)*.2);sky_=sky?.(p.x,p.z)??Math.max(0,outward(p.x,p.z)-29);
     climate();
     if(Math.abs(zone-oldZone)>.018||zone!==oldZone&&(zone===0||zone===1)){
       room.mix.gain.setTargetAtTime(.31*(1-zone),now,.18);

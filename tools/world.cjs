@@ -26,9 +26,9 @@ async function link(name='Bastion'){
  `)
   },code))
 }
-function world(M){
+function world(M,level=1){
   const T=M.three,V=T.Vector3,scene=new T.Scene(),view=new T.Scene(),cam=new T.PerspectiveCamera(78,16/9,.03,200);
-  const plan=M.atlas.draw(1);M.collision.load(plan);M.ground.survey();M.tactics.chart(plan);
+  const plan=M.atlas.draw(level);M.collision.load(plan);M.ground.survey();M.tactics.chart(plan);
   const m={shadow:new T.MeshBasicMaterial(),steel:new T.MeshStandardMaterial(),rust:new T.MeshStandardMaterial(),blood:new T.MeshBasicMaterial(),soot:new T.MeshBasicMaterial(),field:new T.Texture()};
   const fx=M.effects.makeEffects(scene,m,cam),played=new Set(),voices=new Set(),result=[];
   const snd={play:id=>played.add(id),creature:k=>voices.add(k),listener(){},condition(){}};
