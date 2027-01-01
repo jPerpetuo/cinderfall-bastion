@@ -185,15 +185,13 @@ export function makeRun(s,{scene,mat,enemies,level,spawn,burden,spill,slay,remov
  }
  function crossing(f,dt){
    f.t+=dt;s.inv=max(s.inv,.6);s.v.set(0,0,0);if(f.after>=0)f.after+=dt;
-   const turn=min(1,f.t/.9),k=turn*turn*(3-2*turn),d=stride(f.t,f.from),side=f.side*(1-min(1,f.t/1.1))**2;
+   const turn=min(1,f.t/.6),k=turn*turn*(3-2*turn),d=stride(f.t,f.from),side=f.side*(1-min(1,f.t/.65))**2;
    s.p.x=f.gx+f.wx*d+f.wz*side;s.p.z=f.gz+f.wz*d-f.wx*side;if(f.after<0)s.yaw=f.yaw0+f.turn*k;s.pitch=f.pitch0*(1-k);
    const o=pass.step(f.t,dt,f.after,r.view,cam,f.after<0?f.rim:null);f.hands=o.hands;f.stow=o.stow;f.strain=o.strain;f.zoom=2.2*o.strain.k;
    if(f.after<0){r.gate.wide=o.wide;r.gate.give=o.torn;r.agape=o.wide}
    if(o.tense>.05)weight.hum(.10*o.tense);
    for(const e of o.events){
-     if(e==='touch')snd.play('gib',null,{tune:1.75,gain:.07});
-     else if(e==='feel')snd.play('gib',null,{tune:1.45,gain:.05});
-     else if(e==='grip'){snd.play('gib',null,{tune:1.1,gain:.16});s.soak=max(s.soak||0,.42)}
+     if(e==='grip'){snd.play('gib',null,{tune:1.1,gain:.16});s.soak=max(s.soak||0,.42)}
      else if(e==='part')snd.play('tear',null,{tune:.66,gain:.30});
      else if(e==='snap'){snd.play('gib',null,{tune:1.55,gain:.16});weight.jar(.05)}
      else if(e==='give'){snd.play('tear',null,{tune:.52,gain:.48});weight.jar(.08)}
