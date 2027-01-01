@@ -1,4 +1,4 @@
-// Drawn levels: this file takes the place of atlas.js when the game is built with --maze, and answers to the
+// Drawn levels: the other modules know this file under the name atlas, and it answers to the
 // same names. The yard stays where it always was and waits for the Warden. Around it lie three islands, one
 // for each stage, and nothing but a wound leads from one to the next. An island is a handful of rooms from
 // suites.js, turned, mirrored and hung on each other door to door, each as high or as deep as the passage

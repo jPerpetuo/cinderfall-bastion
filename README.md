@@ -34,7 +34,11 @@ Red veins at the edge of the visor indicate damage. As your condition worsens, o
 
 Open **Cinderfall-Bastion.html** directly in a current version of Chrome or Edge with hardware acceleration enabled. Use a keyboard and mouse. Click **Start run** to capture the pointer and activate audio. If a preview window blocks mouse capture, save the HTML and open it as a local file.
 
-Every run draws which rooms of the foundry open and in what order. Each stage is three rooms in a line and hides a wound in the last one, never in the room you arrive in or the next. Part of its guard waits on the way. Find its heart, tear it out, take one of the three organs it leaves behind and walk through the opening to the next stage. After three wounds the Warden waits in the yard, and past it the rooms are drawn again. Death ends the run.
+Every run draws its level: three stages of four to six rooms each, hung on each other door to door, some deeper and some higher than the last. They come from a stock of thirty-six, from a cramped store to a hall two storeys high. Each stage hides a wound, never in the room you arrive in or the next. Part of its guard waits on the way. Find its heart, tear it out, take one of the three organs it leaves behind and walk through the opening to the next stage. After three wounds the Warden waits in the yard.
+
+When it falls, two ways stand open. The shutter in the west wall leads outside and ends the run with its score and time. The wound in the north leads back to the rooms in a new order, where creatures have a little more life, hit a little harder, wait a little less and now and then come one more at a time. Death ends the run.
+
+Tables, beds, chairs and crates can be pushed. Racks, counters, lockers, benches, drums and stacks of crates give way to an explosion. A heavy thing in flight hurts and staggers creatures, never you.
 
 Two creatures in each stage carry glowing glands. What they carry falls where they die: a small permanent gain to life, recovery, speed, fire rate, shells held or damage taken. These add up over the run and each has a ceiling. The Warden leaves two. The number is fixed, and the ordinary creatures that keep coming never carry any.
 
@@ -159,8 +163,8 @@ The Hound and Weaver are built from joint-weighted muscle, tendon, chitin and or
 | terrain.js, foundry.js | Walkable decks, geometry batching, architecture, articulated cranes, reactor, ventilation machinery and animated molten metal |
 | weapons.js, fiends.js, beasts.js | Generated meshes, bone weights, skinned enemy rigs, constrained ragdolls, inverse kinematics, spring recoil, mechanical reloads and shell ejection |
 | bastion.py, bastion.js, architecture.js | Linked Blender stage, local occlusion, packed meshes, sector visibility, surface shaders and detail bands |
-| atlas.js, run.js, gains.js | The rooms and doors a run draws, the order of a run, the twelve upgrades and the small gains |
-| maze.js, suites.js, furnish.js | Levels drawn from thirty rooms, with their own shape and height. A preview: `node build.cjs --maze` writes `outputs/Cinderfall-Maze.html` |
+| run.js, gains.js | The order of a run and its two endings, the twelve upgrades and the small gains |
+| maze.js, suites.js, furnish.js, masonry.js | The level a run draws from thirty-six rooms, what stands in them, and the pillars, arches, paving and ceilings they are built of. `node build.cjs --atlas` builds the nine fixed rooms of atlas.js that came before, to compare |
 | rooms.js, dressing.js, props.js, stock/, bounce.js, loose.js | What stands in each room, its surfaces, the light it throws back and the things that can be knocked about. Origin of the pieces in [stock/README.md](stock/README.md) |
 | heart.js, organs.js, passage.js, signs.js, blood.js, scrap.js | The heart and its tearing, the organ of each upgrade, the glands of the carriers, the plates the Warden loses, the opening between rooms, the icons and the blood on the floor |
 | bestiary.py, bestiary.js, motion.js, reaper.js, fiends.js | Blender body generation, compact geometry, rigs, deformation and reactive wounds |

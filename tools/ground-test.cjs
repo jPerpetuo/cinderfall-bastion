@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 
-module.exports=function groundTest(M,m,g){
+module.exports=function groundTest(M,m,g,plan){
   const T=M.three,V=T.Vector3,scene=new T.Scene();
   const {footprint,groundHeight,pickupLift,cellLift}=M.ground;
   const near=(a,b)=>assert(Math.abs(a-b)<.00001,a+' expected '+b);
@@ -43,14 +43,14 @@ module.exports=function groundTest(M,m,g){
   }
   const supply=M.equipment.fieldKits(scene,m),cells=scene.getObjectByName('Ammunition / flux cells');
   const pool=scene.getObjectByName('Ammunition / floor');
-  // The four ramps of the yard, and the six that climb to a door between two rooms.
+  // The four ramps of the yard, and the first ones of the rooms.
   g.yard();const ramps=[];
   for(const sx of [-1,1])for(const sz of [-1,1])ramps.push({grade:.42,long:10,at:u=>new V(sx*25,.42*Math.min(10,Math.max(0,u)),sz*(30-u))});
-  for(const d of M.atlas.draw(1).doors)if(d.ramp){
-    const {across,from,to,base}=d.ramp,long=Math.abs(to-from),way=Math.sign(to-from),grade=(d.lb-d.la)/long,mid=across?(d.z0+d.z1)/2:(d.x0+d.x1)/2;
+  for(const [x0,x1,z0,z1,,,,r] of plan.boxes)if(r&&ramps.length<14){
+    const {across,from,base}=r,grade=Math.abs(r.slope),long=(r.hi-r.lo)/grade,way=Math.sign(r.slope),mid=across?(z0+z1)/2:(x0+x1)/2;
     ramps.push({grade,long,at:u=>new V(across?from+way*u:mid,base+grade*Math.min(long,Math.max(0,u)),across?mid:from+way*u)})
   }
-  assert.equal(ramps.length,10);
+  assert(ramps.length>=10,'ramps '+ramps.length);
   for(const {grade,long,at} of ramps){
     const toe=cast(at(-.3),at(2.95),true);
     assert(toe.tiles.length>=2);
@@ -117,7 +117,7 @@ module.exports=function groundTest(M,m,g){
 
   // Exercise the real magnet across the gallery crest.
   // Nothing lies about in the room one arrives in, so borrow the box of the next one.
-  g.yard([0,2]);const a=g.supplies.find(it=>it.type==='ammo');
+  g.yard([...plan.islands[0].ids]);const a=g.supplies.find(it=>it.type==='ammo');
   a.h=groundHeight(25,22,4);a.lift=pickupLift('ammo',25,22);
   a.home.set(25,a.h+a.lift,22);a.mesh.position.copy(a.home);
   g.s.p.set(25,4.2,18);g.s.ammo=10;
@@ -130,5 +130,5 @@ module.exports=function groundTest(M,m,g){
   }
   assert(pulled&&!g.supplies.includes(a));assert.equal(g.s.ammo,18);
   g.cleanup();
-  console.log('Ground effects passed on all 10 ramps, ledges, jumping, broken deck, thorns, pickup lights and magnetic pickup')
+  console.log('Ground effects passed on '+ramps.length+' ramps, ledges, jumping, broken deck, thorns, pickup lights and magnetic pickup')
 };

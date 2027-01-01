@@ -45,22 +45,23 @@ function bloodTest(M,scene,fx){
  fx.clear();assert.equal(alive(0),0);assert.equal(alive(400.9),0);
  console.log('Blood spray passed:',shot,'drops from one shell')
 }
-function waveTest(M,scene,m,cam){
+function waveTest(M,scene,m,cam,plan){
  const V=M.three.Vector3,{sight}=M.tactics,fx=M.effects.makeEffects(new M.three.Scene(),m,cam);
  let shown=0,hidden=0,behind=0,missing=0;
- for(let [x,z,lock] of [[0,2,0],[6,-13,0],[-6,14,0],[49,-1,0],[-48,3,0]]){
+ const wide=[...plan.rooms.values()].filter(r=>r.k&&r.hx*r.hz>90).slice(0,3).map(r=>[r.eye[0],r.eye[2],0,M.collision.floor(r.eye[0],r.eye[2],r.y+3)]);assert(wide.length===3);
+ for(let [x,z,lock,y=0] of [[0,2,0],[6,-13,0],[-6,14,0],...wide]){
    // The slam starts under a Warden, so move the sample to where one can stand.
-   const free=()=>{for(let k=0;k<16;k++)if(M.collision.solid(x+1.1*Math.cos(k*.3927),.3,z+1.1*Math.sin(k*.3927),lock))return false;return true};
+   const free=()=>{for(let k=0;k<16;k++)if(M.collision.solid(x+1.1*Math.cos(k*.3927),y+.3,z+1.1*Math.sin(k*.3927),lock))return false;return true};
    while(!free())z+=.5;
-   const from=new V(x,.12,z);fx.wave.start(from);
+   const from=new V(x,y+.12,z);fx.wave.start(from);
    for(let r=.5;r<29;r+=.1)fx.wave.reach(r,lock);
    for(let k=0;k<224;k++){
      const a=k/224*Math.PI*2,end=fx.wave.limit(a);
      for(let r=1.5;r<28.5;r+=.9){
        if(Math.abs(r-end)<.75)continue;
-       const p={x:x+Math.cos(a)*r,y:.12,z:z+Math.sin(a)*r},clear=sight(from,p,lock,.18,.34);
+       const p={x:x+Math.cos(a)*r,y:y+.12,z:z+Math.sin(a)*r},clear=sight(from,p,lock,.18,.34);
        if(end>r){shown++;if(!clear)behind++}
-       else if(M.collision.floor(p.x,p.z,.4)<.6&&!M.collision.solid(p.x,.4,p.z,lock)){hidden++;if(clear)missing++}
+       else if(Math.abs(M.collision.floor(p.x,p.z,y+.4)-y)<.5&&!M.collision.solid(p.x,y+.4,p.z,lock)){hidden++;if(clear)missing++}
      }
    }
  }
@@ -68,31 +69,36 @@ function waveTest(M,scene,m,cam){
  assert(shown>9000&&hidden>1500&&behind<shown*.004&&missing<hidden*.05);
  console.log('Fire wave matches the damage line:',shown,'burning and',hidden,'sheltered samples')
 }
-// Every draw of the map has to be one somebody can walk: all rooms of a stage in reach of each other and
-// a wound at a fair distance. The doors are the only thing that changes, so the same few layouts return.
-function mapTest(M,plan){
- const {cell,W,H}=M.atlas,seen=new Set();
- for(let k=0;k<400;k++){
-   const r=M.atlas.rng(k*7+1);for(let i=0;i<9;i++)r();plan.deal(r);
-   for(let i=0;i<4;i++){
-     plan.turn(i);const id=plan.stages[i].join('-');if(seen.has(id))continue;seen.add(id);
-     assert(plan.ok,'no way through '+id);
-     // The rain is at its nearest under the open sky, and further with every step inside.
-     for(let c=0;c<W*H;c++)if(plan.open[c]){const x=c%W-W/2+.5,d=plan.sky[c];assert(Math.abs(x)<29?d===0:d>0,'sky '+x+' '+d);if(d>1&&plan.live.has(0))assert([1,-1,W,-W].some(k=>plan.sky[c+k]<d),'no way out of the rain at '+c)}
-     // The heart is never where one arrives nor in the next room.
-     if(i<3)assert.equal(M.atlas.walkRooms(plan,plan.stages[i][0]).d.get(plan.order[0]),2,id);
-     const a=plan.alcove(plan.order[0]),far=plan.reach[cell(a.x+3.2*Math.sin(a.yaw),a.z+3.2*Math.cos(a.yaw))];
-     assert(far>20&&far<260,id+' is '+far+' steps long')
+// Every level has to be one somebody can walk: what the plan calls open is open in the walls and floors of the
+// fight as well, and the heart is never where one arrives nor in the next room. tools/maze-check.mjs looks at
+// many more of them, without the walls.
+function mapTest(M,w){
+ const {wx,wz}=M.atlas,C=M.collision,rooms=new Set();let tiles=0;
+ for(const seed of [2,5,11,17,23,29]){
+   const p=M.atlas.draw(seed);C.load(p);M.ground.survey();
+   for(let n=0;n<3;n++){
+     p.turn(n);C.bar();assert(p.ok,'no way through '+seed+' '+n);for(const k of p.stages[n])rooms.add(p.rooms.get(k).id);
+     assert(M.atlas.walkRooms(p,p.stages[n][0]).d.get(p.order[0])>=2,seed+' '+n+': the heart hangs next door');
+     assert(p.far>20&&p.far<320,seed+' '+n+' is '+p.far+' steps long');
+     for(let i=0;i<p.open.length;i++)if(p.open[i]){
+       const x=wx(i),z=wz(i),y=p.h[i];tiles++;
+       // The edge of a low step may lie inside a tile. It is less than anyone has to climb.
+       assert(Math.abs(C.floor(x,z,y+.25)-y)<.25&&!C.solid(x,y+.5,z)&&!C.solid(x,y+1.7,z),'level '+seed+' stage '+n+': not open at '+[x,y,z])
+     }
    }
+   // Something breaks: its place belongs to the floor again, and comes back with the next map.
+   const s=p.solids.find(o=>o.box&&p.stages[2].includes(o.k)&&o.hi-o.lo>.8),x=(s.x0+s.x1)/2,z=(s.z0+s.z1)/2;
+   assert(C.solid(x,s.hi-.1,z));C.fell(s,true);p.fell(s);assert(!C.solid(x,s.hi-.1,z));C.fell(s,false);p.turn(2);assert(C.solid(x,s.hi-.1,z))
  }
- assert(seen.size>=15,'layouts '+seen.size);console.log('Map: '+seen.size+' layouts, every one with a way through')
+ C.load(w.plan);M.ground.survey();w.plan.turn(0);C.bar();M.tactics.chart(w.plan);
+ assert(rooms.size>=24,'rooms '+rooms.size);console.log('Map: 6 levels, '+rooms.size+' rooms, '+tiles+' open tiles, each of them free')
 }
 // Bodies of every size on random walks through every room. Nobody may leave the map, fall through it or
 // end up inside something.
 function walkTest(M,g,plan){
  const V=M.three.Vector3,{move,vertical,solid}=M.collision,{cell,wx,wz,WALL,W,H}=M.atlas;let fails=0,steps=0;
- for(const stage of [[0,2],[6,3],[2,1,5],[5,0,4],[3,4]]){
-   g.yard();plan.stages=[stage,[6],[5],[0]];plan.turn(0);M.collision.bar();const p=new V();
+ for(const stage of plan.islands.map(o=>[...o.ids])){
+   g.yard();plan.stages=[stage,[1],[2],[0]];plan.turn(0);M.collision.bar();const p=new V();
    const free=[];for(let i=0;i<W*H;i++)if(plan.open[i]&&plan.reach[i]>=0&&plan.reach[i]<1e9)free.push(i);
    for(const [rad,height] of [[.396,1.82],[.87,1.78],[1.03,2.08],[1.15,4.73]]){
      let x=0,z=0,vy=0,ground=true;
@@ -102,7 +108,7 @@ function walkTest(M,g,plan){
        if(ground&&Math.random()<.06){ground=false;vy=.04+Math.random()*.1}
        move(p,x,z,rad,null,height,null,null,ground?.295:.065);
        const contact=vertical(p,vy-=.002,rad,height,null,ground?.18:0);if(contact)vy=0;ground=contact<0;steps++;
-       assert(p.y>-.6&&p.y<16&&Math.abs(p.x)<80&&Math.abs(p.z)<48,'left the map at '+p.toArray());
+       assert(p.y>-.6&&p.y<20&&Math.abs(p.x)<W/2&&Math.abs(p.z)<H/2,'left the map at '+p.toArray());
        for(const h of [.003,height-.003])if(solid(p.x,p.y+h,p.z)){if(fails<3)console.log('overlap',stage,j,p.toArray(),h,rad);fails++}
      }
    }
@@ -185,7 +191,7 @@ async function main(){
  assert(!part||['runs','doors','map','foes','rest'].includes(part),'No part '+part);
  if(wants('runs'))runTest(M,w);
  if(wants('doors'))require('./tools/door-test.cjs')(M,w);
- if(wants('map')){mapTest(M,plan);organTest(M,g,s);walkTest(M,g,plan);require('./tools/ground-test.cjs')(M,m,g)}
+ if(wants('map')){mapTest(M,w);organTest(M,g,s);walkTest(M,g,plan);require('./tools/ground-test.cjs')(M,m,g,plan)}
  if(wants('foes')){
    await require('./tools/reaper-test.cjs')(M,g,snd);
    await require('./tools/warden-test.cjs')(M,g,fx);
@@ -193,6 +199,7 @@ async function main(){
    await require('./tools/seer-test.cjs')(M,g);
    await require('./tools/breach-test.cjs')(M,g);
    await require('./tools/carrier-test.cjs')(M,g);
+   await require('./tools/leave-test.cjs')(M,w);
    await require('./tools/scare-test.cjs')()
  }
  if(!wants('rest'))return;
@@ -278,7 +285,7 @@ async function main(){
  hull.getMatrixAt(0,tx);assert(hull.visible&&!panel.batch.visible&&tx.determinant()===0);
  g.vessels.reset();hull.getMatrixAt(0,tx);assert.equal(tx.determinant(),1);
  console.log('Grouped pickups, vessel fracture, settling and reset passed');
- looseTest(M,scene,g.vessels);waveTest(M,scene,m,cam);bloodTest(M,scene,fx);
+ looseTest(M,scene,g.vessels);waveTest(M,scene,m,cam,plan);bloodTest(M,scene,fx);
  const audio=M.sound.makeSound([],true).waves,takes=new Map();
  for(const [id] of audio)if(id)takes.set(id.split('~')[0],1+(takes.get(id.split('~')[0])||0));
  let count=0;

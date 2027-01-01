@@ -3,9 +3,10 @@ const {Script}=require('node:vm');
 const read=f=>fs.readFileSync(f,'utf8');
 const base='node_modules/three/';
 const rapier=process.argv.includes('--rapier');
-// --maze builds the same game on drawn levels: maze.js stands in for atlas.js, under its name.
-const maze=process.argv.includes('--maze');
-if(maze&&process.argv.includes('--pages'))throw Error('Drawn levels are a preview only. Use --maze.');
+// The levels are drawn by maze.js, which the other modules know under the name atlas. --atlas builds the same
+// game on the nine fixed rooms that came before, to compare the two.
+const maze=!process.argv.includes('--atlas');
+if(!maze&&(process.argv.includes('--pages')||process.argv.includes('--preview')))throw Error('The fixed rooms are for comparison only. Use --atlas alone.');
 if(rapier&&process.argv.includes('--pages'))throw Error('Rapier is a preview only. Use --rapier --preview.');
 const modules=[];
 const declared=new Set();
@@ -97,7 +98,7 @@ const shell=read('shell.html').replace('<!--VERSION-->',JSON.parse(read('package
 const html=shell.replace('/*GAME_BUNDLE*/',()=>js).replace('<!--LICENSE-->',license);
 if(!html.includes(js)||/type=["'](?:importmap|module)["']/.test(html))throw Error('Incorrect offline shell');
 fs.mkdirSync('outputs',{recursive:true});
-fs.writeFileSync(maze?'outputs/Cinderfall-Maze.html':rapier?'outputs/Cinderfall-Rapier.html':'outputs/Cinderfall-Bastion.html',html);
+fs.writeFileSync(!maze?'outputs/Cinderfall-Atlas.html':rapier?'outputs/Cinderfall-Rapier.html':'outputs/Cinderfall-Bastion.html',html);
 console.log('Built offline HTML, '+Buffer.byteLength(html)+' bytes');
 
 
