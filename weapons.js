@@ -297,7 +297,7 @@ export function makeWeapons(scene, camera) {
   }
   function finish(){
     // Fold rigid child nodes into their nearest moving parent.
-    const articulated=new Set([shotgun,plasma,...bare,barrel,pump,rotor,latch,meter,carrier,extractor,shutters,locks,...hammers,...rounds,...ejected,...gauges,...arms.flatMap(a=>[a.arm,a.thumb,a.tip,a.slider,...a.fingers]),...feed]);
+    const articulated=new Set([shotgun,plasma,...bare,...quick,...joints,barrel,pump,rotor,latch,meter,carrier,extractor,shutters,locks,...hammers,...rounds,...ejected,...gauges,...arms.flatMap(a=>[a.arm,a.thumb,a.tip,a.slider,...a.fingers].filter(o=>o.isObject3D)),...feed]);
     rig.updateMatrixWorld(true);fists.updateMatrixWorld(true);
     for(const [g,parts] of Array.from(batches)){
       if(articulated.has(g))continue;
@@ -340,9 +340,11 @@ export function makeWeapons(scene, camera) {
         geo.setAttribute('batchId',new T.Float32BufferAttribute(new Float32Array(b.p.length/3).fill(owner),1));
         if(m!==light&&!ejected.includes(g))deposit(geo,owner);
         const mesh=new T.Mesh(geo,mats[m]);mesh.frustumCulled=mesh.matrixAutoUpdate=false;g.add(mesh);
-        if(m!==light)mesh.userData.mass='plain';
+        // What can be cut off behind an edge must not lie in the depth before it is drawn.
+        if(m!==light&&!felt.has(g))mesh.userData.mass='plain';
       }
     }
+    quick.forEach((g,i)=>{const own=new Map();g.traverse(o=>{if(!o.isMesh||o.material.transparent)return;let k=own.get(o.material);if(!k){const from=o.material;k=from.clone();k.onBeforeCompile=from.onBeforeCompile;k.customProgramCacheKey=from.customProgramCacheKey;k.clippingPlanes=[];k.clipIntersection=true;own.set(from,k)}o.material=k});edges.push([...own.values()])});
     cache.clear();batches.clear();
   }
   const rig=group(scene);rig.scale.setScalar(.01);
@@ -350,11 +352,11 @@ export function makeWeapons(scene, camera) {
   const hinge=group(shotgun,0,-3.8,-3.6),barrel=group(hinge,0,3.8,3.6);
   const latch=group(shotgun,0,4.1,4),pump=group(plasma),rotor=group(plasma,0,3.65,-20);
   const meter=group(plasma);
-  const arms=[],gauges=[];
-  const fists=group(scene);fists.scale.setScalar(.01);fists.visible=false;const bare=[group(fists),group(fists)];
+  const arms=[],gauges=[],joints=[],edges=[],felt=new Set();
+  const fists=group(scene);fists.scale.setScalar(.01);fists.visible=false;const bare=[group(fists),group(fists)],quick=[group(fists),group(fists)];
   // Armoured glove. Each finger is made of three curled phalanges with
   // overlapping plated caps. The elbow is driven independently of the wrist.
-  function hand(parent,sign,z){
+  function hand(parent,sign,z,soft=false){
     const forward=sign<0;
     const x=forward?(parent===plasma?-7.8:-6.84):5.18,g=group(parent,x,forward?-4.52:-6,z);
     const arm=group(g),thumb=group(g,sign*2.8,2.6,2.1),slider=group(arm);
@@ -469,6 +471,7 @@ export function makeWeapons(scene, camera) {
       for(let k=-1;k<=1;k++)box(clampBody,k===0?bronze:gun,k*1.18,11.59,0,.72,.41,2.54,.113);
       for(const k of sides)screw(clampBody,k*2.03,11.471,0,.334);
     }
+    if(soft){glove(g,sign,fingers);return}
     box(g,black,0,0,0,7.4,6.2,9.8,2.2,rubber,0,0,sign*.4);
     box(g,green,sign*3,.63,0,3.6,5.8,8.7,1.05,paint,0,0,-sign*.48);
     // Couple the three load-bearing fingers and give the trigger its own flexion.
@@ -518,6 +521,65 @@ export function makeWeapons(scene, camera) {
       box(g,gun,sign*4.48,1.27-i*.54,3.58-i*2.28,3.11,2.85,1.98,.72,metal,0,0,-sign*.52);
       screw(g,sign*5.82,1.66-i*.54,3.58-i*2.28,.405,0,sign*H);
     }
+  }
+  // A skin over rings along z: middle x and y, half width, half height, and how square the ring is.
+  function sock(g,c,rings,mat=rubber,sides=18){
+    sides=facets(sides);const p=[],idx=[];
+    for(const [x,y,z,w,h,e=2.2] of rings)for(let j=0;j<sides;j++){
+      const a=j/sides*2*PI,u=Math.cos(a),v=Math.sin(a),k=(Math.abs(u)**e+Math.abs(v)**e)**(-1/e);p.push(x+w*u*k,y+h*v*k,z)
+    }
+    for(let i=0;i<rings.length-1;i++)for(let j=0;j<sides;j++){const l=(j+1)%sides,a=i*sides;idx.push(a+j,a+l,a+sides+l,a+j,a+sides+l,a+sides+j)}
+    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(p,3));geo.setIndex(idx);geo.computeVertexNormals();
+    add(g,geo,c,0,0,0,0,0,0,mat)
+  }
+  // A hand that can feel its way: every finger has its three joints and the thumb two. From the wrist the
+  // fingers point to -z, the palm looks down. Leather all around, plates only where they do not stop a bend.
+  const FINGER=[[-3.55,.25,-9.3,3.9,2.55,2.05,1.13],[-1.15,.50,-9.8,4.35,2.90,2.15,1.18],[1.25,.38,-9.4,4.05,2.70,2.10,1.12],[3.45,.02,-8.5,3.25,2.10,1.85,1.00]];
+  function glove(g,s,fingers){
+    // Lighter than the gun: in the dark every finger has to be told from the next.
+    const hide=0x434b52,fold=0x22272d,plate=0x77838c,pad=0x6a6f73;
+    const hull=group(g);
+    sock(hull,hide,[[0,0,2.4,3.9,3.6],[0,.05,.6,3.75,3.15],[-.1*s,.10,-1.4,4.25,2.75,2.4],[-.2*s,.10,-3.8,4.95,2.45,2.7],[-.1*s,.15,-6.6,5.05,2.2,2.9],[0,.18,-8.6,4.85,1.95,2.8],[0,.15,-9.9,4.5,1.55,2.6],[0,.12,-10.6,3.9,.95,2.4],[0,.10,-10.8,2.4,.2,2.2]],rubber,26);
+    // The ball of the thumb and the heel of the palm.
+    sock(hull,fold,[[-3.0*s,-1.3,-1.0,.5,.4],[-3.1*s,-1.35,-1.5,1.7,1.35],[-3.2*s,-1.35,-3.4,2.05,1.65],[-2.9*s,-1.25,-5.6,1.6,1.25],[-2.7*s,-1.1,-6.6,.4,.3]],rubber,14);
+    sock(hull,fold,[[2.5*s,-1.3,-.8,.5,.4],[2.6*s,-1.35,-1.3,1.6,1.15],[2.7*s,-1.3,-4.2,1.75,1.25],[2.8*s,-1.15,-7.2,1.3,.95],[2.8*s,-1.0,-8.0,.3,.2]],rubber,14);
+    for(let j=0;j<4;j++)sock(hull,fold,[[0,-1.72-.02*j,-8.9-.02*j,0,0],[FINGER[j][0]*s,-1.45,-8.1,.9,.50],[FINGER[j][0]*s,-1.5,-9.0,1.05,.62],[FINGER[j][0]*s,-1.25,-9.8,.7,.45]].slice(1),rubber,10);
+    // Cuff.
+    for(const [z,r,c,m] of [[1.9,4.15,gun,metal],[2.9,4.35,bronze,metal],[1.2,3.95,shadow,rubber]])tube(hull,c,0,.05,z,r,.6,m,0,0,20);
+    // The back of it: one broad plate, a raised spine, and a ridge over each knuckle.
+    press(hull,gun,[[0,2.10,-.9,1.9,.45,.34],[0,2.35,-1.7,3.0,.62,.5],[-.05*s,2.42,-4.6,3.75,.62,.55],[0,2.28,-6.9,3.6,.55,.5],[0,2.1,-7.6,2.7,.36,.3]]);
+    press(hull,green,[[0,2.75,-1.5,1.5,.3,.26],[0,2.98,-2.1,2.2,.38,.34],[0,3.02,-5.0,2.65,.36,.34],[0,2.85,-6.5,2.2,.28,.26]],paint);
+    press(hull,black,[[0,3.35,-2.5,.55,.2,.16],[0,3.5,-3.0,.85,.28,.22],[0,3.48,-5.2,.85,.26,.22],[0,3.3,-5.9,.5,.16,.14]]);
+    for(const u of [-1,1]){screw(hull,u*1.72,3.28,-2.6,.26);box(hull,bronze,u*2.05,3.16,-4.5,.16,.18,2.2,.05)}
+    for(let j=0;j<2;j++)box(hull,j?red:ash,0,3.72,-3.45-j*.75,1.15,.10,j?.42:.18,.03,paint);
+    FINGER.forEach(([x,y,z,a,b,c,r],i)=>{
+      const root=group(g,x*s,y,z),mid=group(root,0,0,-a),tip=group(mid,0,0,-b);joints.push(root,mid,tip);
+      sock(root,hide,[[0,-.05,1.3,r*.55,r*.5],[0,0,.8,r*.95,r*.92],[0,.02,-.2,r*1.10,r*1.08],[0,0,-a*.5,r*.97,r*.95],[0,0,-a+.5,r*1.0,r*1.0],[0,0,-a-.15,r*1.02,r*1.02],[0,0,-a-.75,r*.7,r*.7],[0,0,-a-1,r*.1,r*.1]],rubber,14);
+      sock(mid,hide,[[0,0,1.0,r*.1,r*.1],[0,0,.75,r*.7,r*.7],[0,0,.1,r*1.03,r*1.02],[0,0,-b*.5,r*.90,r*.88],[0,0,-b+.35,r*.94,r*.93],[0,0,-b-.15,r*.95,r*.95],[0,0,-b-.7,r*.65,r*.65],[0,0,-b-.95,r*.1,r*.1]],rubber,14);
+      sock(tip,hide,[[0,0,.9,r*.1,r*.1],[0,0,.65,r*.65,r*.65],[0,0,.1,r*.95,r*.94],[0,-.02,-c*.5,r*.90,r*.86],[0,-.06,-c*.85,r*.80,r*.74],[0,-.10,-c*1.05,r*.56,r*.50],[0,-.12,-c*1.15,r*.25,r*.22],[0,-.12,-c*1.18,.02,.02]],rubber,14);
+      // Where it touches: a paler, worn pad. It is the last thing that leaves what it felt.
+      sock(tip,pad,[[0,-.28,-.35,r*.35,r*.3],[0,-.30,-.6,r*.72,r*.66],[0,-.32,-c*.7,r*.74,r*.62],[0,-.30,-c*1.02,r*.45,r*.36],[0,-.28,-c*1.1,r*.1,r*.1]],rubber,12);
+      sock(mid,fold,[[0,-.25,-.5,r*.4,r*.4],[0,-.27,-.8,r*.74,r*.74],[0,-.25,-b+.7,r*.70,r*.72],[0,-.22,-b+.4,r*.3,r*.3]],rubber,12);
+      for(const [o,l,k] of [[root,a,1],[mid,b,.88],[tip,c*.86,.78]]){
+        const w=r*k;
+        press(o,plate,[[0,w*.86,-.35,w*.52,.16,.12],[0,w*.98,-.65,w*.80,.28,.2],[0,w*.96,-l+.85,w*.76,.27,.2],[0,w*.82,-l+.5,w*.46,.14,.1]]);
+        if(k>.8)press(o,i===1||i===2?green:steel,[[0,w*1.18,-.95,w*.36,.11,.08],[0,w*1.24,-1.2,w*.52,.15,.11],[0,w*1.22,-l+1.25,w*.48,.14,.1],[0,w*1.14,-l+1.0,w*.3,.09,.07]],i===1||i===2?paint:metal)
+      }
+      // Folds of the leather on both sides of a joint.
+      for(const [o,l] of [[root,a],[mid,b]])for(const q of [-.42,.02])sock(o,fold,[[0,0,-l+q+.14,r*.98,r*.98],[0,0,-l+q,r*1.07,r*1.07],[0,0,-l+q-.14,r*.98,r*.98]],rubber,14);
+      press(g,plate,[[x*s,1.55,z+1.7,.55,.28,.2],[x*s,1.78,z+1.2,.98,.42,.3],[x*s,1.72,z-.1,.95,.40,.3],[x*s,1.42,z-.7,.5,.22,.16]]);
+      fingers.push({root,mid,tip,reach:[a,b,c]})
+    });
+    // The thumb stands off the side of the palm and folds across it.
+    const r=1.28,root=group(g,-3.9*s,-.55,-2.6),mid=group(root,0,0,-4.3),tip=group(mid,0,0,-3.1);joints.push(root,mid,tip);root.rotation.order='YXZ';
+    sock(root,hide,[[0,0,1.6,r*.5,r*.5],[0,0,.9,r*1.15,r*1.1],[0,0,-1,r*1.32,r*1.22],[0,0,-2.8,r*1.1,r*1.05],[0,0,-4.2,r*1.05,r*1.04],[0,0,-4.9,r*.7,r*.7],[0,0,-5.2,r*.1,r*.1]],rubber,16);
+    sock(mid,hide,[[0,0,1,r*.1,r*.1],[0,0,.7,r*.7,r*.7],[0,0,.1,r*1.05,r*1.04],[0,0,-1.5,r*.94,r*.92],[0,0,-3.0,r*.97,r*.97],[0,0,-3.6,r*.65,r*.65],[0,0,-3.9,r*.1,r*.1]],rubber,16);
+    sock(tip,hide,[[0,0,.9,r*.1,r*.1],[0,0,.6,r*.65,r*.65],[0,0,.1,r*.98,r*.96],[0,-.03,-1.3,r*.94,r*.84],[0,-.08,-2.1,r*.76,r*.64],[0,-.10,-2.6,r*.46,r*.38],[0,-.10,-2.85,.03,.03]],rubber,16);
+    sock(tip,pad,[[0,-.32,-.3,r*.3,r*.3],[0,-.36,-.6,r*.72,r*.62],[0,-.38,-1.6,r*.74,r*.56],[0,-.34,-2.4,r*.3,r*.25]],rubber,12);
+    press(root,plate,[[0,1.25,-.4,.7,.2,.15],[0,1.42,-.8,1.05,.3,.22],[0,1.25,-3.2,.95,.28,.2],[0,1.08,-3.6,.55,.15,.1]]);
+    press(mid,plate,[[0,1.10,-.5,.6,.17,.12],[0,1.22,-.8,.92,.27,.2],[0,1.15,-2.3,.86,.25,.2],[0,1.02,-2.6,.5,.14,.1]]);
+    press(tip,plate,[[0,.95,-.45,.5,.15,.1],[0,1.05,-.75,.8,.22,.16],[0,.92,-1.8,.66,.18,.14],[0,.74,-2.15,.35,.1,.08]]);
+    fingers.push({root,mid,tip,reach:[4.3,3.1,2.4]})
   }
   // M-12 "Basilisk" tandem-bore breaching gun
   hand(barrel,-1,-24.5);hand(shotgun,1,9.2);
@@ -923,7 +985,9 @@ export function makeWeapons(scene, camera) {
   box(plasma,shadow,0,6.476,7.912,6.44,.161,1.03,.064,rubber,.237);
   for(let i=-9;i<=9;i++)box(plasma,i%3===0?bronze:steel,i*.32,6.586,7.918,.162,.127,.847,.039,metal,.237,-.37);
   // The same two gloves with nothing in them, for what is done by hand.
-  {const kept=[...gauges];hand(bare[0],-1,0);hand(bare[1],1,0);gauges.length=0;gauges.push(...kept);for(const a of arms.slice(-2)){a.owner=2;a.arm.parent.position.set(0,0,0)}}
+  {const kept=[...gauges];hand(bare[0],-1,0);hand(bare[1],1,0);for(const a of arms.slice(-2)){a.owner=2;a.arm.parent.position.set(0,0,0)}
+  // And two that can do more than hold on: these feel, take hold and push.
+  hand(quick[0],-1,0,true);hand(quick[1],1,0,true);for(const a of arms.slice(-2)){a.owner=2;a.arm.parent.position.set(0,0,0);joints.push(a.arm,a.slider)}for(const o of [...quick,...joints])felt.add(o);gauges.length=0;gauges.push(...kept)}
   finish();
   // Project two expanding pressure fronts from the shotgun muzzles. A moving
   // turbulence field breaks up the flame sheet while sparks travel past it.
@@ -1264,10 +1328,23 @@ export function makeWeapons(scene, camera) {
   // wears the glove of the other: `far`.
   function grasp(list){
     fists.visible=!!list;if(!list)return;
-    arms.slice(-2).forEach(({arm,sign,thumb,tip,slider,fingers},i)=>{
+    const fine=!!list[0].curl;for(const g of bare)g.visible=!fine;for(const g of quick)g.visible=fine;if(fine)return feel(list);
+    arms.slice(-4,-2).forEach(({arm,sign,thumb,tip,slider,fingers},i)=>{
       const o=list[i],g=bare[i];g.position.set(o.x,o.y,o.z).multiplyScalar(100);g.rotation.set(o.rx,o.ry,o.rz,'YXZ');
       arm.rotation.set(.57,sign*1.04,0);g.updateMatrixWorld(true);solveElbow(arm,o.far?-sign:sign);slider.position.z=1.6*o.grip;
       thumb.rotation.set(.05,0,sign*(.10+.5*o.grip));tip.rotation.set(-.15-.4*o.grip,0,sign*.1);for(const f of fingers)f.rotation.z=sign*(.02+.32*o.grip)
+    })
+  }
+  // The hands that feel. `curl` bends each finger at the knuckle, `hook` only its two outer joints, `fan` spreads
+  // them, `thumb` is how far it is folded and how far it stands off. The place given is that of the wrist.
+  function feel(list){
+    arms.slice(-2).forEach(({arm,sign,slider,fingers},i)=>{
+      const o=list[i],g=quick[i];g.position.set(o.x,o.y,o.z).multiplyScalar(100);g.rotation.set(o.rx,o.ry,o.rz,'YXZ');
+      arm.rotation.set(o.bend?.[0]||0,o.bend?.[1]||0,0);g.updateMatrixWorld(true);solveElbow(arm,sign);slider.position.z=1.1*o.hook;
+      fingers.forEach((f,j)=>{
+        if(j>3){const [fold,off]=o.thumb;f.root.rotation.set(-.30-.35*fold,sign*(1.02*off+.12-.55*fold),sign*-.75);f.mid.rotation.x=-.12-.55*fold;f.tip.rotation.x=-.08-.75*fold;return}
+        const c=o.curl[j],h=o.hook;f.root.rotation.set(-1.25*c+.10*h,-sign*(j-1.35)*(.035+.16*o.fan),0);f.mid.rotation.x=-.06-1.45*c-1.15*h;f.tip.rotation.x=-.04-.85*c-.80*h
+      })
     })
   }
   function reset(){
@@ -1292,5 +1369,5 @@ export function makeWeapons(scene, camera) {
     const lens=cam.projectionMatrix.elements;
     return out.set(out.x/lens[0]*depth,out.y/lens[5]*depth,-depth).applyQuaternion(cam.quaternion).add(cam.position)
   }
-  return {update,fire:fireShot,reset,muzzle,rip:null};
+  return {update,fire:fireShot,reset,muzzle,rip:null,edges};
 }

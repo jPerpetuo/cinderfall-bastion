@@ -49,11 +49,21 @@ const yard=new T.Group();yard.name='Yard';yard.add(...sc.children.slice(startOfF
 await progress('OPENING THE ROOMS');
 const scenery=makeRooms(sc,m,await pictures(),plan);scenery.yard.push(yard);
 lights.load(plan.lamps);sc.userData.lamps.gate.open=k=>scenery.shown.has(k);
+// The single pieces that no doorway shows are taken out while the picture is drawn, and put back for the shadows.
+const yardSeen=b=>scenery.sees(YARD,b.center,b.radius);
+{
+ const all=[],gone=[],ball=new T.Sphere();let on=false;
+ const gather=(k,root)=>root.traverse(o=>{if(o.isMesh&&o.frustumCulled&&!o.children.length&&!o.isSkinnedMesh){const b=o.isInstancedMesh?o:o.geometry;if(!b.boundingSphere)b.computeBoundingSphere();all.push([k,o,root])}});
+ const put=()=>{for(const o of gone)o.visible=true;gone.length=0};
+ const take=()=>{for(const [k,o,root] of all)if(root.visible&&o.visible){ball.copy(o.isInstancedMesh?o.boundingSphere:o.geometry.boundingSphere).applyMatrix4(o.matrixWorld);if(!scenery.sees(k,ball.center,ball.radius)){o.visible=false;gone.push(o)}}};
+ sc.userData.veil=want=>{if(!all.length){gather(YARD,yard);for(const [k,g] of scenery.groups)gather(k,g)}on=want;if(want)take();else put()};
+ const shade=r.shadowMap.render;r.shadowMap.render=function(lit,root,cam_){if(!on||!gone.length||!lit.some(l=>l.shadow.needsUpdate||l.shadow.autoUpdate))return shade.call(this,lit,root,cam_);const kept=gone.slice();put();shade.call(this,lit,root,cam_);for(const o of kept){o.visible=false;gone.push(o)}}
+}
 // The light between the rooms is worked out with every door open.
 {const shut=plan.doors.map(d=>d.shut);for(const d of plan.doors)d.shut=false;bar();const t=performance.now(),b=bake(plan,lights.lamps,solid);sc.userData.bounce={...b,ms:performance.now()-t};plan.doors.forEach((d,i)=>{d.shut=shut[i]});bar()}
 function map(t,dt=0){
  cam.updateMatrixWorld();scenery.update(lights.lamps,cam,dt);
- if(yard.visible){terrainPass(t);facilities(t,null,0);foundry(t)}
+ if(yard.visible){terrainPass(t);facilities(t,null,0,yardSeen);foundry(t)}
 }
 const hardware=await preparingAA;
 const post=composite(r,sc,cam,view,gunCam,hardware),fx=makeEffects(sc,m,cam);
@@ -64,7 +74,9 @@ post.prepare(sc);
 await progress("ASSEMBLING THE ARMORY");
 const gun=makeWeapons(view,gunCam);
 {
- const spot=new V();gun.rip=makeRip(view,m);gun.pass=makePassage(view,m);
+ const spot=new V();gun.rip=makeRip(view,m);gun.pass=makePassage(view,m,gunCam);
+ // The gloves that reach into the wound: what is behind its edge is cut away.
+ r.localClippingEnabled=true;gun.edges.forEach((list,i)=>{for(const o of list)o.clippingPlanes=gun.pass.cuts[1-i]});
  // Where a point of the world is seen, in front of the camera of the gun.
  gun.rip.seen=p=>{spot.copy(p).applyMatrix4(cam.matrixWorldInverse);const a=cam.projectionMatrix.elements,b=gunCam.projectionMatrix.elements,z=Math.max(.3,-spot.z);return spot.set(spot.x/z*a[0]/b[0]*.84,spot.y/z*a[5]/b[5]*.84,-.84)}
 }
@@ -95,6 +107,15 @@ let state='title',time=0,prev=performance.now(),hard=1,locked=false,muted=false,
 const game=battle(sc,cam,gun,lights,fx,m,snd,finish,{lead:scenery.lead,yard,loose:scenery.loose,deal:()=>{plan.deal(Math.random)},glimpse,
  enter(n){plan.turn(n);bar();chart(plan);gore.fit(plan);post.invalidate();return plan}}),s=game.s,opts={};
 game.vessels.place(plan.tanks);
+{
+ // Under which lamp does anything move that throws a shadow? The machines of the yard never rest.
+ const gate=sc.userData.lamps.gate,{enemies,run,scrap}=game,bodies=scenery.loose.bodies;gate.mark=()=>scenery.mark;
+ gate.stir=({k,p,cone})=>{
+   if(k===YARD||game.vessels.moving)return true;
+   const near=(q,more)=>Math.hypot(q.x-p.x,q.z-p.z)<Math.tan(cone)*Math.max(0,p.y-q.y+1)+more;
+   return enemies.some(e=>near(e.pos,3.5))||bodies.some(o=>!o.asleep&&near(o.p,1))||scrap.list.some(o=>o.rest<=1&&near(o.mesh.position,1))||run.stirs(p.x,p.z,Math.tan(cone)*p.y+4)
+ }
+}
 function save(){try{localStorage.setItem('cinderfall-settings',JSON.stringify({...opts,hard,muted,handheld:device.handheld}))}catch{}}
 let prefs={};try{prefs=JSON.parse(localStorage.getItem('cinderfall-settings'))||{}}catch{}
 // Choices saved before the phone had its own defaults were made for another machine.
@@ -279,13 +300,13 @@ function loop(now){
   map(s.t,state==='play'?dt:0);lights.update(s.t,cam.position)
  }
  const bolt=weather(intro?time:s.t+finale,opts)||0;
- sc.userData.thrift=opts.adaptive&&pace.thrift;
+ sc.userData.thrift=opts.adaptive&&pace.thrift;sc.userData.single=opts.adaptive&&pace.single;
  // The poisoned edge of the image beats with every bite of the venom.
  sc.userData.venom=intro?0:Math.min(1,s.venom*1.6)*(.72+.28*Math.exp((s.sear-.5)*7));
  sc.userData.bolt=bolt;sc.userData.fxDensity=opts.particles*.01;
  lights.adjust(opts,bolt,cam.position);lights.hold(dt,!!s.finish?.cross);
  snd.weather(opts.rain*.01,bolt);
- cam.updateMatrixWorld();game.vessels.cull(cam);
+ cam.updateMatrixWorld();game.vessels.cull(cam,(p,d)=>scenery.sees(roomAt(p.x,p.z),p,d));
  gore.flush(r);
  post.draw(intro?time:s.t+finale,intro?0:s.hurt,intro?0:s.dash*6.3,!intro&&state!=='win',exposure,opts,state);
  if(!$('loading').hidden)$('loading').hidden=true
@@ -317,7 +338,8 @@ window.addEventListener('pagehide',e=>{if(!e.persisted){for(const mat of pinned)
  for(const distance of [48,10,2]){
    const weapon=distance===48?1:0;
    gun.update(.205,{weapon,charge:.75});gun.fire(weapon);gun.update(.002,{weapon,charge:.75});
-   // The bare hands are only ever seen on a heart or in a wound.
+   // The hands without a gun are only ever seen on a heart and in a wound, each with gloves of its own.
+   if(distance===10)gun.update(.002,{weapon,charge:0,stow:.3,hands:[-1,1].map(s=>({x:s*.2,y:-.1,z:-.5,rx:0,ry:0,rz:0,curl:[.2,.2,.2,.2],hook:.2,fan:.2,thumb:[.2,.5]}))});
    if(distance===2)gun.update(.002,{weapon,charge:0,stow:.3,hands:[-1,1].map(s=>({x:s*.2,y:-.1,z:-.6,rx:0,ry:0,rz:0,grip:.5}))});
    for(const actor of warm)actor.update(.001,{distance:distance*actor.height/2.84});
    post.draw(0,0,0,true,.754,opts,'preload');

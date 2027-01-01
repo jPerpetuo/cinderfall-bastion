@@ -6,9 +6,10 @@ import {fleshMaterial,carrion} from 'storm';
 import {blight} from 'blight';
 import {YARD,STORE,QUARTERS,HALL,NEST,CISTERN,MESS,rng,roomAt,slide,shift,inside,drawn,drawnSolids} from 'atlas';
 import {makeLoose} from 'loose';
+import {device,packer} from 'device';
 import {litter} from 'collision';
 import {MARK,surface,piece,markMaterial,shadeMaterial,plain,noise3,tube,sheet,bag,weld} from 'props';
-const V=T.Vector3,{PI,min,max,abs,atan2,atan,tan,hypot,cos,sin,floor,round,exp}=Math,TAU=2*PI;
+const V=T.Vector3,{PI,min,max,abs,asin,atan2,atan,tan,hypot,cos,sin,floor,round,exp}=Math,TAU=2*PI;
 const NAMES=['yard','store','quarters','hall','nest','cistern','mess'],SIDES=[[1,0],[-1,0],[0,1],[0,-1]];
 
 import {gore as gore_,drown} from 'blood';
@@ -587,10 +588,16 @@ export function makeRooms(scene,m,pics,plan){
  const groups=new Map(),white=new T.Color(),bodies={nest:[],hook:[],arm:[],bones:[]};
  for(const k of plan.rooms.keys()){const g=new T.Group();g.name='Rooms / '+NAMES[k];g.matrixAutoUpdate=false;groups.set(k,g);scene.add(g)}
  for(const [k,mesh] of patches)groups.get(k).add(mesh);
- const place=(k,name,geometry,mat,list,{mass,cast=false,receive=true,order=0,tinted=true}={})=>{
+ // Pieces with many faces are sorted for every picture: only the copies in sight are sent.
+ const packs=[],place=(k,name,geometry,mat,list,{mass,cast=false,receive=true,order=0,tinted=true}={})=>{
    const mesh=new T.InstancedMesh(share(geometry),mat,list.length);mesh.name='Rooms / '+NAMES[k]+' / '+name;
    list.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);if(tinted&&color)mesh.setColorAt(i,white.setRGB(...color))});
-   mesh.userData.staticBatch=true;if(mass)mesh.userData.mass=mass;mesh.matrixAutoUpdate=false;mesh.castShadow=cast;mesh.receiveShadow=receive;mesh.renderOrder=order;mesh.computeBoundingSphere();groups.get(k).add(mesh);return mesh
+   mesh.userData.staticBatch=true;if(mass)mesh.userData.mass=mass;mesh.matrixAutoUpdate=false;mesh.castShadow=cast;mesh.receiveShadow=receive;mesh.renderOrder=order;mesh.computeBoundingSphere();groups.get(k).add(mesh);
+   const g=mesh.geometry,faces=(g.index?g.index.count:g.attributes.position.count)/3;if(list.length>1&&faces*list.length>1500&&name!=='bulbs'&&name!=='tubes'){
+     if(!g.boundingSphere)g.computeBoundingSphere();const own=mesh.instanceColor&&list.map(([,c])=>c||[1,1,1]);
+     packs.push({k,mesh,balls:list.map(([matrix])=>g.boundingSphere.clone().applyMatrix4(matrix)),batch:packer(mesh,list.length,(slot,i)=>{mesh.setMatrixAt(slot,list[i][0]);if(own){mesh.setColorAt(slot,white.setRGB(...own[i]));mesh.instanceColor.needsUpdate=true}})})
+   }
+   return mesh
  };
  const pieceMeat=new Map(),leaves=[],cost={};
  // The free pieces share meshes too, but these move.
@@ -656,9 +663,9 @@ export function makeRooms(scene,m,pics,plan){
  // ---- Every picture ----------------------------------------------------------------------------------
  // Walk from the room of the camera through every doorway still inside the view, narrowing the view to
  // the doorway each time. Seen from above, because doors reach almost to the lintel.
- const shown=new Set(),turned=a=>atan2(sin(a),cos(a)),yard=[];
+ const shown=new Set(),turned=a=>atan2(sin(a),cos(a)),yard=[],slits=new Map(),eye=new V(),frustum=new T.Frustum(),clip=new T.Matrix4();let whole=true,at_=null,stamp_=0;
  function look(k,x,z,mid,half,depth,from){
-   shown.add(k);if(depth>5)return;
+   shown.add(k);if(!slits.has(k))slits.set(k,[]);slits.get(k).push(mid,half);if(depth>5)return;
    for(const d of plan.rooms.get(k).doors){
      if(d===from||d.shut)continue;const to=d.a===k?d.b:d.a;
      if(x>d.x0-1.6&&x<d.x1+1.6&&z>d.z0-1.6&&z<d.z1+1.6){look(to,x,z,mid,half,depth+1,d);continue}
@@ -668,18 +675,29 @@ export function makeRooms(scene,m,pics,plan){
    }
  }
  const ahead=new V(),lamplight=new T.Color();let solo=null,later=null;
+ // Is this ball, somewhere in room `k`, in sight through the doorways between? Height plays no part.
+ function sees(k,p,r){
+   if(whole||k===at_)return true;const list=slits.get(k);if(!list)return false;
+   const x=p.x-eye.x,z=p.z-eye.z,d=hypot(x,z);if(d<r+.5)return true;
+   const a=atan2(x,z),w=asin(r/d)+.03;for(let i=0;i<list.length;i+=2)if(abs(turned(a-list[i]))<=list[i+1]+w)return true;
+   return false
+ }
  function reveal(cam){
-   shown.clear();
+   shown.clear();slits.clear();whole=solo!==null||!cam;
    if(solo!==null){
      // A picture of a place as it will be: what its open doors will let one see is in it too.
      shown.add(solo);if(later!==null)for(const d of plan.rooms.get(solo).doors)if(!plan.closed(d,later))shown.add(d.a===solo?d.b:d.a)
    }
    else if(!cam)for(const k of plan.rooms.keys())shown.add(k);
    else{
-     const k=roomAt(cam.position.x,cam.position.z);cam.getWorldDirection(ahead);const flat=hypot(ahead.x,ahead.z),half=atan(tan(cam.fov*PI/360)*max(1,cam.aspect));
+     const k=at_=roomAt(cam.position.x,cam.position.z);eye.copy(cam.position);cam.getWorldDirection(ahead);const flat=hypot(ahead.x,ahead.z),half=atan(tan(cam.fov*PI/360)*max(1,cam.aspect));
      if(flat<.5)look(k,cam.position.x,cam.position.z,0,PI,0,null);else look(k,cam.position.x,cam.position.z,atan2(ahead.x,ahead.z),min(PI,half/flat+.12),0,null)
    }
-   for(const [k,g] of groups)g.visible=shown.has(k);for(const [d,mesh] of leaves)mesh.visible=later!==null?plan.closed(d,later):!!d.shut;for(const o of yard)o.visible=shown.has(YARD)
+   for(const [k,g] of groups)g.visible=shown.has(k);for(const [d,mesh] of leaves)mesh.visible=later!==null?plan.closed(d,later):!!d.shut;for(const o of yard)o.visible=shown.has(YARD);
+   const few=!whole&&device.pack;if(few)frustum.setFromProjectionMatrix(clip.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+   for(const {k,mesh,balls,batch} of packs)if(!few)batch.restore();else if(shown.has(k)&&mesh.visible)batch.show(i=>frustum.intersectsSphere(balls[i])&&sees(k,balls[i].center,balls[i].radius));
+   // Changes with every room and every gate that comes or goes: a shadow that was kept is then out of date.
+   stamp_=0;for(const k of shown)stamp_|=1<<k;plan.doors.forEach((d,i)=>{if(d.shut)stamp_+=256*2**i})
  }
  // `route` lists the points of the way to the open rift, `sick` the room it is in.
  let route=null,sick=-1;
@@ -694,5 +712,5 @@ export function makeRooms(scene,m,pics,plan){
    for(const [k,mesh] of patches){const u=mesh.userData;u.grown+=((k===sick?1:0)-u.grown)*min(1,dt*(k===sick?.8:.35));mesh.visible=u.grown>.02;if(mesh.visible)mesh.position.copy(u.out).multiplyScalar(-.75*(1-u.grown)).add(ahead.set(0,-.35*(1-u.grown),0))}
  }
  loose_.gate(k=>shown.has(k));
- return {update,lead,shown,yard,groups,patches,loose:loose_,cost,only(k,stage=null){solo=k;later=stage;reveal(null)}}
+ return {update,lead,shown,sees,get mark(){return stamp_},yard,groups,patches,loose:loose_,cost,only(k,stage=null){solo=k;later=stage;reveal(null)}}
 }

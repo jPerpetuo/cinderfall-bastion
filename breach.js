@@ -14,7 +14,9 @@ export const GATE={
  hound:{w:1.30,h:1.36,y:.84,gap:1.9,deep:2.5,walk:[.95,1.85],rush:true},
  weaver:{w:1.72,h:1.50,y:.92,gap:1.8,deep:2.7,walk:[.95,2.35]},
  seer:{w:1.55,h:1.85,y:4.55,gap:1.6,deep:2.6,walk:[.95,2.35]},
- titan:{w:2.35,h:3.15,y:2.42,gap:2.3,deep:3.9,walk:[1.25,3.65]}
+ titan:{w:2.35,h:3.15,y:2.42,gap:2.3,deep:3.9,walk:[1.25,3.65]},
+ // The way on: no more than a man needs.
+ way:{w:1.12,h:1.50,y:1.46,gap:0,deep:2,walk:[1.25,3.65]}
 };
 const SHUT=.85,ease=(a,b,x)=>{x=min(1,max(0,(x-a)/(b-a)));return x*x*x*(x*(x*6-15)+10)};
 // Metres from the plane of the wound. Most of them reach the mouth, wait a breath and step out.
@@ -33,6 +35,12 @@ export const TEAR=`
    float body=pow(1.-pow(e,1.95),.86);
    return tear.x*tear.z*body*(1.04+.22*tearSaw(v*1.7+s*3.)+.13*tearSaw(v*4.3+s*5.)+.05*tearSaw(v*10.7+s*9.))+.014*(1.-e);
  }`;
+// The same outline for the hands: where the edge is on one side, in metres from the middle, at height v.
+const saw=x=>Math.abs(x-Math.floor(x)-.5)*4-1;
+export function edgeAt({tear:{x,z,w}},side,v){
+ const e=min(1,Math.abs(v)),s=w+side*.37;
+ return (.13*saw(v*.83+w)+.06*saw(v*2.3+w*1.7))*x*min(1,z*3+.35)+side*(x*z*Math.pow(1-Math.pow(e,1.95),.86)*(1.04+.22*saw(v*1.7+s*3)+.13*saw(v*4.3+s*5)+.05*saw(v*10.7+s*9))+.014*(1-e))
+}
 const NOISE=`
  float h1(float x){return fract(sin(x*127.1)*43758.5453);}
  float n1(float x){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(h1(i),h1(i+1.),f);}`;
@@ -223,7 +231,8 @@ export function makeBreach(scene,m,clock,{roll:R,fling,plume,burst,splat,density
        vec3 at=swing(eye-vec3(0.,there.z,0.)),to=swing(way),rate=1./(abs(to)+1e-4)*sign(to+1e-6),reach=max((lo-at)*rate,(hi-at)*rate);
        vec3 far=textureCube(place,at+to*min(reach.x,min(reach.y,reach.z))).rgb*(.62+.18*smoothstep(.9,.2,abs(eye.z)));
        if(there.w>0.)far+=vec3(.050,.058,.066)*there.w*streaks(normalize(to),time);
-       float lip=smoothstep(.05,.30*tear.x,edge+.22*tear.x*(slow.g-.5)+.10*(fine.r-.5))*glass;
+       // A narrow gap has a narrow lip, or nothing of the other side would show.
+       float slit=min(1.,.12+tear.z*1.25),lip=smoothstep(.05*slit,.30*tear.x*slit,edge+slit*(.22*tear.x*(slow.g-.5)+.10*(fine.r-.5)))*glass;
        c=mix(c,far+vec3(.002,.0025,.003),lip);
      }
      gl_FragColor=vec4(c,1.);
@@ -260,13 +269,14 @@ export function makeBreach(scene,m,clock,{roll:R,fling,plume,burst,splat,density
  // `p` is where the body will stand, `yaw` where it looks. The wound opens `gap` metres behind it.
  function open(at,yaw,kind,gap,hold=false){
    let g=gates[6];if(!hold)for(let i=0;i<6;i++){g=gates[next++%6];if(!g.live)break}
-   g.hold=hold;const k=g.spec=GATE[kind]||GATE.reaper;
+   g.hold=hold;g.wide=g.give=1;const k=g.spec=GATE[kind]||GATE.reaper;
    g.gap=gap??k.gap;g.way.set(sin(yaw),0,cos(yaw));g.at.copy(at).addScaledVector(g.way,-g.gap);
    g.base=floor(g.at.x,g.at.z,at.y+.3);g.foot=at.y;
    g.mouth.set(g.at.x,g.foot+(kind==='seer'?k.y-2.5:k.y),g.at.z,yaw);
    g.root.position.set(g.mouth.x,g.mouth.y,g.mouth.z);g.root.rotation.y=yaw;g.root.visible=true;
    g.tear.set(k.w,k.h,.02,R()*7);g.age=0;g.shut=99;g.body=-9;g.live=true;g.ripped=g.quiet=false;g.snaps=0;g.owed=g.drip=0;g.u.glass.value=g.u.torn.value=g.u.grow.value=g.u.spread.value=0;
-   g.root.updateMatrixWorld(true);return g
+   // The way on has no ribs: nothing forces it open but the hands.
+   g.root.children[3].visible=kind!=='way';g.root.updateMatrixWorld(true);return g
  }
  // Close at once, wherever the clock stands.
  function shut(g){if(g.live&&g.shut>90)g.shut=g.age}
@@ -292,8 +302,8 @@ export function makeBreach(scene,m,clock,{roll:R,fling,plume,burst,splat,density
      // The crack runs first. Then the ribs find it and pry, in two heaves.
      const crack=ease(-.05,start*.52,t),pry=.05*ease(.05,start*.4,t)+.42*ease(start*.42,start*.78,t)+.53*ease(start*.76,start*1.32,t);
      const close=1-ease(0,.86,down)**1.4;
-     g.tear.z=max(.004,pry*close*(1+.018*sin(t*5.3)));u.grow.value=crack*(1-.92*ease(.72,1,down));
-     u.spread.value=ease(start*.16,start*.72,t)*(1-ease(.70,1,down));u.torn.value=max(u.torn.value,pry);
+     g.tear.z=max(.004,pry*close*g.wide*(1+.018*sin(t*5.3)));u.grow.value=crack*(1-.92*ease(.72,1,down));
+     u.spread.value=ease(start*.16,start*.72,t)*(1-ease(.70,1,down));u.torn.value=max(u.torn.value,pry*g.give);
      const pulse=max(0,sin(t*7.1))**6,rip=exp(-Math.abs(t-start*.62)*7),through=exp(-((g.body-.1)**2)*3);
      u.beat.value=min(1.4,.30*pulse+.75*rip+.55*through)*close;
      // Blood: a thin line down the crack, a sheet when it gives way, and what the body drags out.

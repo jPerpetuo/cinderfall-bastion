@@ -45,11 +45,14 @@ export function packer(mesh,total,move){
 // Resolution follows the frame rate. It drops fast, climbs slowly, and gives the pixels back when
 // fewer of them do not help, which means the processor or a 30 Hz power saver sets the pace.
 export function pacer(apply,{target=()=>60,floor=.5,start=.8}={}){
- let thrift=false,scale=start,span=0,frames=0,good=0,patience=4,before=0,wasted=0,hold=2,climbed=false;
+ let thrift=false,single=false,scale=start,span=0,frames=0,good=0,patience=4,before=0,wasted=0,hold=2,climbed=false;
  const set=v=>{v=Math.round(Math.min(1,Math.max(floor,v))*20)/20;if(v===scale)return false;scale=v;apply(v);return true};
  return {get scale(){return scale},
   // True once the smallest picture is still too slow. Smoothing edges is the next thing to go.
   get thrift(){return thrift},
+  // True once a frame came late. The edges are smoothed on a second graphics queue, and when something else
+  // keeps the card busy each picture waits for it twice. One queue does the same work with one wait.
+  get single(){return single},
   // The first seconds of a run load and compile. They say nothing about the machine.
   reset(){span=frames=good=before=0;hold=Math.max(hold,2)},
   frame(ms){
@@ -66,6 +69,8 @@ export function pacer(apply,{target=()=>60,floor=.5,start=.8}={}){
      if(wasted>1){wasted=0;hold=30;set(scale+.2);return}
    }
    if(fps<goal*.8){
+     // First the picture keeps every pixel. The next window says whether that was enough.
+     if(!single){single=true;hold=1;return}
      if(climbed)patience=Math.min(40,patience*2);
      good=0;climbed=false;
      if(set(scale-(fps<goal*.6?.15:.1)))before=fps;

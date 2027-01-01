@@ -125,10 +125,10 @@ export function makeBreakage(scene,mat,stain=null){
    return Object.assign(pack,{mesh})
  });
  const unpack=()=>{for(const p of packs)p.restore()};
- function cull(camera){
+ function cull(camera,sees=null){
    if(!device.pack||!shell.visible){unpack();return}
    frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-   const inside=i=>{ball.center.copy(targets[i].p).y+=.9;return frustum.intersectsSphere(ball)};
+   const inside=i=>{ball.center.copy(targets[i].p).y+=.9;return frustum.intersectsSphere(ball)&&(!sees||sees(ball.center,ball.radius))};
    for(const p of packs)p.show(inside)
  }
  function showFragments(moving){
@@ -301,5 +301,5 @@ export function makeBreakage(scene,mat,stain=null){
       p.x+=x*push;p.z+=z*push
    }
  }
- return {targets,batches,probe,cull,tick,reset,place,breakTank,scatter,collide,dispose(){physics?.dispose()}}
+ return {targets,batches,probe,cull,get moving(){return !shell.visible},tick,reset,place,breakTank,scatter,collide,dispose(){physics?.dispose()}}
 }

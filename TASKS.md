@@ -14,7 +14,7 @@ Ponto de partida jogável em [6a7a922](https://github.com/jPerpetuo/cinderfall-b
 | MOB-01 | Claude · `testes` | Em teste | Controles de toque, visor de celular e predefinição Mobile. Falta medir em aparelhos reais. Veja [PERFORMANCE.md](PERFORMANCE.md). |
 | INI-01 | Arte e integração | A fazer | Remodelagem, animação e efeitos dos inimigos, a partir do [feedback registrado](INIMIGOS.md). |
 | FX-01 | Codex · `codex/ramp-effects` | Em teste | Projetar avisos, fogo persistente e luz dos itens nos trechos conectados de piso. Conferir dano, saltos, mezaninos e atração da munição nas oito rampas nos dois builds. |
-| ARC-01 | Claude · `versao-0.2` | Em teste | Versão 0.2: salas maiores, coração duas salas adiante, munição escassa, upgrades revistos, carne e sangue refeitos, travessia do portal a pé, devagar e sem a arma, Warden com armadura que quebra, segunda fase e golpes novos, e bichos que carregam melhorias pequenas. |
+| ARC-01 | Claude · `versao-0.2` | Em teste | Versão 0.2: salas maiores, coração duas salas adiante, munição escassa, upgrades revistos, carne e sangue refeitos, portal quase fechado que o personagem tateia, abre com as mãos e atravessa a pé, menos desenho por quadro, Warden com armadura que quebra, segunda fase e golpes novos, e bichos que carregam melhorias pequenas. |
 
 ## Versão 0.2 · para depois
 
@@ -24,8 +24,8 @@ Decidido com quem joga e ainda não começado. Cada item espera um pedido própr
 - Armas novas. O jogador carrega duas e troca durante a partida. Ideias: railgun e um laser que segue o alvo.
 - Upgrades para as armas novas.
 - Mais salas e mais objetos, aos poucos. Fases só em salas fechadas, pátio aberto só para o Warden e, depois, uma sala com altura.
-- Travessia em que o portal começa a fechar e o personagem o segura com a mão. Depende de como a atual parecer em jogo.
-- Texturas melhores.
+- Texturas melhores e peças com mais polígonos. Quem joga pediu para ser o próximo passo.
+- Cores dos portadores menos fortes, se ainda incomodar.
 - Otimização depois das mudanças acima.
 
 ## INT-02 · validação

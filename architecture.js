@@ -174,7 +174,7 @@ export function architecture(scene,m,camera,stage=around){
    const radius=level===1?(name==='Venting spire'?31:36):13.5;
    if(level)batches.push({mesh,spheres,radius,layer})
  }
- return (time,lock,wing=0)=>{
+ return (time,lock,wing=0,seen=null)=>{
    // A closed shutter hides both lateral loops and the opposing halls.
    for(const [district,group] of groups)
      group.visible=lock==null?(!wing||!district||Math.sign(district)===wing):district===Math.sign(lock);
@@ -196,7 +196,7 @@ export function architecture(scene,m,camera,stage=around){
    if(device.pack)frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
    for(const {mesh,layer,spheres,batch} of packs){
      if(!device.pack)batch.restore();
-     else if(layer.visible&&mesh.visible)batch.show(i=>frustum.intersectsSphere(spheres[i]))
+     else if(layer.visible&&mesh.visible)batch.show(i=>frustum.intersectsSphere(spheres[i])&&(!seen||seen(spheres[i])))
    }
  }
 }

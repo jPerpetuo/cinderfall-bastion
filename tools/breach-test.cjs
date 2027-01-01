@@ -5,9 +5,21 @@ module.exports=async function checkBreach(M,g){
   const T=M.three,V=T.Vector3,dt=1/120,{GATE,emerge}=M.breach,tick=n=>{for(let i=0;i<n;i++)g.advance(dt)};
   // The walk starts in the dark, never turns back and ends on the spot.
   for(const [kind,k] of Object.entries(GATE)){
+    if(kind==='way')continue;
     let was=-1e9;for(let i=0;i<=400;i++){const z=emerge(k,k.walk[1]*i/400,k.gap);assert.ok(z>=was-1e-6&&Number.isFinite(z),kind+' turns back');was=z}
     assert.ok(emerge(k,k.walk[0]*.6,k.gap)<-1.4,kind+' starts inside');assert.ok(Math.abs(was-k.gap)<.03,kind+' ends at '+was);
     assert.ok(k.walk[1]>1.7&&k.walk[1]<4,kind+' takes '+k.walk[1])
+  }
+  // Nothing comes out of the way on. It hangs almost shut, and the hands find an edge on both sides that gives way
+  // to them, whatever outline the wound was given.
+  {
+    const {w,h,y}=GATE.way,{AJAR,HANDS}=M.passage,gap=(g,v)=>M.breach.edgeAt(g,1,v)-M.breach.edgeAt(g,-1,v);let least=9,most=0,open=9;
+    for(let i=0;i<400;i++)for(const {edge} of HANDS)for(const [,hold,high] of edge){
+      if(!hold)continue;const v=(high-y)/h,at=z=>gap({tear:{x:w,y:h,z,w:i/400*7}},v),shut=at(AJAR[0]),wide=at(.7);
+      assert.ok(Math.abs(v)<.5&&shut>.03,'no edge to touch');least=Math.min(least,shut);most=Math.max(most,shut);open=Math.min(open,wide)
+    }
+    assert.ok(most<.34,'the way on stands open: '+most);assert.ok(open>.75,'too narrow to walk through: '+open);
+    console.log('The way on: '+Math.round(least*100)+' to '+Math.round(most*100)+' cm before the hands, '+Math.round(open*100)+' or more after')
   }
   const seen=new Set(),ready=()=>{g.s.hp=100;g.s.inv=1;g.s.p.y=0};
   // Every kind, one after the other, on open ground.

@@ -576,7 +576,7 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
     air.uniforms.layers.value=[1,8,14,22][lastFog]
   }
   const sharp=(opts.sharpness??76)/100;
-  const useGPU=!!(hardware?.healthy&&temporal&&opts.gpu!==false);
+  const useGPU=!!(hardware?.healthy&&temporal&&opts.gpu!==false&&!scene.userData.single);
   cam.updateMatrixWorld();gun.updateMatrixWorld();
   let reset=!valid||lastShow!==show||lastScene!==state||lastPos.distanceToSquared(cam.position)>5||Math.abs(lastDir.dot(cam.quaternion))<.97;
   if(reset)sequence=0;
@@ -589,10 +589,12 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
   if(!disabled&&(state==='preload'||!(round++&15))){scene.traverseVisible(polish);view.traverseVisible(polish)}
   // Every pass below reads the same pose.
   scene.updateMatrixWorld();if(show)view.updateMatrixWorld();
+  // What is behind a wall of the next room is left out of this picture. Its shadow is not.
+  const veil=scene.userData.veil;veil?.(true);
   if(useGPU)hardware.begin(scene,cam,view,gun,show,reset,samples||1);
    renderer.info.reset();scene.userData.heading=cam.rotation.y;renderer.setRenderTarget(world);renderer.clear();
    worldDepth??=depthFirst(renderer,scene,1.6);handDepth??=depthFirst(renderer,view);
-   worldDepth(cam);renderColor(scene,cam);
+   worldDepth(cam);renderColor(scene,cam);veil?.(false);
   const a=air.uniforms,F=scene.userData.flash,B=scene.userData.blast;
   a.time.value=t;a.flash.value.set(F.position.x,F.position.y,F.position.z,F.intensity*.026);a.flashTint.value.copy(F.color);
   if(B)a.blast.value.set(B.position.x,B.position.y,B.position.z,B.intensity*.046);

@@ -33,7 +33,8 @@ export function practicals(scene){
    list.forEach((l,i)=>lamps.push({id:i,p:new T.Vector3(l.x,l.y,l.z),color:new T.Color('#'+l.tone),power:l.power,reach:l.reach,fault:l.fault,cone:l.cone,k:l.k,cast:l.cast,own:new T.Color('#'+l.tone),alarm:0,seed:hash(i+3),level:1}));seen.set(1e6,0,0)
  }
  // A lamp in a room nobody can see does not deserve a light. `gate` answers for a room.
- const gate={open:()=>true},idle={color:new T.Color(0),level:0};
+ // `stir` says whether anything that throws a shadow moves under a lamp, `mark` changes with what stands there.
+ const gate={open:()=>true,stir:()=>true,mark:()=>0},idle={color:new T.Color(0),level:0};
  const slots=[];
  for(let i=0;i<SPOTS+POINTS;i++){
    const spot=i<SPOTS,light=spot?new T.SpotLight(0xffffff,0,20,1,.62,2):new T.PointLight(0xffffff,0,12,2);
@@ -42,7 +43,7 @@ export function practicals(scene){
      light.shadow.normalBias=.035;light.shadow.bias=-.0006;light.shadow.radius=2.2;light.shadow.autoUpdate=false;
      scene.add(light.target)
    }
-   scene.add(light);slots.push({light,spot,lamp:null,next:null,gain:0})
+   scene.add(light);slots.push({light,spot,lamp:null,next:null,gain:0,calm:false,mark:-1})
  }
  // Fog reads the same slots. xyz and strength, then colour and cone cosine.
  const row=()=>Array.from({length:FOG},()=>new T.Vector4()),beams={at:row(),tint:row()};
@@ -86,13 +87,17 @@ export function practicals(scene){
    }
  }
  function settle(pos,t=0){last=null;seen.copy(pos);for(const s of slots){s.lamp=null;s.next=null;s.gain=0}update(t,pos);for(const s of slots){s.lamp=s.next;s.gain=1;place(s)}last=t;update(t,pos)}
- // Shadow maps take turns. At 60 Hz each lamp still refreshes twenty times a second.
+ // Shadow maps take turns. At 60 Hz each lamp still refreshes twenty times a second. Where nothing moves the
+ // last one stays: it would come out the same.
  function shadows(level){
    const size=[256,512,1024,1536][level]||1024;
    for(let i=0;i<SPOTS;i++){
      const {light,lamp}=slots[i],sh=light.shadow;
      if(sh.mapSize.x!==size){sh.mapSize.set(size,size);sh.map?.dispose();sh.map=null;sh.needsUpdate=true}
-     if(lamp&&level&&(level>2||turn%SPOTS===i))sh.needsUpdate=true
+     if(lamp&&level&&(level>2||turn%SPOTS===i)){
+       const live=gate.stir(lamp),mark=gate.mark();if(live||!slots[i].calm||mark!==slots[i].mark)sh.needsUpdate=true;
+       slots[i].calm=!live;slots[i].mark=mark
+     }
    }
    turn++
  }

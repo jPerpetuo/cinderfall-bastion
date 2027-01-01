@@ -32,7 +32,7 @@ function world(M){
   const m={shadow:new T.MeshBasicMaterial(),steel:new T.MeshStandardMaterial(),rust:new T.MeshStandardMaterial(),blood:new T.MeshBasicMaterial(),soot:new T.MeshBasicMaterial(),field:new T.Texture()};
   const fx=M.effects.makeEffects(scene,m,cam),played=new Set(),voices=new Set(),result=[];
   const snd={play:id=>played.add(id),creature:k=>voices.add(k),listener(){},condition(){}};
-  const gun={fire(){},reset(){},update(){},rip:M.heart.makeRip(view,m),pass:M.passage.makePassage(view,m)};gun.rip.seen=()=>new V(0,.1,-.84);
+  const gun={fire(){},reset(){},update(){},rip:M.heart.makeRip(view,m),pass:M.passage.makePassage(view,m,new T.PerspectiveCamera(62,16/9,.01,10))};gun.rip.seen=()=>new V(0,.1,-.84);
   const lights={muzzle:new T.PointLight(),flash:new T.PointLight(),rift:new T.PointLight()},yard=new T.Group();scene.add(yard);
   const loose={bodies:[],last:new V(),listen(){},gate(){},reset(){},tick(){},shove:()=>0,probe:()=>null,strike(){},blast(){}};
   const glimpse={side:()=>true,open:()=>({place:null,yaw:0,at:new V(),rain:0,lo:new V(-9,-2,-9),hi:new V(9,6,9)})};
