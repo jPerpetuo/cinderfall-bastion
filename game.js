@@ -89,7 +89,8 @@ const glimpse=(()=>{
    if(!job)return true;
    const {k,n,at}=job,old=r.getRenderTarget(),env=sc.environmentIntensity,hidden=[];
    // Rain would stand still in a picture. It is left out here and falls again in whoever shows it.
-   for(const o of sc.children)if(o.visible&&(/^(Rift|Breach)/.test(o.name)||WET.includes(o.name))){o.visible=false;hidden.push(o)}
+   // It belongs to the yard, so the yard is searched as well as the scene.
+   for(const o of [...sc.children,...yard.children])if(o.visible&&(/^(Rift|Breach)/.test(o.name)||WET.includes(o.name))){o.visible=false;hidden.push(o)}
    scenery.only(k,n);lights.settle(at);lights.update(s.t,at);lights.adjust(opts,0,at);
    target.texture.generateMipmaps=job.i===5;r.setRenderTarget(target,job.i);r.clear();r.render(sc,cube.children[job.i]);r.setRenderTarget(old);
    for(const o of hidden)o.visible=true;scenery.only(null);lights.settle(s.p);lights.adjust(opts,0,cam.position);sc.environmentIntensity=env;map(s.t);post.invalidate();
