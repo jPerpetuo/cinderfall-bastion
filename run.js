@@ -39,7 +39,8 @@ export function makeRun(s,{scene,mat,enemies,level,spawn,burden,spill,slay,remov
  const r={map:0,closed:0,total:0,phase:'idle',purse:[],clock:0,wait:0,used:new Set(),seen:new Set(),here:0,spot:null,gate:null,offer:null,choice:null,
    left:0,started:false,next:0,calls:0,age:0,hunt:0,out:0,last:false,beat:0,boss:null,bare:0,seer:-99,sent:'',path:60,calm:1,meet:0,ahead:false,look:null,next:null,through:0,log:[]};
  const eye=new V(),spot=new V(),away=new V();let plan=null,think=0,load=0,bodies=0,guards=0,held=0;
- const alive=()=>{load=bodies=guards=held=0;for(const e of enemies)if(!e.dead){load+=COST[e.code]*(e.brood?.28:1);bodies++;if(e.code==='s')r.seer=r.clock;if(e.guards){guards++;held+=COST[e.code]*min(1,e.hp/e.max)}}};
+ // The young weigh little: four of the heaviest beside the Warden fill the cap and never pass it.
+ const alive=()=>{load=bodies=guards=held=0;for(const e of enemies)if(!e.dead){load+=COST[e.code]*(e.brood?.25:1);bodies++;if(e.code==='s')r.seer=r.clock;if(e.guards){guards++;held+=COST[e.code]*min(1,e.hp/e.max)}}};
  const cap=()=>CAP[min(3,r.closed)]+2*(r.map-1)+(r.phase==='guard'||r.phase==='heart'?min(3,Math.floor(r.age/45)):0);
 
  // A tile where a body fits: flat, clear, away from everyone else.
