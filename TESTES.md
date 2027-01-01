@@ -17,7 +17,7 @@ Uma publicação posterior feita diretamente pela `main` substitui o site comple
 
 `node tools/maze-check.mjs` confere o gerador do mapa e também faz parte do `npm test`: as portas de cada sala precisam se ligar e cada fase de 40 sorteios precisa ter caminho da chegada ao coração. Dois números mudam o intervalo de sorteios. Rode depois de mexer em `suites.js` ou `maze.js`.
 
-`node tools/arcade-view.cjs --gpu` faz no computador o mesmo teste de Chrome do GitHub, usando a placa de vídeo.
+`node tools/arcade-view.cjs --gpu` faz no computador o mesmo teste de Chrome do GitHub, usando a placa de vídeo. `--map=7` repete o mapa 7 e `--plain` desliga o WebGPU, como num computador mais antigo. Se a placa recusar um desenho, a mensagem diz a peça, o material e o destino.
 
 ## Comparação do Rapier nos fragmentos
 

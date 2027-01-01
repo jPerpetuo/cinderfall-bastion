@@ -28,7 +28,9 @@ const hook=`{
   until(phase,seconds){for(let t=0;t<seconds;t+=.5){if(game.run.r.phase===phase)return phase+' '+game.run.r.map;robot.play(.5)}throw Error('No '+phase+' after '+seconds+' s, still '+game.run.r.phase+' '+robot.stuck.join())},
   picture(n=2){draw(n);return JSON.stringify({phase:game.run.r.phase,rooms:[...scenery.shown],at:s.p.toArray().map(v=>+v.toFixed(1)),signs:s.signs.length,calls:r.info.render.calls})},
   // What every way out shows of the place behind it, all six sides.
-  ahead(){let n=0;for(let i=0;i<4;i++){glimpse.open(i);for(let side=0;side<6;side++){glimpse.side();n++;sound('in the look at stage '+i+', side '+side)}}draw(1);return n+' sides'},
+  ahead(){let n=0;for(let i=0;i<4;i++){glimpse.open(i);for(let side=0;side<6;side++){glimpse.side();n++;sound('in the look at stage '+i+', side '+side)}}
+    // Put back the one the open way is showing.
+    const on=game.run.r.next;if(on&&game.run.r.view){glimpse.open(on.n);while(!glimpse.side());sound('in the look put back')}draw(1);return n+' sides'},
   // The tearing and the walk through, a few pictures of each.
   step(seconds){for(let t=0;t<seconds-1/60;t+=1/60)game.advance(1/60);draw(1);return game.run.r.phase+(s.finish?' '+s.finish.t.toFixed(2):'')},
   look(){const o=game.run.r.spot;s.p.set(o.x+3*Math.sin(o.yaw),o.y,o.z+3*Math.cos(o.yaw));s.yaw=o.yaw;s.pitch=0;draw(2);return game.run.r.phase}
@@ -72,7 +74,7 @@ async function main(){
     await say('tear',"view.until('tear',60)");for(const t of [.9,.9,.8])await say('tearing','view.step('+t+')');await shot('tear');
     await say('organs',"view.until('pick',30)");await say('wait','view.step(1.4)');await say('look','view.look()');await shot('organs');
     // Step back first: whoever stands at the wound when it opens walks right through.
-    await say('open',"view.until('open',60)");await say('back','view.look()');await say('portal','view.step(3)');await say('look','view.look()');await shot('portal');
+    await say('open',"view.until('open',60)");await say('back','view.look()');await say('portal','view.step(3)');await say('ahead','view.ahead()');await say('look','view.look()');await shot('portal');
     await say('through',"view.until('leave',60)");for(const t of [.5,.5])await say('passage','view.step('+t+')');await say('next room',"view.until('rest',20)");await say('picture','view.picture()');await shot('next');
     if(errors.length)throw Error('Errors in the browser: '+errors.length);
     console.log('One rift from door to door in Chrome, no errors')

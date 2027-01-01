@@ -261,7 +261,8 @@ export function makeBreach(scene,m,clock,{roll:R,fling,plume,burst,splat,density
    const bruise=new T.Mesh(sheet,new T.ShaderMaterial({transparent:true,depthWrite:false,premultipliedAlpha:true,side:T.DoubleSide,forceSinglePass:true,uniforms:u,vertexShader:vert('2.15,1.30','-.16'),fragmentShader:BRUISE}));
    const throat=new T.Mesh(sheet,new T.ShaderMaterial({transparent:true,depthWrite:true,side:T.DoubleSide,forceSinglePass:true,uniforms:u,vertexShader:vert('1.55,1.02','-.06'),fragmentShader:THROAT}));
    const parts=[bruise,throat,new T.Mesh(edgeGeo,std(EDGE,EDGESKIN,'edge')),new T.Mesh(ribGeo,std(RIB,RIBSKIN,'rib')),new T.Mesh(cordGeo,std(CORD,CORDSKIN,'cord'))];
-   parts.forEach((o,k)=>{o.name='Breach / '+['bruise','throat','edge','ribs','sinew'][k];o.frustumCulled=false;o.renderOrder=k?1:0;o.castShadow=o.receiveShadow=false;root.add(o)});
+   // Whoever takes a picture of the place leaves the whole wound out by this name.
+   root.name='Breach';parts.forEach((o,k)=>{o.name='Breach / '+['bruise','throat','edge','ribs','sinew'][k];o.frustumCulled=false;o.renderOrder=k?1:0;o.castShadow=o.receiveShadow=false;root.add(o)});
    root.visible=false;scene.add(root);
    gates.push({root,u,tear,mouth,at:new V(),way:new V(),spec:GATE.reaper,gap:1,age:99,shut:99,body:-9,live:false,ripped:false,snaps:0,owed:0,drip:0,power:0})
  }
