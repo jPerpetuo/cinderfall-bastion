@@ -366,6 +366,8 @@ window.addEventListener('pagehide',e=>{if(!e.persisted){for(const mat of pinned)
  }
 }
 // Reflections: capture each room once, with its own lamps burning and the others closed off.
+// The air of a room lies on that room's own floor.
+sc.userData.lowest=at=>{const k=roomAt(at.x,at.z),o=plan.rooms.get(k);return o?.head?o.y:0};
 lights.capture([...plan.rooms.values()].map(o=>({at:o.eye?new V(...o.eye):o.head?new V(o.x,o.y+3.4,o.z):new V(0,5.2,4),prepare(at){
  scenery.only(o.k);cam.position.copy(at);lights.settle(at);map(0);lights.adjust(opts,0,at)
 }})));

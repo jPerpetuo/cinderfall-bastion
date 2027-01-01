@@ -25,7 +25,7 @@ export function practicals(scene){
  if(!chunk.startsWith('outgoingLight=min'))T.ShaderChunk.opaque_fragment='outgoingLight=min(max(outgoingLight,vec3(0.)),vec3(64.));\n'+chunk;
  // A lens or a tube has a size. Without it, plate a hand away from a bulkhead burns to plain white.
  const near=T.ShaderChunk.lights_pars_begin,point='1.0 / max( pow( lightDistance, decayExponent ), 0.01 )';
- T.ShaderChunk.lights_pars_begin=near.replace(point,'1.0 / ( pow( lightDistance, decayExponent ) + 0.55 )');
+ T.ShaderChunk.lights_pars_begin=near.replace(point,'1.12 / ( pow( lightDistance, decayExponent ) + 2.20 )');
  // The drawn map brings its own lamps.
  const lamps=[];
  function load(list){
@@ -40,7 +40,7 @@ export function practicals(scene){
    const spot=i<SPOTS,light=spot?new T.SpotLight(0xffffff,0,20,1,.62,2):new T.PointLight(0xffffff,0,12,2);
    if(spot){
      light.castShadow=true;light.shadow.mapSize.set(1024,1024);light.shadow.camera.near=.55;light.shadow.camera.far=22;
-     light.shadow.normalBias=.035;light.shadow.bias=-.0006;light.shadow.radius=2.2;light.shadow.autoUpdate=false;
+     light.shadow.normalBias=.04;light.shadow.bias=-.0006;light.shadow.radius=2.2;light.shadow.autoUpdate=false;
      scene.add(light.target)
    }
    scene.add(light);slots.push({light,spot,lamp:null,next:null,gain:0,calm:false,mark:-1})

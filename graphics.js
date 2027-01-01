@@ -192,6 +192,10 @@ export function worldLights(renderer,scene,view,mat){
   wound.position.set(rift.x,rift.y,rift.z);wound.color.lerpColors(hue[0],hue[1],rift.cold);wound.intensity=rift.power*(1+.05*Math.sin(t*18)+.11*Math.sin(t*5.3));
   sky.material.uniforms.t.value=t;sky.position.copy(pos);gate.color.set(0xff7430);if(seal)gate.color.lerp(new T.Color(0x55aaff),seal);gate.intensity=(900+Math.sin(t*18)*38+Math.sin(t*9)*64)*(1.-.45*seal);}}
 }
+// x changes with every picture while the temporal filter runs. y and z are how often a shadow is looked up
+// and w is how many lamps hang on the ceiling: with numbers the driver cannot know its loops stay loops, which
+// compile in a fraction of the time. Every lit material reads the same one.
+const shadeTurn=new T.Vector4(0,6,10,3);shadeTurn.clone=()=>shadeTurn;
 const vs=`varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`;
 export function composite(renderer,scene,cam,view,gun,hardware=null){
  // Some phones offer only the half-float extension, which is all these buffers need.
@@ -202,9 +206,38 @@ export function composite(renderer,scene,cam,view,gun,hardware=null){
  const base=new T.Scene(),lens=new T.OrthographicCamera(-1,1,1,-1,0,1),quad=new T.Mesh(new T.PlaneGeometry(2,2));quad.frustumCulled=false;base.add(quad);
  const stage=(frag,values)=>new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:Object.fromEntries(Object.entries(values).map(([k,value])=>[k,{value}])),vertexShader:vs,fragmentShader:'varying vec2 v;\n'+frag});
 const fogBuffer=rt();
+ // ---- Where light does not get to ------------------------------------------------------------------
+ // At half size: how much of the half sphere over each point is taken up by what stands within a step of it.
+ // Corners, the foot of a wall and the floor under a table go dark softly, whichever lamps burn.
+ const shy=()=>{const t=new T.WebGLRenderTarget(10,10,{type:T.UnsignedByteType,depthBuffer:false});t.texture.minFilter=t.texture.magFilter=T.LinearFilter;return t},nooks=[shy(),shy()];
+ const LOOK=`uniform sampler2D depth;uniform mat4 inv;uniform vec2 px;
+ float zAt(vec2 p){return 8./(160.-textureLod(depth,p,0.).r*159.95);}
+ vec3 spot(vec2 p){return (inv*vec4(p*2.-1.,1.,1.)).xyz*zAt(p);}`;
+ const nook=stage(LOOK+`uniform mat4 proj;uniform float turn;
+ void main(){
+  vec3 P=spot(v);float z=-P.z;if(z>46.){gl_FragColor=vec4(1.);return;}
+  vec3 r=spot(v+vec2(px.x,0.))-P,l=P-spot(v-vec2(px.x,0.)),u=spot(v+vec2(0.,px.y))-P,d=P-spot(v-vec2(0.,px.y));
+  vec3 N=normalize(cross(abs(l.z)<abs(r.z)?l:r,abs(d.z)<abs(u.z)?d:u));
+  const float REACH=1.25;
+  vec2 wide=min(vec2(REACH*.5/z),vec2(.34/proj[0][0]))*vec2(proj[0][0],proj[1][1]);
+  float start=6.2832*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+turn),sum=0.;
+  for(int i=0;i<12;i++){
+   float k=(float(i)+.5)/12.,a=float(i)*2.39996+start;
+   vec3 D=spot(v+vec2(cos(a),sin(a))*wide*k*sqrt(k))-P;float far=dot(D,D);
+   sum+=max(0.,dot(D,N)/sqrt(far+1e-5)-.10-.004*z)*(1.-smoothstep(.25,1.,far/(REACH*REACH)));
+  }
+  float open=clamp(1.-sum*.235,0.,1.);
+  gl_FragColor=vec4(mix(open*open,1.,smoothstep(34.,46.,z)));
+ }`,{depth:null,inv:cam.projectionMatrixInverse,proj:cam.projectionMatrix,px:new T.Vector2(),turn:0});
+ const still=stage(LOOK+`uniform sampler2D src;
+ void main(){
+  float z=zAt(v),sum=0.,w=0.;
+  for(int j=0;j<4;j++)for(int i=0;i<4;i++){vec2 p=v+(vec2(i,j)-1.5)*px*2.;float k=1./(.02+abs(zAt(p)-z)/z*8.);sum+=k*textureLod(src,p,0.).r;w+=k;}
+  gl_FragColor=vec4(sum/w);
+ }`,{depth:null,inv:cam.projectionMatrixInverse,px:nook.uniforms.px.value,src:null});
  const air=stage(`
  uniform sampler2D depth;uniform highp sampler3D volume;
- uniform mat4 inv,cw;uniform vec4 flash,blast;uniform vec3 flashTint;uniform float time,strike;uniform int layers;uniform vec4 beamAt[8],beamTint[8];
+ uniform mat4 inv,cw;uniform vec4 flash,blast;uniform vec3 flashTint;uniform float time,strike,ground_;uniform int layers;uniform vec4 beamAt[8],beamTint[8];
  float noise(vec3 uv){return texture(volume,uv).r;}
  void main(){
   vec3 eye=cw[3].xyz;
@@ -225,8 +258,10 @@ const fogBuffer=rt();
    vec3 u=q*.048+time*vec3(.007,-.021,.002);
    float large=noise(u),detail=noise(u*2.65+large*.29+vec3(0.,-.037*time,0.));
    float f=smoothstep(.32,.71,.65*large+.35*detail);
-   float heightFog=exp(-abs(q.y-1.23)*.38);
    float mask=(1.-smoothstep(28.,31.,abs(q.x)))*(1.-smoothstep(37.,39.,abs(q.z)));
+   // Every room stands at a height of its own, and what lies in the air lies on its floor.
+   float up=q.y-ground_*(1.-mask);
+   float heightFog=exp(-abs(up-1.23)*.38);
    float sky=smoothstep(4.,18.,q.y);
    float shaft=pow(max(0.,cos((q.x+q.y*.54+q.z*.17)*.53)),7.);
    float shaft2=pow(max(0.,cos((q.z-q.y*.37)*.175)),4.);
@@ -240,16 +275,16 @@ const fogBuffer=rt();
    mist=0.;
    float slag=0.;
    vec2 whorl=vec2(sin(q.z*.64+time*.73),cos(q.x*.75-time*.84))*.083;
-   float ground=exp(-abs(q.y-.41)*1.61)*(.68+.32*mask);
+   float ground=exp(-abs(up-.41)*1.61)*(.68+.32*mask);
    float curl=smoothstep(.33,.67,noise(q*.14+vec3(whorl.x+time*.115,large*.25,whorl.y-time*.052)));
    // Shear between warm furnace exhaust and cold air trapped under the galleries.
-   float drift=exp(-abs(q.y-(2.8+2.9*large+.54*sin(.21*q.z+time*.35)))*.92);
+   float drift=exp(-abs(up-(2.8+2.9*large+.54*sin(.21*q.z+time*.35)))*.92);
    float bank=smoothstep(.28,.78,large*.51+detail*.28+curl*.21);
    float mantle=drift*(.26+.74*bank);
    float coolant=exp(-.228*dot(ducts.xz,ducts.xz)-.102*pow(max(0.,abs(q.y-4.7)),2.))*0.;
    mist+=coolant*1.73*bank;
-   float gas=ground*(.027+.121*curl)+.058*mist+.0024+.014*heightFog*f+.0056*f+.049*plume*f+.003*sky+.024*mantle;
-   gas*=mix(.44,1.,smoothstep(1.,8.,begin));
+   float gas=ground*(.027+.121*curl)+.058*mist+.0024+.014*heightFog*f+.0056*f+.049*plume*f+.003*sky+.024*mantle+(1.-mask)*(.003+.0075*f);
+   gas*=mix(.44,1.,smoothstep(1.,8.,begin))*mix(.58,1.,mask);
    // Unlit air is nearly black. What you see in it is the light of real sources.
    vec3 lamp=vec3(.010,.0125,.0155)*(1.+2.2*ground*mask+1.1*mantle)+vec3(.29,.49,.88)*strike*mask+vec3(.030,.037,.045)*shafts;
    lamp+=vec3(.52,.082,.011)*(furnace*.8+plume);
@@ -271,7 +306,7 @@ const fogBuffer=rt();
    transmission*=1.-absorb;
   }
   gl_FragColor=vec4(sum,transmission);
- }`,{depth:world.depthTexture,volume:scene.userData.volume,inv:cam.projectionMatrixInverse,cw:cam.matrixWorld,time:0,strike:0,layers:14,beamAt:scene.userData.lamps.beams.at,beamTint:scene.userData.lamps.beams.tint,flash:new T.Vector4(),blast:new T.Vector4(),flashTint:new T.Color()});
+ }`,{depth:world.depthTexture,volume:scene.userData.volume,inv:cam.projectionMatrixInverse,cw:cam.matrixWorld,time:0,strike:0,ground_:0,layers:14,beamAt:scene.userData.lamps.beams.at,beamTint:scene.userData.lamps.beams.tint,flash:new T.Vector4(),blast:new T.Vector4(),flashTint:new T.Color()});
 
  const atmosphere=stage(`
  uniform vec4 tracks[5];
@@ -294,7 +329,7 @@ const fogBuffer=rt();
     vec3 spot=(.063+min(vec3(.43),albedo)*1.45)*strength;
     return vec3(.62,.70,.74)*origin.w*(spot+fogLight*.059);
  }
- uniform sampler2D src,depth,noiseF,fogMap; uniform mat4 inv,cw,proj; uniform vec2 px;uniform float t,strike,wet;uniform bool ssr,occlusion,haze;
+ uniform sampler2D src,depth,noiseF,fogMap,nooks; uniform mat4 inv,cw,proj; uniform vec2 px;uniform float t,strike,wet;uniform bool ssr,occlusion,haze;
  float zAt(vec2 p){return 8./(160.-texture2D(depth,p).r*159.95);}
  // Capillary waves disturb the reflection direction of the wet film.
  // Cell centers stay clear of the border so no hard tile edge is visible.
@@ -312,11 +347,13 @@ const fogBuffer=rt();
  }
  void main(){
  vec3 c=texture2D(src,v).rgb;float z=zAt(v);
- float ao=0.;vec2 sep=clamp(100./z,1.5,10.)*px;
- if(occlusion)for(int i=0;i<6;i++){
- float a=float(i)*2.39996;vec2 d=vec2(cos(a),sin(a))*sep*(.5+.16*float(i));
- float m=z-zAt(v+d);ao+=smoothstep(.026,.17,m)*(1.-smoothstep(.25,1.5,m));}
- c*=1.-ao*.088;
+ if(occlusion){
+  // Four neighbours of the small picture, each as good as it is near in depth, so no edge glows.
+  float sum=0.,w=0.;
+  for(int i=0;i<4;i++){vec2 p=v+vec2(i&1,i>>1)*2.*px-px;float k=1./(.01+abs(zAt(p)-z)/z*10.);sum+=k*texture2D(nooks,p).r;w+=k;}
+  // What burns by itself or stands full in a beam keeps its light.
+  c*=mix(vec3(sum/w),vec3(1.),.55*smoothstep(.5,2.6,max(c.r,c.g)));
+ }
  vec3 pos=cw[3].xyz;
  vec3 viewRay=(inv*vec4(v*2.-1.,1.,1.)).xyz;
  vec3 ray=mat3(cw)*viewRay;
@@ -380,7 +417,7 @@ const fogBuffer=rt();
  vec4 fog=haze?texture2D(fogMap,v):vec4(0.,0.,0.,1.);
  c=c*fog.a+fog.rgb*min(1.,z*.43);
  gl_FragColor=vec4(c,1.);
- }`,{tracks:scene.userData.footfalls.latest,lens:scene.userData.lens,beam:scene.userData.beam,src:world.texture,fogMap:fogBuffer.texture,depth:world.depthTexture,noiseF:scene.userData.field,inv:cam.projectionMatrixInverse,cw:cam.matrixWorld,proj:cam.projectionMatrix,px:new T.Vector2(),t:0,ssr:true,wet:1,strike:0,occlusion:true,haze:true});
+ }`,{tracks:scene.userData.footfalls.latest,lens:scene.userData.lens,beam:scene.userData.beam,src:world.texture,fogMap:fogBuffer.texture,nooks:nooks[1].texture,depth:world.depthTexture,noiseF:scene.userData.field,inv:cam.projectionMatrixInverse,cw:cam.matrixWorld,proj:cam.projectionMatrix,px:new T.Vector2(),t:0,ssr:true,wet:1,strike:0,occlusion:true,haze:true});
 const gl=renderer.getContext(),disabled=location.search.includes('noaa');
  const supported=gl.getInternalformatParameter(gl.RENDERBUFFER,hdr?gl.RGBA16F:gl.RGBA8,gl.SAMPLES);
  const maximum=disabled?0:(Array.from(supported||[]).find(s=>s===4)||0);
@@ -395,6 +432,54 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
  // Five samples settle a pixel that is wholly lit or wholly in shade. Only a border takes the other four.
  const tap=(x,y)=>`texture2DCompare(shadowMap,shadowCoord.xy+vec2(${x},${y})*d,shadowCoord.z)`,ring=k=>[[k,k],[-k,k],[-k,-k],[k,-k]].map(a=>tap(...a)).join('+');
  const cross=[['1.','0.'],['-1.','0.'],['0.','1.'],['0.','-1.']].map(a=>tap(...a)).join('+');
+ // Under a ceiling lamp a shadow is sharp where a thing touches the floor and wide where it hangs high above it.
+ // Six looks find what stands in the way and how far up it is, ten more measure the border. They turn with
+ // every picture, and the temporal filter melts them into one soft edge.
+ for(const id of ['standard','physical'])T.ShaderLib[id].uniforms.shadeTurn={value:shadeTurn};
+ const soften=`
+ #if NUM_SPOT_LIGHT_SHADOWS > 0
+ uniform vec4 shadeTurn;
+ float shadeAt(int which,vec2 p){
+   vec4 found=vec4(1.);
+   if(which==0)found=textureLod(spotShadowMap[0],p,0.);
+   #if NUM_SPOT_LIGHT_SHADOWS > 1
+   else if(which==1)found=textureLod(spotShadowMap[1],p,0.);
+   #endif
+   #if NUM_SPOT_LIGHT_SHADOWS > 2
+   else found=textureLod(spotShadowMap[2],p,0.);
+   #endif
+   return unpackRGBAToDepth(found);
+ }
+ // What comes from the vertices cannot be asked for by number on every driver.
+ vec4 shadePlace(int which){
+   vec4 p=vSpotLightCoord[0];
+   #if NUM_SPOT_LIGHT_SHADOWS > 1
+   if(which==1)p=vSpotLightCoord[1];
+   #endif
+   #if NUM_SPOT_LIGHT_SHADOWS > 2
+   if(which==2)p=vSpotLightCoord[2];
+   #endif
+   return p;
+ }
+ float softShade(int which){
+   vec4 coord=shadePlace(which);vec3 at=coord.xyz/coord.w;at.z+=spotLightShadows[which].shadowBias;float px=1./spotLightShadows[which].shadowMapSize.x;
+   if(min(at.x,at.y)<0.||max(at.x,max(at.y,at.z))>1.)return 1.;
+   const float REST=.028;
+   float away=max(1.-at.z+REST,.004),wide=16.*px,turn=6.2832*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+shadeTurn.x),sum=0.,n=0.;
+   for(float k=0.;k<shadeTurn.y;k++){
+     float r=sqrt((k+.5)/shadeTurn.y)*wide,a=k*2.39996+turn,d=shadeAt(which,at.xy+vec2(cos(a),sin(a))*r);
+     if(d<at.z-r*1.6*away){sum+=d;n+=1.;}
+   }
+   if(n<.5)return 1.;if(n>shadeTurn.y-.5)return 0.;
+   float size=clamp(((1.-sum/n+REST)/away-1.)*.040,1.3*px,wide),lit=0.;
+   for(float k=0.;k<shadeTurn.z;k++){
+     float r=sqrt((k+.5)/shadeTurn.z)*size,a=k*2.39996+turn+1.3;
+     lit+=step(at.z-r*1.6*away,shadeAt(which,at.xy+vec2(cos(a),sin(a))*r));
+   }
+   return lit/shadeTurn.z;
+ }
+ #endif
+ `;
  const start=shadowChunk.indexOf('#if defined( SHADOWMAP_TYPE_PCF )',shadowChunk.indexOf('float getShadow('));
  const end=shadowChunk.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )',start);
  if(start>=0&&end>start)T.ShaderChunk.shadowmap_pars_fragment=shadowChunk.slice(0,start)+`#if defined( SHADOWMAP_TYPE_PCF )
@@ -403,6 +488,7 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
    shadow=core*.22+arms*.195;
    ${device.handheld?'':`if(core+arms>.5&&core+arms<4.5)shadow=core*.22+(arms+${ring('.7071')})*.0975;`}
  `+shadowChunk.slice(end);
+ if(!device.handheld)T.ShaderChunk.shadowmap_pars_fragment=T.ShaderChunk.shadowmap_pars_fragment.replace('float getShadow(',soften+'float getShadow(');
  // Point lights cast no shadow here, so one real loop serves them all. Written out ten times over,
  // as three.js does by default, they made up a third of what the driver has to compile.
  const lights=T.ShaderChunk.lights_fragment_begin.replace(/(PointLight pointLight;[\s\S]*?)#pragma unroll_loop_start([\s\S]*?)#if defined\( USE_SHADOWMAP \) && \( UNROLLED_LOOP_INDEX < NUM_POINT_LIGHT_SHADOWS \)[\s\S]*?#endif([\s\S]*?)#pragma unroll_loop_end/,'$1$2$3');
@@ -410,6 +496,25 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
  const faces='dot( geometryNormal, directLight.direction ) > 0.';
  T.ShaderChunk.lights_fragment_begin=lights.replaceAll('( directLight.visible && receiveShadow )','( directLight.visible && receiveShadow && '+faces+' )')
   .replaceAll('RE_Direct( directLight,','if( directLight.visible && '+faces+' && directLight.color != vec3( 0. ) ) RE_Direct( directLight,');
+ // The ceiling lamps share one real loop too, and with it the one place that softens a shadow.
+ if(!device.handheld){
+   const chunk=T.ShaderChunk.lights_fragment_begin,from=chunk.indexOf('#if ( NUM_SPOT_LIGHTS > 0 )'),to=chunk.indexOf('#if ( NUM_DIR_LIGHTS > 0 )');
+   if(from>=0&&to>from)T.ShaderChunk.lights_fragment_begin=chunk.slice(0,from)+`#if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )
+ #if defined( USE_SHADOWMAP ) && NUM_SPOT_LIGHT_SHADOWS > 0
+ for(int i=0;i<int(shadeTurn.w);i++){
+ #else
+ for(int i=0;i<NUM_SPOT_LIGHTS;i++){
+ #endif
+   SpotLight overhead=spotLights[i];getSpotLightInfo(overhead,geometryPosition,directLight);
+   if(!directLight.visible||directLight.color==vec3(0.)||${faces.replace(' > 0.','')}<=0.)continue;
+   #if defined( USE_SHADOWMAP ) && NUM_SPOT_LIGHT_SHADOWS > 0
+   if(receiveShadow)directLight.color*=softShade(i);
+   #endif
+   RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+ }
+#endif
+`+chunk.slice(to)
+ }
  const seen=new WeakSet(),cuts=new Set();
  const textures=['map','roughnessMap','normalMap','metalnessMap','alphaMap','emissiveMap','bumpMap','aoMap','displacementMap'];
  function polish(o){
@@ -544,7 +649,7 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
   renderer.setRenderTarget(hand?mix:world);renderer.compile(root,hand?gun:cam,hand?view:scene);
   if(hand){
     (worldDepth??=depthFirst(renderer,scene,1.6)).prepare(cam);(handDepth??=depthFirst(renderer,view)).prepare(gun);
-    for(const [mat,to] of [[air,fogBuffer],[down,bl[0]],[grade,null],[grade,graded],[clearPass,null]]){quad.material=mat;renderer.setRenderTarget(to);renderer.compile(base,lens)}
+    for(const [mat,to] of [[air,fogBuffer],[nook,nooks[0]],[still,nooks[1]],[down,bl[0]],[grade,null],[grade,graded],[clearPass,null]]){quad.material=mat;renderer.setRenderTarget(to);renderer.compile(base,lens)}
   }
   renderer.setRenderTarget(before)
  },
@@ -557,11 +662,14 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
  resize(w,h){
   valid=false;lastFog=-1;sequence=0;graded.setSize(w,h);resolution.set(1/w,1/h);taa?.resize(w,h);
   renderer.setSize(w,h,false);world.setSize(w,h);mix.setSize(w,h);fogBuffer.setSize(Math.ceil(w/3.25),Math.ceil(h/3.25));atmosphere.uniforms.px.value.set(1/w,1/h);
+  for(const t of nooks)t.setSize(Math.ceil(w/2),Math.ceil(h/2));nook.uniforms.px.value.set(1/w,1/h);
   bl.forEach((r,i)=>r.setSize(Math.ceil(w/(2<<i)),Math.ceil(h/(2<<i))));
  },
  draw(t,hurt,dash,show,exposure,opts={},state=''){
   const mode=disabled||scene.userData.thrift&&opts.aa==='smaa'?'off':opts.aa;
   const temporal=mode==='taa'||mode==='hybrid';
+  // Without a history there is nothing to melt them together, so the looks stand still.
+  shadeTurn.x=temporal?(sequence%16)*.61803%1:0;
   const count=(mode==='hybrid'||mode==='msaa')?maximum:0;
   if(samples!==count){
     valid=false;samples=count;
@@ -598,7 +706,9 @@ const gl=renderer.getContext(),disabled=location.search.includes('noaa');
   if(B)a.blast.value.set(B.position.x,B.position.y,B.position.z,B.intensity*.046);
   const bolt=scene.userData.bolt||0;
   a.strike.value=bolt;
+  const low=scene.userData.lowest?.(cam.position)??0,k=a.ground_.value;a.ground_.value=Math.abs(low-k)>6?low:k+(low-k)*.04;
   if(opts.fog)pass(air,fogBuffer);
+  if(opts.contact){const from=world.depthTexture;nook.uniforms.depth.value=still.uniforms.depth.value=from;nook.uniforms.turn.value=shadeTurn.x;pass(nook,nooks[0]);still.uniforms.src.value=nooks[0].texture;pass(still,nooks[1])}
   const lit=atmosphere.uniforms;
   lit.t.value=t;lit.strike.value=bolt;lit.occlusion.value=opts.contact;lit.ssr.value=opts.reflections===2;
   lit.haze.value=opts.fog>0;lit.wet.value=scene.userData.field.rainUniform.value;

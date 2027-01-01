@@ -20,7 +20,7 @@ if(!pars.includes('roomLight')){
    if(inside<=0.)return vec4(0.,0.,0.,1.);
    vec3 q=(at+n*.55+vec3(${X/2}.,0.,${Z/2}.))/vec3(${X}.,${(Y*DY).toFixed(3)},${Z}.);
    vec4 e=texture(roomLight,q);vec3 way=texture(roomLean,q).xyz;
-   e.rgb=(e.rgb*max(.25,1.+1.15*dot(way,n))+vec3(.016,.017,.018))*roomTint;return e;
+   e.rgb=(e.rgb*max(.25,1.+1.15*dot(way,n))+vec3(.0130,.0172,.0222))*roomTint;return e;
  }
 #endif`;
  T.ShaderChunk.lights_fragment_maps=maps+`
@@ -52,7 +52,7 @@ export function bake(plan,lamps,solid){
    if(l.k===YARD)continue;const c0=cos(l.cone),c1=cos(l.cone*.38),own=l.own,grey=own.r*.3+own.g*.55+own.b*.15,col={r:own.r+(grey-own.r)*.62,g:own.g+(grey-own.g)*.62,b:own.b+(grey-own.b)*.62},w=l.power*STEADY[l.fault];
    for(const c of cells){
      const dx=l.p.x-px(c),dy=l.p.y-py(c),dz=l.p.z-pz(c),d2=dx*dx+dy*dy+dz*dz;if(d2>l.reach*l.reach)continue;
-     const d=sqrt(d2)||.01,u=d/l.reach;let I=w/(d2+.55)*(1-u**4)**2;
+     const d=sqrt(d2)||.01,u=d/l.reach;let I=1.12*w/(d2+2.2)*(1-u**4)**2;
      if(l.cone){const q=dy/d;if(q<c0)continue;const t=min(1,(q-c0)/(c1-c0));I*=t*t*(3-2*t)}
      if(I<.004)continue;
      let clear=true;for(let s=.8;s<d-.9;s+=.8){const o=find(px(c)+dx/d*s,py(c)+dy/d*s,pz(c)+dz/d*s);if(o<0||!open[o]){clear=false;break}}

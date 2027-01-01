@@ -13,11 +13,37 @@ const vert=`attribute vec3 color;attribute float w;varying vec3 tint;uniform flo
 void main(){vec3 p=position;float u=time*(.28+fract(w*7.))*1.36;
  float cryo=0.; p.y=mod(p.y+u*(1.-1.65*cryo),21.)-.45;
  p.x+=sin(u+p.z)*.95+sin(u*3.+p.x)*.2;p.z+=sin(p.y*.43+p.x)*.7;
- vec4 mv=modelViewMatrix*vec4(p,1.);float s=clamp(1.-length(mv.xyz)*.024,0.,1.);
+ // Embers belong to the foundry. In the rooms nothing burns.
+ float s=(1.-smoothstep(29.,32.,abs(p.x)))*(1.-smoothstep(37.,40.,abs(p.z)));
+ vec4 mv=modelViewMatrix*vec4(p,1.);s*=clamp(1.-length(mv.xyz)*.024,0.,1.);
  gl_PointSize=clamp(w*scale/-mv.z,1.,8.);gl_Position=projectionMatrix*mv;tint=mix(color,vec3(.68,1.19,1.68),cryo)*s*(.55+.45*sin(u*3.+p.x));
 }`;
 const frag=`varying vec3 tint;void main(){vec2 d=gl_PointCoord-.5;
 float l=1.-length(d*vec2(2.7,1.8));gl_FragColor=vec4(tint*max(l,0.),1.);}`;
+// Indoors the air is still. Dust hangs in it, and is seen only where a lamp reaches it. The same few grains go
+// along with whoever walks: one that leaves the box behind comes back in at its front.
+function dust(scene){
+ const lamps=scene.userData.lamps?.beams;if(!lamps||device.handheld)return null;
+ const n=520,g=new T.BufferGeometry(),at=new Float32Array(n*3),own=new Float32Array(n);
+ for(let i=0;i<n;i++){at.set([R(),R(),R()],i*3);own[i]=R()}
+ g.setAttribute('position',new T.BufferAttribute(at,3));g.setAttribute('own',new T.BufferAttribute(own,1));
+ const mat=new T.ShaderMaterial({uniforms:{time:{value:0},tall:{value:1080},beamAt:{value:lamps.at},beamTint:{value:lamps.tint}},vertexShader:`attribute float own;uniform float time,tall;uniform vec4 beamAt[8],beamTint[8];varying vec3 tint;
+void main(){
+ const vec3 BOX=vec3(13.,7.,13.);float u=own*40.+time*(.10+.10*own);
+ vec3 p=position*BOX+vec3(sin(u)*.35+time*.03,-time*(.012+.03*own)+sin(u*1.7)*.12,cos(u*.8)*.35);
+ p=mod(p-cameraPosition+BOX*.5,BOX)-BOX*.5+cameraPosition;
+ vec4 mv=viewMatrix*vec4(p,1.);float d=length(mv.xyz);
+ tint=vec3(0.);
+ for(int i=0;i<8;i++){
+  vec3 to=beamAt[i].xyz-p;float d2=dot(to,to),c=beamTint[i].w;
+  tint+=beamTint[i].rgb*beamAt[i].w*(c<-1.?1.:smoothstep(c-.02,c+.3,to.y/sqrt(d2+.0001)))/(d2+2.2);
+ }
+ float yard=(1.-smoothstep(30.,33.,abs(p.x)))*(1.-smoothstep(38.,41.,abs(p.z)));
+ tint*=.011*(1.-yard)*smoothstep(.5,1.5,d)*(1.-smoothstep(4.2,6.4,d))*(.35+.65*sin(u*2.3)*sin(u*2.3));
+ gl_PointSize=clamp(tall*(.0022+.0030*own*own)/max(d,.3),1.,5.);gl_Position=projectionMatrix*mv;
+}`,fragmentShader:`varying vec3 tint;void main(){float l=1.-2.*length(gl_PointCoord-.5);if(l<=0.||tint.g<.0005)discard;gl_FragColor=vec4(tint*l*l,1.);}`,transparent:true,depthWrite:false,blending:T.AdditiveBlending});
+ const o=new T.Points(g,mat);o.name='Dust';o.frustumCulled=false;scene.add(o);return o
+}
 export function makeEffects(scene,m,camera){
  const g=new T.BufferGeometry(),n=690,ar=new Float32Array(n*3),colors=new Float32Array(n*3),sizes=new Float32Array(n);
  for(let i=0;i<n;i++){
@@ -28,6 +54,7 @@ export function makeEffects(scene,m,camera){
  g.setAttribute('position',new T.BufferAttribute(ar,3));g.setAttribute('color',new T.BufferAttribute(colors,3));g.setAttribute('w',new T.BufferAttribute(sizes,1));
  let ash=new T.Points(g,new T.ShaderMaterial({uniforms:{time:{value:0},scale:{value:16}},vertexShader:vert,fragmentShader:frag,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));ash.frustumCulled=false;scene.add(ash);
 
+ const motes=dust(scene);
  const particles=[],smoke=[],color=new T.Color(),origin=new V(),dummy=new T.Object3D(),axis=new V(0,0,1),vec=new V();
  function pool(g,m,n){
    let a=new T.InstancedMesh(g,m,n);a.frustumCulled=false;a.count=0;a.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(a);return a
@@ -517,6 +544,7 @@ export function makeEffects(scene,m,camera){
  function update(dt,t,bolts){
    gore.update(dt);
    g.setDrawRange(0,Math.floor(n*(scene.userData.fxDensity??1)*.56));
+   if(motes){motes.material.uniforms.time.value=t;motes.material.uniforms.tall.value=innerHeight}
    ash.material.uniforms.time.value=fogMat.uniforms.tm.value=t;ash.material.uniforms.scale.value=innerHeight*.018;
    hot=Math.max(0,hot-dt);
    illumination.color.setHex(0xff5e18);illumination.intensity=1500*Math.min(1,(hot/.55)**2);
