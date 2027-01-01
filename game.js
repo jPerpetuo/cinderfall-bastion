@@ -183,7 +183,7 @@ function showMenu(which){
  $('title').style.display=title?'':'none';$('result').hidden=title;$('difficulty').hidden=!title;$('quit').hidden=title;
  $('flag').textContent='Bastion';
  $('result').textContent=pause?'Paused':dead?'Signal lost':'Breach sealed';
- sub.style.whiteSpace='pre-line';sub.textContent=title?'':pause?timer(s.elapsed)+'   /   '+s.score.toLocaleString('en-US')+' points':s.kills+' kills   /   '+s.score.toLocaleString('en-US')+' points   /   '+timer(s.elapsed);
+ sub.style.whiteSpace='pre-line';sub.textContent=title?'':pause?timer(s.elapsed)+'   /   '+s.score.toLocaleString('en-US')+' points'+(game.kit.tally().length?'\n'+game.kit.tally().join('   '):''):s.kills+' kills   /   '+s.score.toLocaleString('en-US')+' points   /   '+timer(s.elapsed);
  label.textContent=title?'Start run':pause?'Resume':'Play again';
  canvas.style.cursor='default';
  if(document.pointerLockElement)document.exitPointerLock();

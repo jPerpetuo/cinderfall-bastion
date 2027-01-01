@@ -129,6 +129,7 @@ function runTest(M,w){
    const log=g.run.r.log.map(l=>l[1]),gains=log.filter(l=>l==='gain').length;
    assert(r.map>1,'seed '+seed+' never got through: '+JSON.stringify(r)+robot.stuck.join());
    assert.equal(log.filter(l=>l==='closed').length,3);assert(gains>=4);assert.equal(s.signs.reduce((n,o)=>n+o.level,0),gains);
+   {let n=0;for(const l of g.run.r.log){if(l[1]==='rift')n=0;if(l[1]==='carrier')assert(++n<=2,'more than two carriers in a stage')}assert(log.filter(l=>l==='carrier').length>=3,'carriers '+log.filter(l=>l==='carrier').length)}
    assert(robot.bodies<=16&&robot.over<=0,'crowd '+robot.bodies+' over '+robot.over);assert(robot.stuck.length<6,robot.stuck.join());
    console.log('Run',seed,JSON.stringify(r),'gains',s.signs.map(o=>o.id+o.level).join(' '),'falls',robot.falls)
  }
@@ -191,6 +192,7 @@ async function main(){
    await require('./tools/weaver-test.cjs')(M,g);
    await require('./tools/seer-test.cjs')(M,g);
    await require('./tools/breach-test.cjs')(M,g);
+   await require('./tools/carrier-test.cjs')(M,g);
    await require('./tools/scare-test.cjs')()
  }
  if(!wants('rest'))return;

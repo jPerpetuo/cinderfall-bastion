@@ -131,10 +131,34 @@ const FORMS={
    out.push(lump({at:head.clone().addScaledVector(d,-.05).toArray(),size:[.19,.19,.19],detail:4,tone:()=>[.03,.004,.01],burn:()=>.75}));for(let i=0;i<10;i++){const q=i/10*2*PI,p=head.clone().addScaledVector(a,cos(q)*.165).addScaledVector(b,sin(q)*.165).addScaledVector(d,.05),e=head.clone().addScaledVector(a,cos(q)*.05).addScaledVector(b,sin(q)*.05).addScaledVector(d,.13);out.push(tooth(p.toArray(),e.toArray(),.042))}return out
  }
 };
-export function organ(id,m){
- const parts=FORMS[id](noise3(91)),low=new V();let deep=0;for(const g of parts){g.computeBoundingBox();if(g.boundingBox.min.y<deep){deep=g.boundingBox.min.y;g.boundingBox.getCenter(low)}}
+// What a carrier wears, and what is left of it: glands that grew where they do not belong, full of light.
+let sac=null;
+function glands(n){
+ const out=[],vein=d=>n.cord(d.x*2.4+2,d.y*2.2,d.z*2.4);
+ for(const [x,y,z,r] of [[0,.10,.05,.58],[-.56,-.18,.10,.40],[.50,-.26,-.06,.44],[.16,.62,-.12,.30]])
+   out.push(lump({at:[x,y,z],size:[r,r*1.12,r],detail:8,form:d=>1+.5*max(0,vein(d)-.84)+.08*(n.fbm(d.x*3+x*9,d.y*3,d.z*3)-.5),tone:d=>mixed([.12,.034,.030],[.20,.040,.034],max(0,vein(d)-.8)*5),burn:d=>min(1,max(0,.94-vein(d))/.15)*(.62+.8*n.fbm(d.x*2+y*7,d.y*2,d.z*2+4))}));
+ for(let i=0;i<7;i++){const a=i*.9+.3,x=cos(a),z=sin(a);out.push(cord([[x*.30,.42-.1*(i%3),z*.30],[x*.74,.05,z*.66],[x*.62,-.62,z*.56],[x*(.86+.2*(i%2)),-1.02,z*.8]],t=>.085*(1-t)**.6+.018,16,7,()=>[.15,.028,.022]))}
+ return out
+}
+// It shines through the dark around it, so one carrier among others is known from across a room.
+const shared=new Map();let bloom=null;
+function soft(){
+ const n=64,d=new Uint8Array(n*n*4);for(let y=0;y<n;y++)for(let x=0;x<n;x++){const q=max(0,1-Math.hypot(x-31.5,y-31.5)/31.5),v=255*q**2.6,i=(y*n+x)*4;d[i]=d[i+1]=d[i+2]=v;d[i+3]=255}
+ const t=new T.DataTexture(d,n,n);t.magFilter=t.minFilter=T.LinearFilter;t.needsUpdate=true;return t
+}
+export function gland(id,m){
+ let made=shared.get(id);
+ if(!made){
+   made=organ(id,m,sac||(sac=glands(noise3(57))),1.7);bloom||=soft();
+   made.halo=new T.SpriteMaterial({name:'Gland light',map:bloom,color:new T.Color(HUE[id]).multiplyScalar(.34),blending:T.AdditiveBlending,transparent:true,depthWrite:false,fog:false});shared.set(id,made)
+ }
+ const mesh=made.mesh.clone(),halo=new T.Sprite(made.halo);halo.scale.setScalar(4.6);mesh.add(halo);mesh.visible=true;mesh.name='Carrier / '+id;
+ return {mesh,halo,beat:made.beat}
+}
+export function organ(id,m,given=null,glow=1){
+ const parts=given?given.map(g=>g.clone()):FORMS[id](noise3(91)),low=new V();let deep=0;for(const g of parts){g.computeBoundingBox();if(g.boundingBox.min.y<deep){deep=g.boundingBox.min.y;g.boundingBox.getCenter(low)}}
  for(let i=0;i<5;i++){const a=i*2.4,x=low.x*.5+.26*cos(a)*(1+.4*(i%2)),z=low.z*.5+.20*sin(a)-.05,l=.30+.34*((i*.618)%1);parts.push(cord([[x*.8,deep*.55,z*.8],[x,deep*.86,z],[x+.05*sin(i*3),deep-l*.55,z],[x+.09*sin(i*3+1),deep-l,z+.03]],t=>.040*(1-t)**.7+.016*exp(-(((t-.92)/.07)**2))+.004,18,6,()=>[.17,.020,.016]))}
- const geo=weld(parts),beat={value:0},rate={value:0},mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.42,metalness:0,side:T.DoubleSide}),fire={value:new T.Color(HUE[id])};mat.name='Organ';
+ const geo=weld(parts),beat={value:0},rate={value:0},mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.42,metalness:0,side:T.DoubleSide}),fire={value:new T.Color(HUE[id]).multiplyScalar(glow)};mat.name='Organ';
  geo.computeBoundingSphere();const k=1.18/geo.boundingSphere.radius;geo.scale(k,k,k);
  mat.onBeforeCompile=shader=>{
    Object.assign(shader.uniforms,{beat,rate,fire,grime:{value:m.field}});

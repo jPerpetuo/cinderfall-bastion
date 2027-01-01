@@ -249,8 +249,10 @@ export function interfaceLayer(canvas,cam){
   for(const e of enemies){
    if(e.dead||e.veiled)continue;
    if(e.boss){
-     bar(x-128,29,256,3,e.hp/e.max,e.open?amber:red,4);
-     path([x,18,x+3,21,x,24,x-3,21],e.open?amber:white)
+     // Iron over flesh: a band in three parts lies on his life until it is gone.
+     if(e.iron>0){bar(x-128,33,256,1.6,e.hp/e.max,'#7d1a20');bar(x-128,27,256,4.4,e.iron/e.plated,'#b7c1c8',3)}
+     else bar(x-128,29,256,3,e.hp/e.max,e.open?amber:red);
+     path([x,16,x+3,19,x,22,x-3,19],e.open?amber:white)
    }
    point.copy(e.center).project(cam);
    const back=point.z>1||point.z< -1,off=back||abs(point.x)>.97||abs(point.y)>.96;
@@ -276,6 +278,8 @@ export function interfaceLayer(canvas,cam){
   }else if(s.gained){
     const g=s.gained;c.save();c.globalAlpha=min(1,g.t*1.6,(3.4-g.t)*5);c.save();c.shadowBlur=c.shadowOffsetY=0;c.drawImage(sign(g.id,g.level,54*z),x-27,y+46,54,54);c.restore();number(g.title,x,y+118,19,white,'center');told(g.text,x,y+139,13);c.restore()
   }
+  // A small gain: one short line, low, out of the way of the fight.
+  if(s.morsel){const g=s.morsel,k=min(1,g.t*2,(2.4-g.t)*7);c.save();c.globalAlpha=k;c.save();c.shadowBlur=c.shadowOffsetY=0;c.drawImage(sign(g.id,0,30*z),x-15,y+92-6*k,30,30);c.restore();number(g.title,x,y+138-6*k,15,white,'center');c.restore()}
   if(s.prompt){point.copy(s.prompt.p).project(cam);if(point.z<1){c.save();c.globalAlpha=s.prompt.k;cap(x+x*point.x,y-y*point.y);c.restore()}}
   // A cast can form underfoot while the player's attention is above the horizon.
   if(s.danger>.02){
@@ -302,7 +306,7 @@ export function interfaceLayer(canvas,cam){
     c.rotate(PI/2)
   }
   c.beginPath();c.arc(0,0,1.28,0,PI*2);c.fillStyle=white;c.fill();
-  if(!s.weapon&&s.cool>.064){c.beginPath();c.arc(0,0,21,-PI/2,-PI/2+PI*2*(1-s.cool/.82));c.strokeStyle='#fff6d58a';c.lineWidth=1.36;c.stroke()}
+  if(!s.weapon&&s.cool>.064){c.beginPath();c.arc(0,0,21,-PI/2,-PI/2+PI*2*(1-s.cool*s.haste/.82));c.strokeStyle='#fff6d58a';c.lineWidth=1.36;c.stroke()}
   c.restore()
  }
  // What an upgrade does, in short lines.

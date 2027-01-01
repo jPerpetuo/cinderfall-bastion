@@ -24,7 +24,11 @@ export function createPlayer(joints,character=reaper){
   function play(dt,state,phase,running){
     const action=state.action,active=clips[action==='volley'&&state.enraged&&clips.barrage?'barrage':action];
     let next;
-    if(state.dead){
+    if(state.kneel){
+      // Brought down, not dead: he goes to his knees the way he dies, heaves there, and gets up again.
+      const t=state.stunTime||0,low=clips.death.marks.knees+.10,rise=1.05,up=Math.max(0,Math.min(1,(t-state.kneel+rise)/rise));
+      next=clips.death;seconds=Math.min(t*.9,low+.035*Math.sin(t*3.1))*(1-up*up*(3-2*up))
+    }else if(state.dead){
       next=clips.death;seconds=state.deathTime??state.dead*3.18
     }else if(active){
       next=active;

@@ -177,6 +177,51 @@ function rounded(g){
   out.setIndex(tris);out.computeVertexNormals();out.computeBoundingSphere();
   return out
 }
+// The iron of the Warden lies over whole flesh, every plate an island of its own. So it can come off: each
+// level of detail has further indices without it, and each plate is kept as a piece that can fall.
+// 1 the arms, 2 the hips and the legs, 3 the collar, the cage and the helm. The gun and its hoses stay.
+const STRAPS={'arm-1':1,'arm1':1,'elbow1':1,'clav-1':1,'clav1':1,hips:2,'thigh-1':2,thigh1:2,'shin-1':2,shin1:2,chest:3,neck:3,skull:3};
+function islands(g,bones){
+  const uv=g.attributes.uv,p=g.attributes.position,J=g.attributes.skinIndex,W=g.attributes.skinWeight,index=g.index.array,n=p.count;
+  const rep=new Int32Array(n),seen=new Map(),up=Int32Array.from({length:n},(_,i)=>i),root=i=>{while(up[i]!==i)i=up[i]=up[up[i]];return i};
+  for(let i=0;i<n;i++){const k=p.getX(i)+','+p.getY(i)+','+p.getZ(i);if(!seen.has(k))seen.set(k,i);rep[i]=seen.get(k)}
+  const metal=i=>uv.getX(i)<.5&&uv.getY(i)>=.5;
+  for(let t=0;t<index.length;t+=3)if(metal(index[t]))for(let k=1;k<3;k++){const a=root(rep[index[t]]),b=root(rep[index[t+k]]);if(a!==b)up[a]=b}
+  const found=new Map(),of=new Int32Array(index.length/3).fill(-1);
+  for(let t=0;t<index.length;t+=3){
+    if(!metal(index[t]))continue;const r=root(rep[index[t]]);of[t/3]=r;
+    if(!found.has(r))found.set(r,{tris:[],weight:{},box:new T.Box3(),stage:0,bone:''});const o=found.get(r);o.tris.push(t);
+    for(let k=0;k<3;k++){const i=index[t+k];o.box.expandByPoint(new V().fromBufferAttribute(p,i));for(let m=0;m<4;m++){const w=W.getComponent(i,m);if(w){const b=bones[J.getComponent(i,m)][0];o.weight[b]=(o.weight[b]||0)+w}}}
+  }
+  for(const o of found.values()){
+    const [a,b]=Object.entries(o.weight).sort((a,b)=>b[1]-a[1]),all=Object.values(o.weight).reduce((x,y)=>x+y,0);
+    // A hose hangs from three bones at once, a plate from one or two. What rides on the back is no armour.
+    o.bone=a[0];if((a[1]+(b?.[1]||0))/all>.95&&o.box.max.z>-.30&&!(b&&/^(elbow-1|hand)/.test(b[0])))o.stage=STRAPS[a[0]]||0
+  }
+  return {of,found}
+}
+function unstrap(base,bones,anchors){
+  base.bare=['opaque','medium','distant'].map(name=>{
+    const g=base[name],{of,found}=islands(g,bones),index=g.index.array;
+    if(name==='opaque')base.plates=pieces(g,found,anchors);
+    return [1,2,3].map(stage=>{
+      const left=[];for(let t=0;t<index.length;t+=3){const o=found.get(of[t/3]);if(!(o&&o.stage&&o.stage<=stage))left.push(index[t],index[t+1],index[t+2])}
+      const out=new T.BufferGeometry();for(const k in g.attributes)out.setAttribute(k,g.attributes[k]);out.setIndex(left);out.boundingSphere=g.boundingSphere;return out
+    })
+  })
+}
+function pieces(g,found,anchors){
+  const all=[...found.values()].filter(o=>o.stage),big=all.filter(o=>o.tris.length>90),at=new V();
+  // Rivets go with the plate they hold.
+  for(const o of all)if(!big.includes(o)){o.box.getCenter(at);let best=null,near=.16;for(const b of big){const d=b.box.distanceToPoint(at);if(d<near&&b.stage===o.stage){near=d;best=b}}if(best)best.tris.push(...o.tris)}
+  return big.map(o=>{
+    const map=new Map(),index=[],src=[];for(const t of o.tris)for(let k=0;k<3;k++){const i=g.index.array[t+k];if(!map.has(i)){map.set(i,src.length);src.push(i)}index.push(map.get(i))}
+    const out=new T.BufferGeometry(),mid=o.box.getCenter(new V());
+    for(const k of ['position','normal','color','uv']){const a=g.attributes[k],s=a.itemSize,data=new Float32Array(src.length*s);src.forEach((i,j)=>{for(let c=0;c<s;c++)data[j*s+c]=a.getComponent(i,c)-(k==='position'?mid.getComponent(c):0)});out.setAttribute(k,new T.BufferAttribute(data,s))}
+    out.setIndex(index);const size=o.box.getSize(new V()),thick=Math.min(size.x,size.y,size.z);
+    return {geometry:out,stage:o.stage,bone:o.bone,at:mid.clone().sub(anchors[o.bone]),thin:{axis:thick===size.x?new V(1,0,0):thick===size.y?new V(0,1,0):new V(0,0,1),thick},size:Math.cbrt(size.x*size.y*size.z)}
+  })
+}
 function build(kind,variant){
   materials();
   const source=bestiary[kind],root=new T.Group(),anchors={},nodes={};
@@ -189,7 +234,9 @@ function build(kind,variant){
     (nodes[parent]||root).add(j)
   }
   const [opaque,medium,distant,emissive]=source.skins.map((d,i)=>surface(d,variant,i===3,cast[kind]?.skins?.[i]));
-  return {root,opaque,medium,distant,emissive:cast[kind]?emissive:rounded(emissive)};
+  const base={root,opaque,medium,distant,emissive:cast[kind]?emissive:rounded(emissive)};
+  if(kind==='titan')unstrap(base,(cast[kind]||source).bones,anchors);
+  return base
 }
 
 // Position-based articulated death simulation in local bind units. Each skeletal
@@ -395,12 +442,12 @@ function legSolver(hips,leg){
     out.multiply(scale)
   }
 }
-export function makeFiend(kind='reaper',variant=0){
+export function makeFiend(kind='reaper',variant=0,size=1){
   if(kind!=='reaper')variant=0;
   const key=kind+variant;
   if(!cache.has(key))cache.set(key,build(kind,variant));
   const base=cache.get(key),root=base.root.clone();
-  const huge=kind==='titan',ghost=kind==='seer',sy=huge?cast.titan.scale:ghost?.88:1,sx=huge?sy:ghost?.82:variant===1?1.08:variant===2?.96:1;
+  const huge=kind==='titan',ghost=kind==='seer',sy=huge?cast.titan.scale:ghost?.88:size,sx=huge?sy:ghost?.82:size*(variant===1?1.08:variant===2?.96:1);
   const rig={},skin=surf.clone(),glow=fire.clone();
 // Position the cuts in the undeformed skin coordinate system. The wounds
   // remain attached as the joints twist, clench and fold into a ragdoll.
@@ -576,7 +623,17 @@ export function makeFiend(kind='reaper',variant=0){
     mesh.boundingSphere=new T.Sphere(new V(0,1.53,0),2.78);
   }
   opaque.castShadow=opaque.receiveShadow=true;
-  let fall=null,sink=0;
+  let fall=null,sink=0,level=0,bared=0;
+  // Takes the iron off up to this stage and hands over the plates, each where it was on the body.
+  function shed(stage){
+    const out=[];if(!base.bare||stage<=bared)return out;root.updateMatrixWorld(true);
+    for(const o of base.plates)if(o.stage>bared&&o.stage<=stage){
+      const mesh=new T.Mesh(o.geometry.clone(),surf);mesh.name='Warden / plate';mesh.castShadow=mesh.receiveShadow=true;
+      const at=o.at.clone();rig[o.bone].localToWorld(at);rig[o.bone].matrixWorld.decompose(mesh.position,mesh.quaternion,mesh.scale);mesh.position.copy(at);
+      out.push({mesh,thin:{axis:o.thin.axis,thick:o.thin.thick*sy},size:o.size*sy})
+    }
+    bared=stage;opaque.geometry=base.bare[level][bared-1];return out
+  }
   const {hips,chest,skull,jaw,spine,tail,heart,viscera}=rig;
   const sides=[1,-1].map(s=>({s,arm:rig['arm'+s],elbow:rig['elbow'+s],hand:rig['hand'+s],
       graft:rig['graft'+s],wing:rig['wing'+s],claws:rig['claws'+s],
@@ -711,9 +768,10 @@ export function makeFiend(kind='reaper',variant=0){
     const {time=0,speed=0,attack=0,hurt=0,dead=0,seed=0,distance=0}=state;
     // Hysteresis prevents popping when circling a monster near an LOD boundary.
     const reach=distance/sy+(dead>.42?4:0),radius=device.lean?Math.max(8,reach*1.35):reach;
-    if(radius>17.2)opaque.geometry=base.distant;
-    else if(radius<6.9)opaque.geometry=base.opaque;
-    else if(radius>7.8&&radius<15.1||opaque.geometry===base.opaque&&radius>7.8||opaque.geometry===base.distant&&radius<15.1)opaque.geometry=base.medium;
+    if(radius>17.2)level=2;
+    else if(radius<6.9)level=0;
+    else if(radius>7.8&&radius<15.1||level===0&&radius>7.8||level===2&&radius<15.1)level=1;
+    opaque.geometry=bared?base.bare[level][bared-1]:level===2?base.distant:level?base.medium:base.opaque;
     if(dead>0){
       if(play&&state.flatDeath)return animate(dt,state,false,0,false);
       if(!fall){
@@ -808,5 +866,5 @@ export function makeFiend(kind='reaper',variant=0){
     const intensity=(.80+.29*pulse+.75*draw+hurt*.51+1.1*opening)*(1-.62*burn);
     glow.color.setRGB(intensity,intensity*(1+.95*opening),intensity*(1+1.12*opening));
   }
-  return {root,height,weak,head,muzzle,torso,belly,feet,eyes,get plantedIndex(){return plantedIndex},radius,coreRadius,headRadius,update,wound,dispose(){skeleton.dispose();skin.dispose();glow.dispose();}};
+  return {root,height,weak,head,muzzle,torso,belly,feet,eyes,get plantedIndex(){return plantedIndex},radius,coreRadius,headRadius,update,wound,shed,chest,dispose(){skeleton.dispose();skin.dispose();glow.dispose();}};
 }

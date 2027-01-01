@@ -679,8 +679,9 @@ const makeLeg=(p,joints)=>{
  }
  return {...p,pole,locked:false,anchor:new V(),toe,solve,target:foot.clone(),yaw:0,tilt:0,roll:0}
 };
-export function makeBeast(kind,strain=0){
- const weaver=kind==='weaver';
+// `size` is for the young of the Hound. Its legs plant their paws in the world, so those go through it too.
+export function makeBeast(kind,strain=0,size=1){
+ const weaver=kind==='weaver';if(weaver)size=1;
  if(!cache.has(kind))cache.set(kind,[0,1,2].map(i=>pattern(weaver,i)));
  const lod=cache.get(kind),base=lod[0],root=new T.Group(),joints=[];
  root.name=kind;
@@ -698,7 +699,7 @@ export function makeBeast(kind,strain=0){
    root.add(m);m.bind(skeleton,new T.Matrix4());m.receiveShadow=m.castShadow=m===hide;
    m.boundingSphere=new T.Sphere(new V(0,1,0),3.36)
  }
- const height=weaver?2.08:1.78,radius=weaver?.86:.70;
+ const height=(weaver?2.08:1.78)*size,radius=(weaver?.86:.70)*size;root.scale.setScalar(size);
  const weak=new V(0,1.33,1.01),head=new V(0,1,.953);
  const chest=joints[base.chest],rump=joints[base.rump],neck=joints[base.neck],skull=joints[base.skull],jaw=joints[base.jaw],core=joints[base.core];
  const legs=base.legs.map(p=>makeLeg(p,joints)),feet=legs.map(l=>l.toe);
@@ -715,7 +716,7 @@ export function makeBeast(kind,strain=0){
    return v.multiply(root.scale)
  }
  function wound(point,damage=10,critical=false){
-   local.copy(point).sub(root.position).applyAxisAngle(axisY,-root.rotation.y);
+   local.copy(point).sub(root.position).applyAxisAngle(axisY,-root.rotation.y).divideScalar(size);
    const k=min(1,damage*.039);
    pulse.x=min(17,pulse.x+k*(critical?13:6));
    pulse.y=T.MathUtils.clamp(pulse.y+k*local.x*16,-17,17);pulse.z=min(12,pulse.z+6*k);
@@ -852,7 +853,7 @@ export function makeBeast(kind,strain=0){
          sign:Math.sign(f.x*c-f.z*s||sin(seed*18.3)||1),height:chest.position.y}
      }
      const dt=deathAge,impulse=1-exp(-7*dt),contact=.336;
-     const ground=(state.groundY??pos.y)-pos.y;
+     const ground=((state.groundY??pos.y)-pos.y)/size;
      const flight=sat(dt/contact),sink=ease((dead-.877)/.123)*1.48;
      const rebound=max(0,dt-contact);
      const rag=max(0,sin(27*rebound))*exp(-9*rebound);
@@ -903,7 +904,7 @@ export function makeBeast(kind,strain=0){
      if(dead){
        const tuck=fold*.87;
        x+=fall.dx*(1-exp(-6*deathAge))-.192*tuck*side;
-       y+=((state.groundY??pos.y)-pos.y)+
+       y+=((state.groundY??pos.y)-pos.y)/size+
           (.423+.274*fall.sign*side)*tuck+
           .085*sin(31*deathAge+n)*exp(-4*deathAge)-ease((dead-.877)/.123)*1.48;
        z+=fall.dz*tuck+(fore?-.231:.197)*tuck;pitch+=.649*tuck;curl+=.99*tuck
@@ -914,22 +915,22 @@ export function makeBeast(kind,strain=0){
      if(reset)p.locked=false;
      if(canLock){
        if(p.locked){
-          const dx=p.anchor.x-pos.x,dz=p.anchor.z-pos.z,px=dx*c-dz*s,pz=dx*s+dz*c;
+          const dx=p.anchor.x-pos.x,dz=p.anchor.z-pos.z,px=(dx*c-dz*s)/size,pz=(dx*s+dz*c)/size;
           if(hypot(px-A[0],pz-A[2])<reach*(1.42-.3*gallop)){
             x=px;z=pz;yawToe+=Math.atan2(sin(p.yaw-yaw),cos(p.yaw-yaw))
           }else p.locked=false
        }
        if(!p.locked){
-         p.anchor.set(pos.x+x*c+z*s,pos.y,pos.z+z*c-x*s);
+         p.anchor.set(pos.x+(x*c+z*s)*size,pos.y,pos.z+(z*c-x*s)*size);
          p.yaw=yaw;p.locked=true
        }
      }else p.locked=false;
      let tilt=0,roll=0;
      if(state.floor&&!airborne&&!dead){
-        const f=state.floor,X=pos.x+x*c+z*s,Z=pos.z+z*c-x*s,H=f(X,Z,pos.y);
+        const f=state.floor,X=pos.x+(x*c+z*s)*size,Z=pos.z+(z*c-x*s)*size,H=f(X,Z,pos.y);
         if(abs(H-pos.y)<.49){
-          const h=.175,dz=f(X+h*s,Z+h*c,pos.y)-H,dx=f(X+h*c,Z-h*s,pos.y)-H;
-          y+=H-pos.y;
+          const h=.175*size,dz=f(X+h*s,Z+h*c,pos.y)-H,dx=f(X+h*c,Z-h*s,pos.y)-H;
+          y+=(H-pos.y)/size;
           if(abs(dz)<h*.54)tilt=-Math.atan(dz/h);
           if(abs(dx)<h*.54)roll=Math.atan(dx/h)
         }
@@ -954,7 +955,7 @@ export function makeBeast(kind,strain=0){
    radiant.color.setRGB(k,k*(weaver?.82:1.12),k*(weaver?.89:.74));
    first=false;
  }
- return {root,height,radius,weak,head,...(muzzle&&{muzzle}),headRadius:weaver?.28:.30,coreRadius:weaver?.27:.23,
-   feet,get plantedIndex(){return plantedIndex},update,wound,
+ return {root,height,radius,weak,head,...(muzzle&&{muzzle}),headRadius:(weaver?.28:.30)*size,coreRadius:(weaver?.27:.23)*size,
+   chest,feet,get plantedIndex(){return plantedIndex},update,wound,
    dispose(){coat.dispose();radiant.dispose();skeleton.dispose()}}
 }

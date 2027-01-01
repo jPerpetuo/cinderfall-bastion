@@ -36,6 +36,8 @@ Open **Cinderfall-Bastion.html** directly in a current version of Chrome or Edge
 
 Every run draws which rooms of the foundry open and in what order. Each stage is three rooms in a line and hides a wound in the last one, never in the room you arrive in or the next. Part of its guard waits on the way. Find its heart, tear it out, take one of the three organs it leaves behind and walk through the opening to the next stage. After three wounds the Warden waits in the yard, and past it the rooms are drawn again. Death ends the run.
 
+Two creatures in each stage carry glowing glands. What they carry falls where they die: a small permanent gain to life, recovery, speed, fire rate, shells held or damage taken. These add up over the run and each has a ceiling. The Warden leaves two. The number is fixed, and the ordinary creatures that keep coming never carry any.
+
 | Action | Input |
 | --- | --- |
 | Move | W A S D |
@@ -77,7 +79,7 @@ Red pressure vessels stand in some of the rooms. Fire at one from a safe distanc
 | Seer | 480 | One great eye. Its beam opens beside you and closes in, or rakes a molten line across the deck. When it stops in the air and the light around the eye grows, a heavy beam is coming: it cuts a line straight at you and past you and, under a second later, the whole line bursts upward | Keep running the way you were going, or put machinery between you and the eye. Step sideways off the raked line and stay out of the hot metal. Strafe or dash off the glowing line, to either side. Backing away or jumping does not clear it. Its core is open while it charges. |
 | Hound | 535 | Fast quadruped with a low charge, pounce and paired slashes | Wait for the pounce to commit, dash sideways and punish the landing. |
 | Weaver | 755 | Eight-legged flanker that pounces, spits venom and guards up close | Sidestep the spit, stay out of the pools and use plasma to break its guard. |
-| Warden | 3,320 | Explosive shells from the arm gun, heavy charges, leaps and a raised-arm slam | Step across the line of fire when the gun comes up. Jump the wall of fire or stand behind cover, where it dies. Use the elevated side decks and fire into the core during recovery. |
+| Warden | 3,000 iron, then 5,200 | Three shells in a fan, a coal that follows you, a stomp that tears the floor open in rays, charges, leaps, a slam and small Ravagers and Hounds called to his side. He follows no order. His armour comes off in three parts. When the last one goes he drops to his knees, and what gets up is faster and hits harder | Stand between two shells or between two rays. Shoot the coal down or lead it into a wall. Jump the wall of fire. Spend your shells while he is on his knees: he takes the most damage then, and more than before for the rest of the fight. |
 
 Recruit, Veteran and Inferno change enemy health, speed and incoming damage, and how much health you have: 100, 90 and 80. Death starts a new run on a new map. Preferences persist when browser storage is available.
 
@@ -157,9 +159,9 @@ The Hound and Weaver are built from joint-weighted muscle, tendon, chitin and or
 | terrain.js, foundry.js | Walkable decks, geometry batching, architecture, articulated cranes, reactor, ventilation machinery and animated molten metal |
 | weapons.js, fiends.js, beasts.js | Generated meshes, bone weights, skinned enemy rigs, constrained ragdolls, inverse kinematics, spring recoil, mechanical reloads and shell ejection |
 | bastion.py, bastion.js, architecture.js | Linked Blender stage, local occlusion, packed meshes, sector visibility, surface shaders and detail bands |
-| atlas.js, run.js, gains.js | The rooms and doors a run draws, the order of a run, and the twelve upgrades |
+| atlas.js, run.js, gains.js | The rooms and doors a run draws, the order of a run, the twelve upgrades and the small gains |
 | rooms.js, dressing.js, props.js, stock/, bounce.js, loose.js | What stands in each room, its surfaces, the light it throws back and the things that can be knocked about. Origin of the pieces in [stock/README.md](stock/README.md) |
-| heart.js, organs.js, passage.js, signs.js, blood.js | The heart and its tearing, the organ of each upgrade, the opening between rooms, the icons and the blood on the floor |
+| heart.js, organs.js, passage.js, signs.js, blood.js, scrap.js | The heart and its tearing, the organ of each upgrade, the glands of the carriers, the plates the Warden loses, the opening between rooms, the icons and the blood on the floor |
 | bestiary.py, bestiary.js, motion.js, reaper.js, fiends.js | Blender body generation, compact geometry, rigs, deformation and reactive wounds |
 | blight.py, blight.js, storm.js | Environmental damage, instanced precipitation, splash crowns, ripples, lightning and ash |
 | webgpu-visibility.js, clarity.js, temporal-gl.js, smaa.js | Multisampled visibility, motion, temporal reconstruction and contrast-adaptive sharpening |

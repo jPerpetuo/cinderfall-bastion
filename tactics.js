@@ -260,7 +260,7 @@ export function groundEffects(scene,mat,damage,fx,snd,throwDebris=null,envenom=n
  // The heavy gaze leaves a line that holds its heat, then bursts upward from one end to the other.
  // Every mark keeps its own fuse, so the burst runs exactly as the beam did.
  const faults=[],PLATES=device.handheld?7:4;
- function fault(){const f={marks:[],struck:false,age:0};faults.push(f);return f}
+ function fault(swell=RIFT.swell,pain=34){const f={marks:[],struck:false,age:0,swell,pain};faults.push(f);return f}
  function strain(f,p){
    const last=f.marks[f.marks.length-1];
    if(last&&hypot(last.x-p.x,last.z-p.z)<.5&&abs(last.y-p.y)<.4)return;
@@ -272,9 +272,9 @@ export function groundEffects(scene,mat,damage,fx,snd,throwDebris=null,envenom=n
      for(let k=0;k<f.marks.length;k++){
        const o=f.marks[k];o.age+=dt;
        const far=hypot(o.x-s.p.x,o.z-s.p.z),level=s.p.y-o.y;
-       if(o.age<RIFT.swell){
+       if(o.age<f.swell){
          done=false;
-         if(far<RIFT.reach+.4&&abs(level)<1.6)s.danger=max(s.danger,.35+.6*o.age/RIFT.swell);
+         if(far<RIFT.reach+.4&&abs(level)<1.6)s.danger=max(s.danger,.35+.6*o.age/f.swell);
          continue
        }
        at.set(o.x,o.y,o.z);
@@ -284,11 +284,11 @@ export function groundEffects(scene,mat,damage,fx,snd,throwDebris=null,envenom=n
          if(k%PLATES===1){ground.plates(footprint(o.x,o.z,o.y,1.2),1.15,1.2);throwDebris?.(at,'stone',3,null,.95)}
          drone?.(at,.92,14)
        }
-       if(o.age>=RIFT.swell+RIFT.stand)continue;
+       if(o.age>=f.swell+RIFT.stand)continue;
        done=false;
        // One burst hurts once. A dash through it is a clean escape.
        if(!f.struck&&far<RIFT.reach&&level>-.4&&level<RIFT.rise-.5){
-         const was=s.hp+s.armor;at.y+=.3;damage(34,at);f.struck=s.hp+s.armor<was
+         const was=s.hp+s.armor;at.y+=.3;damage(f.pain,at);f.struck=s.hp+s.armor<was
        }
      }
      if(done)faults.splice(i,1)

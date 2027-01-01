@@ -1704,7 +1704,7 @@ export function makeSound(cover=[],baking=false,plan={}){
     if(!profile||!calls[cue]||!clips.has(kind+'/'+cue))return;
     const now=ctx.currentTime;
     let actor=actors.get(pos);
-    if(!actor){actor={tune:1+white()*.06,last:{},muteUntil:0,throat:[],hush:0,sore:0,cried:0,warned:false};actors.set(pos,actor)}
+    if(!actor){actor={tune:(1+white()*.06)*(pos.pitch||1),last:{},muteUntil:0,throat:[],hush:0,sore:0,cried:0,warned:false};actors.set(pos,actor)}
     const minor=cue==='step'||cue==='idle'||cue==='pain'||cue==='guard';
     const rest=cue!=='step'?throttle[cue]:kind==='reaper'&&action==='charge'?.072:kind==='hound'?.15:throttle.step;
     if(active.size>=(minor?32:spatialCap)||now-(actor.last[cue]??-10)<rest)return;
