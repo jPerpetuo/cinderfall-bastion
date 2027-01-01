@@ -25,7 +25,7 @@ const HANGS={store:['cabinets','tools','plates','breach','cooler','grime','crate
  nest:['rage','wall','breach','hands','plates','claws'],cistern:['cell','breach','valves','grime','cabinets','brick','cooler','hands'],mess:['clock','screen','cooler','extractor','bottle','grime','spray','cell','breach']};
 
 export function furnish(kit){
- const {plan,R,swing,room,walls,shell,box,prop,free,mark,blob,cyl,geo,tube,sheet,field,lamp,lay,add,meat,strap,pipe,sag,torn,rubble,cases,trail,hung,mounted,beam,engine,partition,crates,drums,shelves,brittle,bag,lump,V,
+ const {plan,R,swing,room,walls,raise,ground,pave,roof,form,box,prop,free,mark,blob,cyl,geo,tube,sheet,field,lamp,lay,add,meat,strap,pipe,sag,torn,rubble,cases,trail,hung,mounted,beam,engine,partition,crates,drums,shelves,brittle,bag,lump,V,
   hang,spot,cell,extractor,plates,breach,tools,screen,cooler,bottle,cabinets,eye,fire,barrier,flue}=kit;
  const pick=a=>a[R()*a.length|0],ends=new Map();for(const o of plan.islands)for(const e of [o.start,o.heart])ends.set(e.k,[...(ends.get(e.k)||[]),e]);
 
@@ -77,7 +77,7 @@ export function furnish(kit){
  function floors(r,theme){
    const [side,ground]=RAISED[theme];
    for(const d of r.decks){
-     const h=d.y-r.y,cx=(d.x0+d.x1)/2,cz=(d.z0+d.z1)/2,w=d.x1-d.x0,l=d.z1-d.z0;box(side,cx,r.y+(h-.1)/2,cz,w,h-.1,l,{k:.85});box(ground,cx,d.y-.05,cz,w,.1,l);
+     const h=d.y-r.y,cx=(d.x0+d.x1)/2,cz=(d.z0+d.z1)/2,w=d.x1-d.x0,l=d.z1-d.z0;box(side,cx,r.y+(h-.1)/2,cz,w,h-.1,l,{k:.85});pave(r,ground,d.x0,d.x1,d.z0,d.z1,d.y);form('crown',side==='plate'?'dark':'pier',cx,d.y,d.z1,0,w,min(.55,h*.5),.45,{k:.6});form('crown',side==='plate'?'dark':'pier',cx,d.y,d.z0,PI,w,min(.55,h*.5),.45,{k:.6});form('crown',side==='plate'?'dark':'pier',d.x1,d.y,cz,PI/2,l,min(.55,h*.5),.45,{k:.6});form('crown',side==='plate'?'dark':'pier',d.x0,d.y,cz,-PI/2,l,min(.55,h*.5),.45,{k:.6});
      // Steel along every edge one can fall from, and posts under it where the drop is a storey.
      for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
        const e=dx?(dx>0?d.x1:d.x0):dz>0?d.z1:d.z0,[a,b]=dx?[d.z0,d.z1]:[d.x0,d.x1];let from=null;
@@ -89,7 +89,7 @@ export function furnish(kit){
            if(h>2)for(const v of [.34,.68])at('rust',c,r.y+h*v,n,.09,.06,.06,{k:.6});from=null}}
      }
    }
-   for(const q of r.ramps)incline(q,q.lo-(q.lo>r.y+.1?.5:0)<r.y?r.y:min(...[q.lo]),'deck',side)
+   for(const q of r.ramps)incline(q,q.lo-(q.lo>r.y+.1?.5:0)<r.y?r.y:min(...[q.lo]),'panel',side)
  }
  // A passage takes the coat of the room it leaves for the first half, and the other one's for the rest.
  function passage(d,n){
@@ -105,7 +105,7 @@ export function furnish(kit){
      const end=half?p1-.45:p0+.45,lint=d.tops[r===a?0:1];if(top-lint>.1){if(across)box(coat,end,(top+lint)/2,cz,.3,top-lint,5,{k:.7});else box(coat,cx,(top+lint)/2,end,5,top-lint,.3,{k:.7})}
      const level=r===a?d.la:d.lb,e=half?1:-1,flat=d.ramp?1:l,q=half?p1-flat/2:p0+flat/2;if(across)box('deck',q,level-.2,cz,flat,.4,5);else box('deck',cx,level-.2,q,5,.4,flat)
    }
-   const low=d.la<d.lb?a:b;room(low.k);if(d.ramp)incline({...d.ramp,x0,x1,z0,z1},lo-.3,'deck','dark');
+   const low=d.la<d.lb?a:b;room(low.k);if(d.ramp)incline({...d.ramp,x0,x1,z0,z1},lo-.3,'panel','dark');
    const s={dx:across?0:1,dz:across?1:0,yaw:across?(n&1?PI:0):(n&1?-PI/2:PI/2),at:(u,out)=>across?[cx+u,n&1?z1-out:z0+out]:[n&1?x1-out:x0+out,cz+u]};
    mounted(s,0,(d.la+d.lb)/2+2.7-low.y,{power:d.ramp?170:110,tone:pick(['ffb070','ffc998','e8c89a']),reach:14,fault:n%4===1?1:0,off:.02});
    mark(pick([MARK.drag,MARK.crawl]),across?x0-.2:cx,a===(near?a:b)?d.la:d.lb,across?cz:z0-.2,'up',1.1,2.6,across?PI/2:0,.9);
@@ -115,18 +115,16 @@ export function furnish(kit){
  // ---- Room by room --------------------------------------------------------------------------------------
  for(const r of plan.rooms.values()){
    if(!r.head)continue;const {theme}=r,o={...SKINS[theme],...r.skin},things=plan.solids.filter(s=>s.k===r.k),held=ends.get(r.k)||[];room(r.k);
-   const faces=shell(r,o),low=theme==='mess'||theme==='quarters';floors(r,theme);for(const s of things){const hp=s.top>2.3&&s.type==='pile'?85:BEARS[s.type];if(hp)brittle(s,hp,()=>MAKE[s.type](s,r,o));else MAKE[s.type](s,r,o)}for(const s of r.free)MAKE[s.type](s,r,o);
+   const faces=raise(r,o),low=theme==='mess'||theme==='quarters';ground(r,o);roof(r,o,things);floors(r,theme);for(const s of things){const hp=s.top>2.3&&s.type==='pile'?85:BEARS[s.type];if(hp)brittle(s,hp,()=>MAKE[s.type](s,r,o));else MAKE[s.type](s,r,o)}for(const s of r.free)MAKE[s.type](s,r,o);
    const level=(x,z)=>r.level(x,z),top=r.y+r.head,about=[...things,...r.free];
    // Free, level floor: nothing stands within `m` of it and nobody steps out of a wound there.
    const clear=(x,z,m=1)=>abs(x-r.x)<r.hx-m&&abs(z-r.z)<r.hz-m&&level(x,z)<90&&!about.some(s=>abs(x-s.x)<s.w+m*.7&&abs(z-s.z)<s.d+m*.7)&&!held.some(e=>hypot(e.x-x,e.z-z)<3)&&[[m,0],[-m,0],[0,m],[0,-m]].every(([a,b])=>abs(level(x+a*.8,z+b*.8)-level(x,z))<.02);
    const somewhere=(m=1,n=60)=>{for(let i=0;i<n;i++){const x=r.x+swing(r.hx-m),z=r.z+swing(r.hz-m);if(clear(x,z,m))return [x,level(x,z),z]}return null};
    // The same, but out of the way: of a few such places the one closest to a wall or to something that stands.
    const aside=(m=1)=>{let best=null,least=1e9;for(let i=0;i<9;i++){const p=somewhere(m,12);if(!p)continue;let d=min(r.hx-abs(p[0]-r.x),r.hz-abs(p[2]-r.z));for(const b of r.bulk)d=min(d,hypot(max(b.x0-p[0],0,p[0]-b.x1),max(b.z0-p[2],0,p[2]-b.z1)));for(const s of things)d=min(d,.3+hypot(max(0,abs(p[0]-s.x)-s.w),max(0,abs(p[2]-s.z)-s.d)));for(const q of r.doors)if(hypot(q.x-p[0],q.z-p[2])<(q.across?q.x1-q.x0:q.z1-q.z0)/2+4.5)d+=6;if(d<least){least=d;best=p}}return best};
-   // Roof: beams, a main along the wall, a cable that let go.
-   const long=r.hx>=r.hz,span=long?r.hz:r.hx,len=long?r.hx:r.hz,n=max(2,round(len/2.9)),steel=theme==='nest'?'rust':'dark',thick=low?.7:theme==='hall'?1.4:1.1;
-   if(theme!=='cistern')for(let i=0;i<n;i++){const u=(i-(n-1)/2)*2*len/n;beam(long?r.x+u:r.x,top-.27*thick,long?r.z:r.z+u,2*span,long,steel,thick,.75)}
-   else for(const q of things.filter(s=>s.type==='pier')){if(long)box('vault',q.x,top-.45,r.z,1.3,.9,2*r.hz,{k:.8});else box('vault',r.x,top-.45,q.z,2*r.hx,.9,1.3,{k:.8})}
-   {const e=R()<.5?1:-1,f=R()<.5?1:-1,y=top-(low?.55:1.0),g=low?.08:.17,at=(u,o,h)=>long?[r.x+u,h,r.z+e*(r.hz-o)]:[r.x+e*(r.hx-o),h,r.z+u];pipe([at(-len+.6,.32,y),at(len-.6,.32,y)],g);pipe([at(-len+.6,.28,y-.42),at(len*.3*f,.28,y-.42)],g*.55);
+   // Under the roof: a main along the wall, a cable that let go.
+   const long=r.hx>=r.hz,span=long?r.hz:r.hx,len=long?r.hx:r.hz;
+   {const e=R()<.5?1:-1,f=R()<.5?1:-1,y=top-(low?.86:1.35),g=low?.08:.17,at=(u,o,h)=>long?[r.x+u,h,r.z+e*(r.hz-o)]:[r.x+e*(r.hx-o),h,r.z+u];pipe([at(-len+.6,.56,y),at(len-.6,.56,y)],g);pipe([at(-len+.6,.48,y-.42),at(len*.3*f,.48,y-.42)],g*.55);
     if(theme==='hall'||theme==='store')flue(...(long?[r.x-len+1,top-1.1,r.z-e*(r.hz-1.1)]:[r.x-e*(r.hx-1.1),top-1.1,r.z-len+1]),long?'x':'z',floor((2*len-2)/2.1),1.5,2+(R()*4|0));
     for(let i=0;i<(low?1:2);i++){const a=at(swing(len*.7),1+span*2*R()*.8,top-.5),b=at(swing(len*.7),1+span*2*R()*.8,top-.5);if(level(a[0],a[2])<90||level(b[0],b[2])<90)sag(a,b,.5+.7*R(),.024);const c=at(swing(len*.6),2+span*R(),top-.4);if(level(c[0],c[2])>90)continue;sag(c,[c[0]+swing(.8),max(level(c[0],c[2])+2.9,top-2.8),c[2]+swing(.8)],-.2,.024);torn(c[0]+swing(.1),max(level(c[0],c[2])+2.9,top-2.8),c[2],6)}}
    // Walls. A slot is the middle between two columns, with level floor and nothing tall in front.
@@ -147,7 +145,10 @@ export function furnish(kit){
    // Light: what maze.js was told, hung as high as the room allows. Red ones are the meat itself.
    r.lamps.forEach(([x,z,y,power,tone,fault],i)=>{if(/^ff[34]/.test(tone)){lamp({x,y:y+1.1,z,power:power*.16,reach:8,tone,fault:2});return}const h=min(top-y-.75,low?3.3:theme==='hall'?6:4.9);hung(x,y+h,z,{power:power*1.35,tone,fault,ry:(i&1)*PI/2+swing(.15),tilt:swing(.12),reach:low?17:22,cone:low?1.18:1.12})});
    // A small warm one on every wall that has room for it, so no end of a room is only black.
-   faces.now.forEach(s=>{const run=[...s.runs].sort((a,b)=>b[1]-b[0]-a[1]+a[0])[0];if(run&&run[1]-run[0]>4){const u=run[0]+(run[1]-run[0])*(.3+.4*R()),[x,z]=s.at(u,.6),[a,b]=s.at(u,1);if(!held.some(e=>hypot(e.x-a,e.z-b)<5)&&r.head-(level(x,z)-r.y)>3.4)mounted(s,u,level(x,z)-r.y+2.8,{power:128,tone:pick(['ffc998','ffbf80','f2e2bc']),reach:14,off:.28,fault:R()<.15?1:0})}});
+   // They sit on the pillars, one for every dozen metres, and light the wall from half a metre away.
+   faces.now.forEach(s=>s.runs.forEach((run,j)=>{const wide=run[1]-run[0];if(wide<4)return;const posts=s.posts[j],n=max(1,round(wide/12)),out=theme==='cistern'?.24:low?.13:theme==='hall'?.30:.29;
+     for(let i=0;i<n;i++){const want=run[0]+wide*(i+.3+.4*R())/n,inner=posts.filter((u,q)=>q&&q<posts.length-1),u=inner.length?inner.reduce((a,b)=>abs(b-want)<abs(a-want)?b:a):want,[x,z]=s.at(u,.6),[a,b]=s.at(u,1);
+       if(!held.some(e=>hypot(e.x-a,e.z-b)<5)&&top-level(x,z)>3.4)mounted(s,u,level(x,z)-r.y+2.8,{power:104,tone:pick(['ffc998','ffbf80','f2e2bc']),reach:15,off:inner.length?out:.04,lead:.42,fault:R()<.15?1:0})}}));
    // What is left of the people, and of what they carried.
    for(let i=0;i<(theme==='nest'?6:3);i++){const p=somewhere(1.1);if(p)mark(pick([MARK.pool,MARK.spill,MARK.spill]),...p,'up',1.6+1.3*R(),1.6+1.1*R(),R()*6)}
    {const d=pick(r.doors),p=somewhere(1.2);if(d&&p){const x=max(r.x-r.hx+1,min(r.x+r.hx-1,d.x)),z=max(r.z-r.hz+1,min(r.z+r.hz-1,d.z)),pts=[];for(let i=0;i<=5;i++){const t=i/5,a=x+(p[0]-x)*t+swing(.3),b=z+(p[2]-z)*t+swing(.3);if(abs(level(a,b)-p[1])<.02&&clear(a,b,.3))pts.push([a,b])}if(pts.length>1&&abs(p[1]-r.y)<.02)trail(pts,1.05,R()<.5?MARK.drag:MARK.crawl,.95)}}

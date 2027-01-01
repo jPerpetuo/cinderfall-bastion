@@ -69,7 +69,7 @@ for(const [name,t] of Object.entries(stock.tex)){t.c=raw('tex/'+name+'.c.webp');
 link('stock','export const stock='+JSON.stringify(stock)+';');
 const assetEnd=modules.length;
 link('packed',read('packed.js'));
-for(const f of ['device','surfaces','hide','atlas','collision','ground','terrain','blood','tether','upheaval','rift','tactics','pointer','touch','settings','lamps','bounce','storm','architecture','foundry','gains','signs','props','heart','passage','organs','loose','dressing','furnish','rooms','smaa','compression','reaper','seer','fiends','arachnid','beasts','weapons','webgpu-visibility','clarity','temporal-gl','prepass','graphics','sound','equipment','stare','quills','breach','effects','breakage','scrap','impact','run','battle','screen','game']){
+for(const f of ['device','surfaces','hide','atlas','collision','ground','terrain','blood','tether','upheaval','rift','tactics','pointer','touch','settings','lamps','bounce','storm','architecture','foundry','gains','signs','props','heart','passage','organs','loose','dressing','masonry','furnish','rooms','smaa','compression','reaper','seer','fiends','arachnid','beasts','weapons','webgpu-visibility','clarity','temporal-gl','prepass','graphics','sound','equipment','stare','quills','breach','effects','breakage','scrap','impact','run','battle','screen','game']){
  if(f==='breakage'){
    if(rapier){
      // The compat package embeds its WASM. Keep both experimental builds

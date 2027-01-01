@@ -20,7 +20,7 @@ if(!pars.includes('roomLight')){
    if(inside<=0.)return vec4(0.,0.,0.,1.);
    vec3 q=(at+n*.55+vec3(${X/2}.,0.,${Z/2}.))/vec3(${X}.,${(Y*DY).toFixed(3)},${Z}.);
    vec4 e=texture(roomLight,q);vec3 way=texture(roomLean,q).xyz;
-   e.rgb=(e.rgb*max(.25,1.+1.15*dot(way,n))+vec3(.010,.011,.012))*roomTint;return e;
+   e.rgb=(e.rgb*max(.25,1.+1.15*dot(way,n))+vec3(.016,.017,.018))*roomTint;return e;
  }
 #endif`;
  T.ShaderChunk.lights_fragment_maps=maps+`

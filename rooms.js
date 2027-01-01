@@ -15,6 +15,7 @@ const NAMES=['yard','store','quarters','hall','nest','cistern','mess'],SIDES=[[1
 import {gore as gore_,drown} from 'blood';
 import {dress} from 'dressing';
 import {furnish} from 'furnish';
+import {builder,forms} from 'masonry';
 export function makeRooms(scene,m,pics,plan){
  const R=rng(4517),pick=a=>a[R()*a.length|0],swing=k=>(R()-.5)*2*k,field=noise3(9127);
  // ---- What things are made of -----------------------------------------------------------------
@@ -25,25 +26,26 @@ export function makeRooms(scene,m,pics,plan){
  photo('wall','concrete_wall_008',{gain:1.25,span:4.6,tint:0xe6ded0,grime:1.05,lift:1.3,under:{name:'damaged_concrete_floor',span:3.6,tint:0xb4aca0,gone:.02,low:.16}});
  photo('peel','plaster',{span:2.6,tint:0xd8c9a6,grime:1.0,lift:1.2,gain:1.15,under:{name:'cracked_concrete_wall',span:3.1,gone:.50,tint:0xd8d0c4}});
  photo('pier','cracked_concrete_wall',{span:3.1,tint:0xd2cabd,grime:1.1,lift:1.35});
- photo('slab','damaged_concrete_floor',{span:3.6,tint:0xe0d6c8,grime:.8,wet:.55,lift:1.2});
- photo('tile','dirty_tiles',{span:2.7,tint:0xe4d8d0,grime:.7,wet:.45,fade:.80,lift:1.15,under:{name:'damaged_concrete_floor',span:3.6,gone:.24,low:0}});
+ photo('slab','damaged_concrete_floor',{span:3.6,tint:0xe0d6c8,grime:.8,wet:.30,lift:1.2});
+ photo('tile','dirty_tiles',{span:2.7,tint:0xe4d8d0,grime:.7,wet:.24,fade:.80,lift:1.15,under:{name:'damaged_concrete_floor',span:3.6,gone:.24,low:0}});
  photo('tileWall','dirty_tiles',{span:2.7,tint:0xf2fff2,grime:.72,fade:.96,lift:1.6,gain:2.5,under:{name:'cracked_concrete_wall',span:3.1,tint:0xd2c6b6,gone:.05,low:.12}});
  photo('ward','plaster',{span:2.6,tint:0xb6cbb4,grime:1.0,lift:1.2,gain:1.2,under:{name:'cracked_concrete_wall',span:3.1,tint:0xbcb4a6,gone:.06,low:0}});
  photo('plate','green_metal_rust',{span:2.3,tint:0xe0e6dc,grime:1.15,fade:.45,lift:1.3});
  photo('sheet','sheet',{span:1.22,tint:0xd4d8d2,grime:1.1,fade:.18,lift:1.0,gain:1.1});
- photo('gridiron','metal_grate_rusty',{span:1.25,tint:0xc8c0b8,grime:.8,wet:.5,fade:.82,lift:1.2});
+ photo('gridiron','metal_grate_rusty',{span:1.25,tint:0xc8c0b8,grime:.8,wet:.28,fade:.82,lift:1.2});
  photo('brick','brick',{span:1.84,tint:0xa89186,grime:1.15,fade:.42,lift:1.35,gain:1.15,under:{name:'broken_brick_wall',span:2.0,tint:0xa8988e,gone:.05,low:.05,gain:1.1}});
  photo('vault','brick',{span:1.84,tint:0x8f8078,grime:1.2,fade:.55,lift:1.3,gain:.95});
- photo('metro','metro',{span:1.2,tint:0xf4f3e8,grime:.55,fade:.40,lift:1.1,gain:2.3,under:{name:'cracked_concrete_wall',span:3.1,tint:0xcabfae,gone:.04,low:.06}});
+ photo('metro','metro',{span:1.2,tint:0xf4f3e8,grime:.55,fade:.40,lift:1.1,gain:1.75,under:{name:'cracked_concrete_wall',span:3.1,tint:0xcabfae,gone:.04,low:.06}});
  photo('cream','plaster',{span:2.6,tint:0xe8dcb8,grime:.85,fade:.2,lift:1.2,gain:1.45,under:{name:'cracked_concrete_wall',span:3.1,tint:0xbcb09c,gone:.05,low:-.05}});
+ photo('ceil','plaster',{span:2.6,tint:0xc6bfae,grime:.75,fade:.55,lift:1.2,gain:1.0});
  photo('oxide','plaster',{span:2.6,tint:0x7f9a86,grime:.9,fade:.0,lift:1.2,gain:.95,under:{name:'cracked_concrete_wall',span:3.1,tint:0xc8bca8,gone:.05,low:.14}});
  // The second lot: walls that were hit, plates that rusted through, and what water does in a cellar.
  photo('rebar','rebar_reinforced_concrete',{span:2.6,tint:0xc8c2ba,grime:.85,fade:.72,lift:1.35,gain:1.45});
  photo('ruin','broken_brick_wall',{span:2.0,tint:0xa8988e,grime:.85,fade:.5,lift:1.25,gain:1.45});
  photo('flake','rusty_metal_04',{span:2.0,tint:0xd0c8c0,grime:.6,fade:.35,lift:1.2,gain:1.4});
- photo('panel','metal_plate_02',{span:2.6,tint:0xc8c2ba,grime:.9,wet:.42,fade:.5,lift:1.2,metal:.6,gain:1.45});
+ photo('panel','metal_plate_02',{span:2.6,tint:0xc8c2ba,grime:.9,wet:.20,fade:.5,lift:1.2,metal:.6,gain:1.45});
  photo('lattice','rusty_metal_grid',{span:2.1,tint:0xc2c8c0,grime:.8,fade:.45,lift:1.3,gain:1.4});
- photo('flag','worn_tile_floor',{span:2.8,tint:0xd6d0c4,grime:.7,wet:.5,fade:.6,lift:1.2});
+ photo('flag','worn_tile_floor',{span:2.8,tint:0xd6d0c4,grime:.7,wet:.26,fade:.6,lift:1.2});
  photo('moss','wet_mossy_concrete_wall',{span:3.4,tint:0xc4c8b8,grime:.7,fade:.4,lift:1.2,gain:1.4});
  photo('shutter','rusted_shutter',{span:1.7,tint:0xc8c0b8,grime:.8,fade:.45,lift:1.2,gain:1.5});
  const stuff={
@@ -58,7 +60,9 @@ export function makeRooms(scene,m,pics,plan){
  const cloth=plain(m,0x3a332a,.94,{bump:.0035,scale:2.2,name:'Cloth'}),copper=plain(m,0x7a3f22,.42,{metal:.8,name:'Copper'}),pit=new T.MeshBasicMaterial({color:0x010101});
  const flesh=fleshMaterial(m,true),hung_=fleshMaterial(m),marks=markMaterial(pics),shade=shadeMaterial(),cast=castings(m),glass=new T.MeshBasicMaterial({color:0xffffff});
  drown(marks);
- const loose={pipe:pipeSkin,rubber,vinyl,cloth,copper,flesh};
+ // The same brick, wrapped round a vault instead of laid flat on it.
+ const vaulted=surface(m,pics,'brick',{tint:0x94857b,grime:1.1,fade:.5,lift:1.4,gain:1.05});
+ const loose={pipe:pipeSkin,rubber,vinyl,cloth,copper,flesh,vaulted},shapes=plan.made?forms():{};
 
  // ---- Pieces made here: a chair of bent tube, a mess table, a mattress, a pot, a tray --------------
  const iron=plain(m,0x767b74,.46,{metal:.55,bump:.0012,name:'Enamel',paint:true}),own_={};
@@ -101,7 +105,7 @@ export function makeRooms(scene,m,pics,plan){
  const called=k=>plan.made?plan.rooms.get(+k).theme+' '+k:NAMES[k];
  let gore=0;
  const box=(id,x,y,z,w,h,d,{ry=0,rx=0,rz=0,k=1,g=gore}={})=>add('box',id,lay(x,y,z,rx,ry,rz,w,h,d),pics_[id]?[k,base,g]:[k,k,k]);
- const pics_=Object.fromEntries(['wall','peel','pier','slab','tile','tileWall','ward','plate','sheet','gridiron','brick','vault','metro','cream','oxide','rebar','ruin','flake','panel','lattice','flag','moss','shutter'].map(k=>[k,1]));
+ const pics_=Object.fromEntries(['wall','peel','pier','slab','tile','tileWall','ward','plate','sheet','gridiron','brick','vault','metro','cream','ceil','oxide','rebar','ruin','flake','panel','lattice','flag','moss','shutter'].map(k=>[k,1]));
  const prop=(name,x,y,z,ry=0,s=1,{rx=0,rz=0,k=.82+.3*R(),g=gore*.8}={})=>add('prop',name,lay(x,y,z,rx,ry,rz,s,s,s),[k,base,g]);
  // The same piece lying on its side: `y` is what it lies on, and its lowest corner is brought down to it.
  const low=new V(),laid=(name,x,y,z,ry,s,o={})=>{const g=get(name).geometry.attributes.position,m=lay(0,0,0,o.rx||0,ry,o.rz||0,s,s,s);let h=1e9;for(let i=0;i<g.count;i+=2){low.fromBufferAttribute(g,i).applyMatrix4(m);if(low.y<h)h=low.y}prop(name,x,y-h-.004,z,ry,s,o)};
@@ -212,21 +216,21 @@ export function makeRooms(scene,m,pics,plan){
    return i
  }
  // `off` is how far the wall already stands out where the lamp goes: a pilaster, a pier.
- function mounted(s,u,v,{off=0,...o}={}){
-   if(warping&&!hold){const [x,z]=s.at(u,0);return rigid(x,z,()=>mounted(s,u,v,{off,...o}))}
-   const [x,z]=s.at(u,.19+off),i=lamp({x:x+sin(s.yaw)*.12,y:v+plan.rooms.get(own).y,z:z+cos(s.yaw)*.12,power:120,reach:13,tone:'ffbf80',...o}),y=v+plan.rooms.get(own).y;
+ function mounted(s,u,v,{off=0,lead=.12,...o}={}){
+   if(warping&&!hold){const [x,z]=s.at(u,0);return rigid(x,z,()=>mounted(s,u,v,{off,lead,...o}))}
+   const [x,z]=s.at(u,.19+off),i=lamp({x:x+sin(s.yaw)*lead,y:v+plan.rooms.get(own).y,z:z+cos(s.yaw)*lead,power:120,reach:13,tone:'ffbf80',...o}),y=v+plan.rooms.get(own).y;
    const [a,b]=s.at(u,.05+off);box('dark',a,y,b,s.dx?.10:.30,.46,s.dx?.30:.10);prop('sconce',x,y-.19,z,s.yaw,1,{k:.9,g:0});lit(i,'bulb','g',lay(x,y+.02,z,0,0,0,.055,.085,.055));return i
  }
 
  // The bare room: two bands of wall, floor, ceiling, a dirty foot, and a frame round every opening.
  function shell(r,{low,high=low,split=3,ground='slab',top='slab',foot='dark',every=4,post='dark',band='steel',floor:laidFloor=true}){
    const drawn_=[],faces=[],R_=plan.rooms.get(r.k);walls(r,s=>drawn_.push(s));
-   const end=k=>k===1?.3:k?-.02:0;
+   const end=(u,half)=>abs(abs(u)-half)<.01?Math.sign(u)*.3:0;
    real(()=>walls(R_,s=>{
      // One skin below and one above for the whole room. `was_` is the same wall as it was drawn.
      const was_=drawn_[faces.length];faces.push(s);s.posts=[];
-     s.runs.forEach(([a0,b0,ka,kb],i)=>{
-       const a=a0-end(ka),b=b0+end(kb),c=(a+b)/2,w=b-a;
+     s.runs.forEach(([a0,b0],i)=>{
+       const a=a0+end(a0,s.half),b=b0+end(b0,s.half),c=(a+b)/2,w=b-a;
        if(low===high)s.on(low,c,r.head/2-.1,w,r.head+.2,.6,-.3,{k:.9+.1*R()});
        else{s.on(low,c,split/2-.1,w,split+.2,.6,-.3,{k:.92+.12*R()});s.on(high,c,(split+r.head)/2,w,r.head-split,.6,-.3,{k:.86+.12*R()})}
        s.on(foot,c,.13,w,.26,.07,.035,{k:.7});if(band){s.on(band,c,split,w,.16,.10,.04,{k:.62});s.on('dark',c,split-.11,w,.05,.13,.05)}
@@ -234,9 +238,7 @@ export function makeRooms(scene,m,pics,plan){
        const [p0,q0]=was_.runs[i],n=max(1,round((q0-p0)/every)),list=[];
        for(let j=0;j<=n;j++){const u=p0+(q0-p0)*j/n,[x,z]=was_.at(u,0),[p,q]=slide(r.k,x,z);list.push(j===0?a0:j===n?b0:s.dx?z+q-R_.z:x+p-R_.x)}
        for(let j=1;j<list.length;j++){const gap=list[j]-list[j-1],m=every<40?round(gap/every):1;if(m>1){list.splice(j,0,...Array.from({length:m-1},(_,k)=>list[j-1]+gap*(k+1)/m));j+=m-1}}
-       s.posts.push(list);list.forEach((u,j)=>{if(!(j===0&&ka||j===list.length-1&&kb)&&w>2.2)column(s,R_,u+(j===0?.2:j===list.length-1?-.2:0),post,r.head,.75+.3*R())});
-       // Angle iron where a block of masonry turns its corner, and a second one as high as a cart.
-       for(const [u,k] of [[a0,ka],[b0,kb]])if(k<0){const q=u===a0?1:-1;s.on('dark',u+q*.09,r.head/2,.22,r.head,.05,.012,{k:.9});s.on('rust',u+q*.13,.72,.30,1.44,.05,.04,{k:.8});for(const v of [.2,.72,1.24])s.on('trim',u+q*.16,v,.06,.06,.04,.075,{k:.5})}
+       s.posts.push(list);list.forEach((u,j)=>{if(abs(abs(u)-s.half)>.4&&w>2.2)column(s,R_,u+(j===0?.2:j===list.length-1?-.2:0),post,r.head,.75+.3*R())})
      });
      for(const {d,a,b} of s.cuts){
        const t=(d.tops?d.tops[d.a===r.k?0:1]:d.top)-r.y,sill=(d.a===r.k?d.la:d.lb)-r.y+(!d.tops&&d.ramp&&d.a===r.k?d.lb-d.la:0),c=(a+b)/2,w=b-a;
@@ -246,8 +248,8 @@ export function makeRooms(scene,m,pics,plan){
        for(const [u,m] of [[a,-1],[b,1]]){s.on('dark',u+m*.17,t/2+sill/2,.34,t-sill,.42,.12);s.on('rust',u+m*.05,t/2+sill/2,.08,t-sill,.5,.12,{k:.7});for(let v=sill+.5;v<t;v+=1.1)s.on('trim',u+m*.2,v,.09,.09,.05,.35,{k:.5})}
        s.on('dark',c,t+.2,w+.68,.42,.46,.12);s.on('rust',c,t+.02,w+.1,.07,.54,.12,{k:.7});s.on('steel',c,t+.52,w*.7,.16,.3,.1,{k:.6})
      }
+     if(faces.length===4){if(laidFloor)box(ground,R_.x,r.y-.2,R_.z,2*R_.hx+.6,.4,2*R_.hz+.6);box(top,R_.x,r.y+r.head+.2,R_.z,2*R_.hx+.6,.4,2*R_.hz+.6,{k:.55});strips(R_,faces)}
    }));
-   real(()=>{if(laidFloor)box(ground,R_.x,r.y-.2,R_.z,2*R_.hx+.6,.4,2*R_.hz+.6);box(top,R_.x,r.y+r.head+.2,R_.z,2*R_.hx+.6,.4,2*R_.hz+.6,{k:.55});strips(R_,faces)});
    drawn_.now=faces;return drawn_
  }
  // The passage through the wall and the ramp that climbs to it. A steel lining runs from one room to the other,
@@ -610,7 +612,7 @@ export function makeRooms(scene,m,pics,plan){
 
  const flow={value:0},fires=[];
  const lent={plan,R,swing,room,walls,box,prop,laid,free,mark,blob,cyl,geo,tube,lamp,lit,lay,add,meat,strap,pipe,sag,torn,rubble,cases,trail,solids,fires,rigid,row,real,hung},hangings=dress(lent);
- if(plan.made)furnish({...lent,...hangings,shell,sheet,field,mounted,beam,engine,partition,crates,drums,shelves,brittle,bag,lump,V,T});gore=0;warping=false;
+ if(plan.made)furnish({...lent,...hangings,...builder({...lent,box,field,beam,strips,MARK,base:()=>base,own:()=>own}),sheet,field,mounted,beam,engine,partition,crates,drums,shelves,brittle,bag,lump,V,T});gore=0;warping=false;
  // ---- What a rift does to the wall it opens in ----------------------------------------------------
  const patches=new Map();
  for(const k of plan.made?plan.islands.map(o=>o.ids[o.ids.length-1]):[STORE,QUARTERS,HALL,NEST,CISTERN,MESS]){
@@ -647,6 +649,7 @@ export function makeRooms(scene,m,pics,plan){
    const [kk,kind,id,on]=key.split('|'),k=+kk,before=groups.get(k).children.length;
    if(kind==='box')place(k,id,cube,mats[id],list,{mass:id==='deck'?'deck':'lip',cast:id!=='deck'});
    else if(kind==='prop')place(k,id,get(id).geometry,skinOf(id),list,{mass:'plain',cast:true});
+   else if(kind==='form'){const [shape,mat]=id.split('@');place(k,shape+' '+mat,shapes[shape],mats[mat],list,{mass:'plain',cast:shape!=='wave'&&shape!=='cap'})}
    else if(kind==='rod')place(k,'rod '+id,rod,mats[id],list,{mass:id==='brass'?'plain':'plain',cast:false,tinted:id!=='brass'});
    else if(kind==='blob')place(k,'contact',plane,shade.blob,list,{receive:false,order:1,tinted:false});
    else if(kind==='edge')place(k,'corners',plane,shade.edge,list,{receive:false,order:1,tinted:false});
