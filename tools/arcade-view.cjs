@@ -11,7 +11,7 @@ const hook=`{
  ${makeRobot.toString()}
  opts.preset='low';{const q=document.getElementById('preset');q.value='low';for(const k of ['input','change'])q.dispatchEvent(new Event(k,{bubbles:true}))}
  // A refused call names every program that did not link: that is the usual reason.
- const sound=where=>{const gl=r.getContext(),e=gl.getError()||refused;if(e)throw Error('WebGL '+e+' '+where+' '+r.info.programs.filter(p=>!gl.getProgramParameter(p.program,gl.LINK_STATUS)).map(p=>p.name+': '+(gl.getProgramInfoLog(p.program)||'').slice(0,160)).slice(0,3).join(' | '))};
+ const sound=where=>{const gl=r.getContext(),last=gl.getError(),e=refused||last;if(e)throw Error('WebGL '+e+' '+where+' '+r.info.programs.filter(p=>!gl.getProgramParameter(p.program,gl.LINK_STATUS)).map(p=>p.name+': '+(gl.getProgramInfoLog(p.program)||'').slice(0,160)).slice(0,3).join(' | '))};
  // And the first shape that was refused, with the textures of its own target it was reading, if any.
  let refused='';{const gl=r.getContext(),put=r.renderBufferDirect;r.renderBufferDirect=function(cam,scene,geo,mat,o,part){
    put.call(this,cam,scene,geo,mat,o,part);if(refused)return;const e=gl.getError();if(!e)return;
