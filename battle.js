@@ -857,7 +857,8 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end,level){
       // A drop of a few centimetres off the foot of a ramp is no fall.
       const aloft=e.vy&&pos.y-floor(pos.x,pos.z,pos.y)>.6;
       e.pathing=flying?!e.clear||e.low>0:!aloft&&(!e.clear||d>5&&!sight(pos,s.p,s.lock,.38,.38));
-      if(e.pathing)route(pos,s.p,e.waypoint,e.wary>0)
+      if(e.detour>0&&!flying&&!aloft)e.pathing=true;
+      if(e.pathing)route(pos,s.p,e.waypoint,e.wary>0||e.detour>0)
    }
    let heading=e.pathing?Math.atan2(e.waypoint.x-pos.x,e.waypoint.z-pos.z):angle;
    if(!e.action&&e.delay<=0&&e.stun<=0&&e.clear&&(flying||!e.vy)&&d<(flying||boss?43:20)){
@@ -876,8 +877,8 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end,level){
    if(e.stun<=0)rig.root.rotation.y+=turn;
    const a=e.attack,act=e.action;
    let sp=(e.hound?7.83:e.weaver?3.84:flying?4.72:boss?WARDEN.pace[+!!e.enraged]:4.96+s.stage*.26)*[.89,1,1.1][skill];
-   let toward=(flying||e.weaver)&&e.clear?T.MathUtils.clamp((d-13)*.23,-.9,1):e.pathing?1:T.MathUtils.clamp((d-(boss?3.4:2.15*(.3+.7*e.size)))*1.64,-.38,1);
-   let side=flying?(e.pathing?.10:.76)*e.side:e.weaver&&e.clear?.44*e.side:e.pathing?0:d>6?.22*sin(s.t*1.3+e.seed):0;
+   let toward=e.detour>0&&e.pathing?1:(flying||e.weaver)&&e.clear?T.MathUtils.clamp((d-13)*.23,-.9,1):e.pathing?1:T.MathUtils.clamp((d-(boss?3.4:2.15*(.3+.7*e.size)))*1.64,-.38,1);
+   let side=e.detour>0?0:flying?(e.pathing?.10:.76)*e.side:e.weaver&&e.clear?.44*e.side:e.pathing?0:d>6?.22*sin(s.t*1.3+e.seed):0;
    if(e.weaver&&!e.pathing){
      // She moves in rushes and freezes between them, sometimes changing side.
      const beat=(s.t*.95+e.seed)%1.55,rush=.10+1.34*min(1,min(beat,1.02-beat)*11);
@@ -937,7 +938,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end,level){
    e.speed=min(1.18,walked/dt/sp);
    // Caught on a corner: for a while it follows the middle of the way instead of the short line.
    // It jumps only if that does not help. A jump at the first brush threw it back up on the gallery.
-   e.held=!a&&e.pathing&&e.stun<=0&&toward>.2&&e.speed<.3?(e.held||0)+dt:0;e.hop=e.held>.5&&e.wary>0;if(e.held>.5){e.wary=1.6;e.held=0;e.nav=0}e.wary=max(0,(e.wary||0)-dt);
+   e.held=!a&&e.pathing&&e.stun<=0&&toward>.2&&e.speed<.3?(e.held||0)+dt:0;e.hop=e.held>.5&&e.wary>0;if(e.held>.5){e.wary=1.6;e.held=0;e.nav=0}e.wary=max(0,(e.wary||0)-dt);e.detour=max(0,(e.detour||0)-dt);
    if(flying){
      // Low while it has to fit under a doorway: as high as the lintel ahead allows, over the higher
      // of the two floors.
@@ -950,6 +951,8 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end,level){
    }else if(!leap){
      if(!a&&!underpass(pos.x,pos.z)&&e.jump<=0&&d>1.45&&!e.vy&&e.stun<=0&&(e.speed<.26&&toward>.5&&(!e.pathing||e.hop)||Y>1.8&&d<6)){
        e.jump=1.48;
+       // It saw the player over something low, jumped at it and came down where it was: then it walks around.
+       if(!e.pathing){if(e.tried&&s.t-e.tried.t<5&&hypot(pos.x-e.tried.x,pos.z-e.tried.z)<1.6){e.detour=3;e.nav=0}e.tried={x:pos.x,z:pos.z,t:s.t}}
        if(e.weaver)e.spring=.17;else e.vy=16.84
      }
      // Eight legs fold before they throw her up.
