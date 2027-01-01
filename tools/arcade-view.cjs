@@ -11,7 +11,15 @@ const hook=`{
  ${makeRobot.toString()}
  opts.preset='low';{const q=document.getElementById('preset');q.value='low';for(const k of ['input','change'])q.dispatchEvent(new Event(k,{bubbles:true}))}
  // A refused call names every program that did not link: that is the usual reason.
- const sound=where=>{const gl=r.getContext(),e=gl.getError();if(e)throw Error('WebGL '+e+' '+where+' '+r.info.programs.filter(p=>!gl.getProgramParameter(p.program,gl.LINK_STATUS)).map(p=>p.name+': '+(gl.getProgramInfoLog(p.program)||'').slice(0,160)).slice(0,3).join(' | '))};
+ const sound=where=>{const gl=r.getContext(),e=gl.getError()||refused;if(e)throw Error('WebGL '+e+' '+where+' '+r.info.programs.filter(p=>!gl.getProgramParameter(p.program,gl.LINK_STATUS)).map(p=>p.name+': '+(gl.getProgramInfoLog(p.program)||'').slice(0,160)).slice(0,3).join(' | '))};
+ // And the first shape that was refused, with the textures of its own target it was reading, if any.
+ let refused='';{const gl=r.getContext(),put=r.renderBufferDirect;r.renderBufferDirect=function(cam,scene,geo,mat,o,part){
+   put.call(this,cam,scene,geo,mat,o,part);if(refused)return;const e=gl.getError();if(!e)return;
+   const to=r.getRenderTarget(),own=to?[to.texture,...(to.textures||[]),to.depthTexture].filter(Boolean):[],hit=[];
+   const look=(list,from)=>{for(const k in list||{}){const v=list[k]?.isTexture?list[k]:list[k]?.value;for(const t of Array.isArray(v)?v:[v])if(t?.isTexture&&own.includes(t))hit.push(from+k)}};
+   look(mat.uniforms,'');look(r.properties.get(mat).uniforms,'built ');look(mat,'material ');
+   refused=e+' at "'+(o.name||o.parent?.name||o.type)+'" / '+(mat.name||mat.type)+' into '+(to?(to.texture.name||to.constructor.name)+' '+to.width+'x'+to.height:'the screen')+', reads '+(hit.join(', ')||'none of it')
+ }}
  const robot=makeRobot({game,plan,B:__bundle,V}),draw=n=>{for(let i=0;i<n;i++)loop(prev+16.67);sound('in the picture')};
  window.view={
   title(){draw(1);return state},
@@ -52,6 +60,8 @@ async function main(){
     const send=(method,params={})=>new Promise(ok=>{wait.set(++id,ok);socket.send(JSON.stringify({id,method,params}))});
     const ask=async expression=>{const {result,error}=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(error||result.exceptionDetails)throw Error(error?.message||result.exceptionDetails.exception?.description);return result.result.value};
     await send('Runtime.enable');await send('Log.enable');await send('Page.enable');await send('Emulation.setDeviceMetricsOverride',{width:480,height:270,deviceScaleFactor:1,mobile:false});
+    // Without WebGPU and under the name of a software renderer: the paths the game takes on the weakest machines.
+    if(process.argv.includes('--plain'))await send('Page.addScriptToEvaluateOnNewDocument',{source:"Object.defineProperty(Navigator.prototype,'gpu',{get:()=>undefined});const ask=WebGL2RenderingContext.prototype.getParameter;WebGL2RenderingContext.prototype.getParameter=function(k){return k===37446?'SwiftShader':ask.call(this,k)}"});
     await send('Page.navigate',{url:pathToFileURL(file).href+(map?'#'+map:'')});
     while(!await ask("typeof view==='object'")){if(errors.length)throw Error('It never opened');await new Promise(ok=>setTimeout(ok,500))}
     const say=async(name,call)=>console.log(String(((Date.now()-from)/1000).toFixed(0)).padStart(4)+' s',name,await ask(call));
