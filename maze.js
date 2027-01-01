@@ -135,6 +135,9 @@ function grow(R,{wide,deep},count,temper,taken){
 // ---- The yard --------------------------------------------------------------------------------------------
 // Nothing leads out of it any more. Its doorways are still there, and every one of them is shut.
 const SEALS=[[-1,-3.1,3.1,0,6.5],[1,-3.1,3.1,0,6.5],[-1,-19,-13,2*UP,7.7],[1,14.2,19,2*UP,7.9],[-1,14.2,19,2*UP,7.9]].map(([s,z0,z1,y,top])=>({a:YARD,b:-1,x0:min(s*30,s*36),x1:max(s*30,s*36),z0,z1,x:s*33,z:(z0+z1)/2,la:y,lb:y,top,across:true,shut:true}));
+// The largest of them, in the west wall, lifts once the last of its guards is dead. Whoever walks out there has
+// finished the run. A step behind the shutter the world ends.
+const LEAVE={...SEALS[0],x0:-33.6,x1:-30.1,shut:true};
 const GROUND=[
  ...[-1,1].flatMap(s=>[-1,1].flatMap(t=>[[s*10,t*10,2.15,1.77,2.45,'gear'],[s*18,t*22,1.78,2.29,3.35,'gear']])),
  [-3.8,13.4,1.6,.34,.86,'barrier'],[4.2,-13.2,1.6,.34,.86,'barrier'],[-13.6,18.4,.34,1.6,.86,'barrier'],[13.8,-18.0,.34,1.6,.86,'barrier'],
@@ -159,7 +162,7 @@ export function draw(seed){
    for(const t of [-1,1]){strip(min(t*4,t*20),max(t*4,t*20),2*UP);strip(min(t*20,t*30),max(t*20,t*30),(x,z)=>(30-abs(z))*.42);
      edge(min(t*4,t*12.6),max(t*4,t*12.6));edge(min(t*19.4,t*33),max(t*19.4,t*33));paint(min(s*21,s*30),max(s*21,s*30),min(t*3,t*4),max(t*3,t*4),WALL)}
  }
- for(const d of SEALS){box(sign(d.x)*30.1,sign(d.x)*36,d.z0-.2,d.z1+.2,-4,40,'wall')}
+ for(const d of SEALS){box(d===SEALS[0]?-33.6:sign(d.x)*30.1,sign(d.x)*36,d.z0-.2,d.z1+.2,-4,40,'wall')}
  for(const [x,z,w,d,top,type] of GROUND)stand(YARD,{x,z,w,d,top,type},0,0);
 
  // ---- The islands -----------------------------------------------------------------------------------------
@@ -209,7 +212,7 @@ export function draw(seed){
  // ---- The plan --------------------------------------------------------------------------------------------
  const ENDS=new Map([[YARD,{start:{k:YARD,x:0,z:21.5,y:0,yaw:0},heart:{k:YARD,x:0,z:-29.6,y:0,yaw:0}}]]);for(const o of islands){ENDS.set(o.ids[0],o);ENDS.set(o.ids[o.ids.length-1],{...o,start:ENDS.get(o.ids[o.ids.length-1])?.start})}
  halls=doors;
- const plan={made:true,seed,rooms,doors,seals:SEALS,boxes,islands,links:[],h,solids,home:islands[0].ids[0],lair:YARD,order:[],face:0,live:new Set(),open:null,stages:[],stage:0,lumps:[],relief:[],lamps:[],R};
+ const plan={made:true,seed,rooms,doors,seals:SEALS,way:LEAVE,boxes,islands,links:[],h,solids,home:islands[0].ids[0],lair:YARD,order:[],face:0,live:new Set(),open:null,stages:[],stage:0,lumps:[],relief:[],lamps:[],R};
  function walkable(from){
    const o=new Uint8Array(W*H);let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(const k of plan.live){const r=rooms.get(k);x0=min(x0,r.x-r.hx);x1=max(x1,r.x+r.hx);z0=min(z0,r.z-r.hz);z1=max(z1,r.z+r.hz)}
    for(let z=max(1,floor(z0+H/2));z<min(H-1,z1+H/2);z++)for(let x=max(1,floor(x0+W/2));x<min(W-1,x1+W/2);x++){const y=h[at(x,z)];if(y===WALL)continue;let ok=1;for(let j=-1;j<2&&ok;j++)for(let i=-1;i<2;i++)if(h[at(x+i,z+j)]>y+STEP*1.5){ok=0;break}o[at(x,z)]=ok}
@@ -226,7 +229,7 @@ export function draw(seed){
  plan.arrive=k=>ENDS.get(k).start;plan.alcove=k=>ENDS.get(k).heart;
  plan.turn=n=>{
    for(const s of solids)if(s.gone){s.gone=false;under(s,i=>{h[i]=s.hi})}
-   const set=plan.stages[n];plan.live=new Set(set);plan.stage=n;for(const d of doors)d.shut=plan.closed(d,n);
+   const set=plan.stages[n];plan.live=new Set(set);plan.stage=n;for(const d of doors)d.shut=plan.closed(d,n);LEAVE.shut=true;
    plan.links=doors.filter(d=>!d.shut).map(d=>[d.a,d.b]);plan.home=set[0];plan.order=[set[set.length-1]];
    const s=plan.arrive(plan.home),e=plan.alcove(plan.order[0]);plan.start={x:s.x,z:s.z,y:s.y};plan.face=s.yaw;
    plan.reach=walkable(plan.start);plan.open=Uint8Array.from(plan.reach,v=>v>=0?1:0);

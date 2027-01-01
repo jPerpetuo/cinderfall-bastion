@@ -274,10 +274,10 @@ export function makeRooms(scene,m,pics,plan){
  function gate(d,n,forever=false){
    const h=d.top-d.lb,along=d.across?(d.z0+d.z1)/2:(d.x0+d.x1)/2,wide=(d.across?d.z1-d.z0:d.x1-d.x0);
    for(const k of [d.a,d.b]){
-     if(k<0)continue;const other=k===d.a?d.b:d.a,o=plan.rooms.get(k),y=k===d.a&&!d.ramp?d.la:d.lb;own=k;base=y/8;tag=forever?'':'g'+n;
+     if(k<0)continue;const other=k===d.a?d.b:d.a,o=plan.rooms.get(k),y=k===d.a&&!d.ramp?d.la:d.lb;own=k;base=y/8;tag=forever?'':'g'+n;const leaf=forever&&!n?'e':tag;
      const out=d.across?(k===YARD?-Math.sign(d.x):Math.sign(d.x)):Math.sign(o.z-d.z),face=d.across?Math.sign(d.x)*(k===YARD?30.35:35.5):d.z+out*(abs(d.z1-d.z0)/2-.42);
      const at=(id,u,v,w,t,deep,off=0,q={})=>{const a=q.roll||0,rest={k:q.k,g:q.g??0};if(d.across)box(id,face+out*off,y+v,along+u,deep,t,w,{...rest,rx:-a*out,rz:-(q.lean||0)*out});else box(id,along+u,y+v,face+out*off,w,t,deep,{...rest,rz:a*out,rx:(q.lean||0)*out})};
-     at('black',0,h/2-.1,wide+.5,h+.5,.1,-.3);if(k===YARD&&d.across){for(const s of [-1,1]){at('dark',s*(wide/2+1.2),h/2+.35,2.5,h+1.7,.16,-.42,{k:.55});at('rust',s*(wide/2+.10),h/2+.3,.16,h+1.2,.22,-.30,{k:.6})}at('dark',0,h+.62,wide+3.4,1.4,.16,-.42,{k:.5})}at('dark',0,-.09,wide+.3,.2,.62,-.02,{k:.6});
+     tag=leaf;at('black',0,h/2-.1,wide+.5,h+.5,.1,-.3);if(!leaf||leaf==='e')tag='';if(k===YARD&&d.across){for(const s of [-1,1]){at('dark',s*(wide/2+1.2),h/2+.35,2.5,h+1.7,.16,-.42,{k:.55});at('rust',s*(wide/2+.10),h/2+.3,.16,h+1.2,.22,-.30,{k:.6})}at('dark',0,h+.62,wide+3.4,1.4,.16,-.42,{k:.5})}at('dark',0,-.09,wide+.3,.2,.62,-.02,{k:.6});tag=leaf;
      if(n%2){
        for(const s of [-1,1]){const w=wide/2-.06,u=s*(wide/4+.01),a=s*.012;at(n%4===1?'plate':'flake',u,h/2,w,h-.08,.16,0,{roll:a,k:.8+.2*R(),g:.12});for(const v of [.16,.5,.84])at('dark',u,h*v,w-.1,.24,.30,.02,{roll:a});for(const e of [-1,1])at('rust',u+e*(w/2-.12),h/2,.20,h-.2,.27,.02,{roll:a,k:.8});
          for(let i=0;i<7;i++)for(const e of [-1,1])at('trim',u+e*(w/2-.12),.3+i*(h-.6)/6,.07,.07,.06,.17,{k:.6})}
@@ -292,6 +292,26 @@ export function makeRooms(scene,m,pics,plan){
    }
    tag=''
  }
+ // What lies behind the shutter of the west wall: a few steps of passage, and the first light of a morning.
+ const exit={k:0,leaf:[],hall:[],lamp:-1};
+ function outside(){
+   const d=plan.way,x1=-30.2,x0=-35.9,c=(x0+x1)/2,l=x1-x0,h=d.top;own=YARD;base=0;tag='t';
+   for(const s of [-1,1]){box('wall',c,h/2,s*3.35,l,h+.4,.5,{k:.8});for(const x of [-31.2,-33.1,-35])box('dark',x,h/2,s*3.0,.26,h,.24,{k:.8});box('steel',c,.9,s*2.96,l,.10,.14,{k:.7})}
+   box('slab',c,h+.2,0,l,.4,7,{k:.6});for(const x of [-31.2,-33.1,-35])box('dark',x,h-.10,0,.26,.24,6.2,{k:.8});box('panel',c,-.05,0,l,.14,6.6,{k:.8});rubble(-33,1.2,.02,16,1.2);tag='';
+   exit.lamp=lamp({x:-33.6,y:3.4,z:0,power:.001,reach:36,tone:'dfe8ff',cone:0});
+   const sky=new T.Mesh(new T.PlaneGeometry(6.6,h+.2),new T.ShaderMaterial({name:'Morning',uniforms:{grimeField:{value:m.field},flow:{value:0}},vertexShader:'varying vec2 q;void main(){q=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+     fragmentShader:`varying vec2 q;uniform sampler2D grimeField;uniform float flow;void main(){
+      float a=texture2D(grimeField,q*vec2(.35,.5)+vec2(flow*.006,0.)).r,b=texture2D(grimeField,q*vec2(.9,1.3)-vec2(flow*.011,flow*.004)).g,low=exp(-q.y*2.6);
+      gl_FragColor=vec4(mix(vec3(.62,.80,1.12),vec3(2.5,2.05,1.55),low)*(.75+.7*a*b)*1.25,1.);}`}));
+   sky.name='Rooms / morning';sky.rotation.y=PI/2;sky.position.set(x0,h/2,0);sky.visible=false;sky.userData.flow=sky.material.uniforms.flow;exit.sky=sky;groups_later.push(sky)
+ }
+ const groups_later=[];
+ // From shut to open. The slats fold up under the lintel.
+ exit.set=k=>{
+   if(k===exit.k&&exit.ready)return;exit.ready=true;exit.k=k;const h=plan.way.top,s=max(.05,1-k);
+   for(const o of exit.leaf){o.visible=k<.02||!/ black$/.test(o.name);o.matrix.makeScale(1,s,1).setPosition(0,h*(1-s),0);o.matrixWorldNeedsUpdate=true}
+   for(const o of exit.hall)o.visible=k>0
+ };
  const trail=(points,wide,id=MARK.drag,power=.9)=>{if(warping){const p=points.map(([x,z])=>{const [a,,b]=moved([x,here().y,z]);return [a,b]});return real(()=>trail(p,wide,id,power))}for(let i=1;i<points.length;i++){const [a,b]=points[i-1],[c,d]=points[i],l=hypot(c-a,d-b);mark(id,(a+c)/2,plan.rooms.get(own).y+.003,(b+d)/2,'up',wide*(.85+.3*R()),l*1.22,atan2(-(c-a),-(d-b)),power*(.8+.2*R()))}};
  // A pile of crates that fills the footprint of its solid, some of them open, none quite straight.
  function crates(s,{size=1.22,open=.16,g=0}={}){
@@ -606,7 +626,7 @@ export function makeRooms(scene,m,pics,plan){
  if(!plan.made)for(const make of [store,quarters,hall,nest,cistern,mess])make();
  // The two walls of a yard corner do not quite meet.
  own=YARD;base=0;gore=0;for(const s of [-1,1])for(const t of [-1,1])box('dark',s*29.7,6.5,t*33.25,1.6,15,.9,{k:.5});
- warping=false;if(plan.made)plan.seals.forEach((d,i)=>gate(d,i,true));
+ warping=false;if(plan.made){plan.seals.forEach((d,i)=>gate(d,i,true));outside()}
  else plan.doors.forEach((d,i)=>gate(d,i));
  if(!plan.made)for(const d of plan.doors){room(d.a===YARD?d.b:d.a);real(()=>way(d))}
 
@@ -656,7 +676,7 @@ export function makeRooms(scene,m,pics,plan){
    else if(kind==='mark')place(k,'marks',plane,marks,list,{order:2});
    else if(kind==='pit')place(k,'openings',plane,pit,list,{receive:false,tinted:false});
    else if(kind==='meat'){if(!pieceMeat.has(id))pieceMeat.set(id,carrion(blight[id][0]));place(k,id,pieceMeat.get(id),hung_,list,{tinted:false})}
-   if(on)for(const mesh of groups.get(k).children.slice(before))leaves.push([plan.doors[+on.slice(1)],mesh])
+   if(on)for(const mesh of groups.get(k).children.slice(before))if(on==='e')exit.leaf.push(mesh);else if(on==='t')exit.hall.push(mesh);else leaves.push([plan.doors[+on.slice(1)],mesh])
  }
  for(const [key,list] of geos){
    const [k,id]=key.split('|'),mesh=new T.Mesh(weld(list),loose[id]);mesh.name='Rooms / '+called(k)+' / '+id;mesh.userData.staticBatch=true;if(id!=='flesh'&&loose[id].side===T.FrontSide)mesh.userData.mass='plain';
@@ -670,6 +690,8 @@ export function makeRooms(scene,m,pics,plan){
  const glows=[],sets=new Map();
  for(const [i,k,kind,id,matrix] of fixtures){const key=k+'|'+kind+'|'+id;if(!sets.has(key))sets.set(key,[]);sets.get(key).push([matrix,[1,1,1],i])}
  for(const [key,list] of sets){const [k,kind,id]=key.split('|'),mesh=kind==='bulb'?place(+k,'bulbs',bulb,glass,list,{receive:false}):place(+k,'tubes',get(id).geometry,skinOf(id),list,{mass:'plain'});glows.push({k:+k,mesh,ids:list.map(a=>a[2])})}
+
+ for(const o of groups_later){groups.get(YARD).add(o);exit.hall.push(o)}if(exit.lamp>=0)exit.set(0);
 
  // ---- Water -------------------------------------------------------------------------------------
  {const pools=[];if(plan.made){for(const r of plan.rooms.values())for(const a of r.water||[])pools.push([r.k,a.x0,a.x1,a.z0,a.z1,a.y])}
@@ -748,7 +770,7 @@ export function makeRooms(scene,m,pics,plan){
  let route=null,sick=-1;
  function lead(points,k){route=points;sick=k}
  function update(practical,cam,dt=0){
-   reveal(cam);flow.value+=dt;
+   reveal(cam);flow.value+=dt;if(exit.sky){exit.sky.userData.flow.value=flow.value;practical[exit.lamp].power=max(.001,680*exit.k**1.4)}
    for(const l of practical){
      let want=0;if(route)for(const [x,z] of route)if(hypot(l.p.x-x,l.p.z-z)<(l.cone?6.5:8.5)){want=1;break}
      l.alarm+=((l.cone?0:want)-l.alarm)*min(1,dt*1.1)
@@ -757,5 +779,5 @@ export function makeRooms(scene,m,pics,plan){
    for(const [k,mesh] of patches){const u=mesh.userData;u.grown+=((k===sick?1:0)-u.grown)*min(1,dt*(k===sick?.8:.35));mesh.visible=u.grown>.02;if(mesh.visible)mesh.position.copy(u.out).multiplyScalar(-.75*(1-u.grown)).add(ahead.set(0,-.35*(1-u.grown),0))}
  }
  loose_.gate(k=>shown.has(k));
- return {update,lead,shown,sees,get mark(){return stamp_+fallen*2**20},yard,groups,patches,loose:loose_,cost,only(k,stage=null){solo=k;later=stage;reveal(null)}}
+ return {update,lead,shown,sees,exit,get mark(){return stamp_+fallen*2**20+exit.k},yard,groups,patches,loose:loose_,cost,only(k,stage=null){solo=k;later=stage;reveal(null)}}
 }

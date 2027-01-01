@@ -106,7 +106,8 @@ view.traverse(o=>{if(o.isMesh&&o.material?.isMeshStandardMaterial&&!o.material.t
 const ui=interfaceLayer($('hud'),cam);
 let state='title',time=0,prev=performance.now(),hard=1,locked=false,muted=false,released=0,fps=0,windowStart=prev,frames=0;
 const game=battle(sc,cam,gun,lights,fx,m,snd,finish,{lead:scenery.lead,yard,loose:scenery.loose,deal:()=>{plan.deal(Math.random)},glimpse,
- enter(n){plan.turn(n);bar();chart(plan);gore.fit(plan);post.invalidate();return plan}}),s=game.s,opts={};
+ exit:{open(){plan.way.shut=false;bar()},set:k=>scenery.exit.set(k)},
+ enter(n){plan.turn(n);scenery.exit.set(0);bar();chart(plan);gore.fit(plan);post.invalidate();return plan}}),s=game.s,opts={};
 game.vessels.place(plan.tanks);
 // What a blast took away stands in nobody's way any more.
 scenery.loose.onfall((f,p)=>{fell(f.s,!!p);if(p){plan.fell(f.s);chart(plan)}});
@@ -200,6 +201,8 @@ function scar(){
  $('scratches').setAttribute('d',d)
 }
 scar();
+// The best score of this browser, next to the one just made.
+function best(score){let old=0;try{old=+localStorage.getItem('cinderfall-best')||0;if(score>old)localStorage.setItem('cinderfall-best',score)}catch{}return old?'\n'+(score>old?'New best':'Best   '+old.toLocaleString('en-US')):''}
 function showMenu(which){
  look.reset();state=which;document.body.dataset.mode=which;game.clearInputs();touchPads.clear();ui.clear();
  let title=which==='title',pause=which==='pause',dead=which==='dead',win=which==='win';
@@ -207,7 +210,7 @@ function showMenu(which){
  $('title').style.display=title?'':'none';$('result').hidden=title;$('difficulty').hidden=!title;$('quit').hidden=title;
  $('flag').textContent='Bastion';
  $('result').textContent=pause?'Paused':dead?'Signal lost':'Breach sealed';
- sub.style.whiteSpace='pre-line';sub.textContent=title?'':pause?timer(s.elapsed)+'   /   '+s.score.toLocaleString('en-US')+' points'+(game.kit.tally().length?'\n'+game.kit.tally().join('   '):''):s.kills+' kills   /   '+s.score.toLocaleString('en-US')+' points   /   '+timer(s.elapsed);
+ sub.style.whiteSpace='pre-line';sub.textContent=title?'':pause?timer(s.elapsed)+'   /   '+s.score.toLocaleString('en-US')+' points'+(game.kit.tally().length?'\n'+game.kit.tally().join('   '):''):s.kills+' kills   /   '+s.score.toLocaleString('en-US')+' points   /   '+timer(s.elapsed)+best(s.score);
  label.textContent=title?'Start run':pause?'Resume':'Play again';
  canvas.style.cursor='default';
  if(document.pointerLockElement)document.exitPointerLock();

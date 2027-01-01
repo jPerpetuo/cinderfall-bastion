@@ -57,7 +57,10 @@ export function makeRun(s,{scene,mat,enemies,level,spawn,burden,spill,slay,remov
    }
    return top>-900?best:null
  }
- const strength=()=>1+.06*r.total;
+ const strength=()=>1+.06*r.total+.08*(r.map-1);
+ // Whoever went on after the Warden meets a little of everything: more life, heavier blows, shorter pauses, and
+ // now and then one more of them. No single part of it grows enough to be unfair.
+ const deeper=()=>max(0,r.map-1),crowd=(k,c)=>MOST[k][c]&&MOST[k][c]+(r.bold===c?1:0);
  // Counted at once: a hunter and a guard can be due in the same moment.
  // Two in every stage carry something, never more, so nobody has to clear the rooms for it. One is met on
  // the way. The other comes when the heart already lies open, and one may as well leave it alone.
@@ -97,7 +100,7 @@ export function makeRun(s,{scene,mat,enemies,level,spawn,burden,spill,slay,remov
  }
  function kindFor(limit){
    const n={},k=min(3,r.closed);for(const e of enemies)if(!e.dead)n[e.code]=(n[e.code]||0)+1;
-   const list=MIX[k].filter(c=>COST[c]<=limit&&(n[c]||0)<MOST[k][c]&&(c!=='s'||r.clock-r.seer>PAUSE)),other=list.filter(c=>c!==r.sent&&!n[c]),from=other.length?other:list;
+   const list=MIX[k].filter(c=>COST[c]<=limit&&(n[c]||0)<crowd(k,c)&&(c!=='s'||r.clock-r.seer>PAUSE)),other=list.filter(c=>c!==r.sent&&!n[c]),from=other.length?other:list;
    return from[R()*from.length|0]
  }
  function hunt(){
@@ -117,7 +120,7 @@ export function makeRun(s,{scene,mat,enemies,level,spawn,burden,spill,slay,remov
  }
  function openRift(){
    const k=plan.order[0];wound(k);
-   r.phase='guard';r.purse=kit.draw(R,2);r.left=NEED[r.closed];r.started=false;r.next=0;r.calls=0;r.age=0;r.hunt=14;r.out=0;r.bare=0;for(const o of ribs)o.userData.open=0;
+   r.phase='guard';r.bold=R()<min(.75,.4*deeper())?(R()<.5?'m':'h'):'';r.purse=kit.draw(R,2);r.left=NEED[r.closed];r.started=false;r.next=0;r.calls=0;r.age=0;r.hunt=14;r.out=0;r.bare=0;for(const o of ribs)o.userData.open=0;
    r.log.push([Math.round(s.elapsed),'rift',r.closed+1,walkRooms(plan,r.here).d.get(k)])
  }
  // One held gate serves the rift, the lair of the Warden and the way on.
@@ -214,9 +217,21 @@ export function makeRun(s,{scene,mat,enemies,level,spawn,burden,spill,slay,remov
    seal();r.closed++;r.total++;s.stage=min(4,r.closed);r.phase='prize';r.wait=1.35;r.last=false;look();r.log.push([Math.round(s.elapsed),'closed',r.closed]);
    for(const [t,a] of [['ammo',-3.2],['shield',3.2]])drop(t,r.spot.x+sin(r.spot.yaw)*2.4+cos(r.spot.yaw)*a,r.spot.z+cos(r.spot.yaw)*2.4-sin(r.spot.yaw)*a,r.spot.y+.3)
  }
+ // The shutter in the west wall lifts when the Warden is down. Daylight comes in under it. The wound in the
+ // north leads deeper, this leads out, and nothing says which one is right.
+ function morning(dt){
+   if(!r.last||!plan?.way||!level.exit||r.phase==='gone')return;
+   const was=r.dawn;r.dawn+=dt;const k=min(1,max(0,(r.dawn-1.5)/3.6)),d=plan.way,p=away.set(-30,1.6,0);
+   if(was<1.5&&r.dawn>=1.5){level.exit.open();snd.play('gateOpen',p.clone(),{tune:.7,gain:1.3});weight.thump(p.clone(),.5,60);r.log.push([Math.round(s.elapsed),'way out'])}
+   if(was<3.3&&r.dawn>=3.3)snd.play('gateOpen',p.clone(),{tune:.62,gain:1});
+   if(was<5.1&&r.dawn>=5.1){snd.play('gateStop',p.clone(),{tune:.8,gain:1.2});weight.thump(p.clone(),.7,60)}
+   if(k>0)level.exit.set(k*k*(3-2*k));
+   if(k>.5&&!s.finish&&s.p.x<-30.9&&abs(s.p.z)<d.z1+.2&&s.p.y<2)out()
+ }
+ function out(){r.log.push([Math.round(s.elapsed),'out',r.map]);seal();stop();r.phase='gone';s.score+=1000*r.map;level.finish()}
  // Step into a place: its doors, its supplies, and the wound that closes behind.
  function enter(n,fresh=false){
-   if(fresh)r.map++;clean();plan=level.enter(n);r.closed=n;s.stage=n;r.seen=new Set([plan.home]);r.here=plan.home;r.phase='rest';r.wait=n<STAGES?3.2:1.2;r.gate=r.spot=r.boss=r.offer=r.look=r.next=null;r.last=r.ahead=r.orphans=false;r.meet=r.through=0;r.purse=[];r.path=60;r.moved=true;s.glance=s.prompt=s.finish=null;level.lead(null,-1);
+   if(fresh)r.map++;clean();plan=level.enter(n);r.closed=n;s.stage=n;r.seen=new Set([plan.home]);r.here=plan.home;r.phase='rest';r.wait=n<STAGES?3.2:1.2;r.gate=r.spot=r.boss=r.offer=r.look=r.next=null;r.last=r.ahead=r.orphans=false;r.dawn=0;r.meet=r.through=0;r.purse=[];r.path=60;r.moved=true;s.glance=s.prompt=s.finish=null;level.lead(null,-1);
    s.p.set(plan.start.x,plan.start.y,plan.start.z);s.v.set(0,0,0);s.boost.set(0,0,0);s.dash=0;s.grounded=true;
    s.yaw=plan.face;s.pitch=0;s.inv=1.3;
    const back=fx.arrive(spot.set(s.p.x+sin(s.yaw)*1.5,s.p.y,s.p.z+cos(s.yaw)*1.5),s.yaw+PI,'way',0);back.age=2.2;back.wide=.74;back.ripped=back.quiet=true;
@@ -288,9 +303,9 @@ export function makeRun(s,{scene,mat,enemies,level,spawn,burden,spill,slay,remov
    }
  }
  function tick(dt){
-   if(r.phase==='idle')return;
+   if(r.phase==='idle'||r.phase==='gone')return;
    r.clock+=dt;think+=dt;s.soak=max(0,(s.soak||0)-dt*(s.finish?0:.085));if(think>=.1){decide(think);think=0}
-   if(r.phase==='prize'&&(r.wait-=dt)<=0)birth();
+   morning(dt);if(r.phase==='prize'&&(r.wait-=dt)<=0)birth();
    if(s.finish)tearing(dt);
    if(s.gained&&(s.gained.t-=dt)<=0)s.gained=null;
    if(r.phase==='pick'){
@@ -343,5 +358,5 @@ export function makeRun(s,{scene,mat,enemies,level,spawn,burden,spill,slay,remov
  function warm(on,at){let i=0;if(on){sacs=BITS.map((b,i)=>{const o=gland(b.id,mat).mesh;o.position.set(at.x-1+.3*i,at.y+.6,at.z);o.scale.setScalar(.1);scene.add(o);return o})}else{for(const o of sacs||[])o.removeFromParent();sacs=null}for(const g in organs){const o=organs[g].mesh;o.visible=on;o.position.set(at.x-1.4+.25*i++,at.y,at.z);o.scale.setScalar(.2)}heart.mesh.visible=cage.visible=on;heart.mesh.position.copy(at);cage.position.copy(at);cage.scale.setScalar(.5);if(on){rip.warm();pass.warm()}else{rip.hide();pass.hide()}}
  // The cage of ribs moves for as long as it stands, and throws a shadow.
  const stirs=(x,z,w)=>cage.visible&&hypot(cage.position.x-x,cage.position.z-z)<w;
- return {r,brood,young,stirs,start,stop,tick,show,face,warm,probe,strike,take,use,enter,get plan(){return plan},cap,count:()=>{alive();return {load,bodies,guards}},killed(e){r.log.push([Math.round(s.elapsed),'kill',e.code])}}
+ return {r,brood,young,stirs,get fury(){return 1+min(.45,.10*deeper())},get rest(){return max(.68,1-.09*deeper())},start,stop,tick,show,face,warm,probe,strike,take,use,enter,get plan(){return plan},cap,count:()=>{alive();return {load,bodies,guards}},killed(e){r.log.push([Math.round(s.elapsed),'kill',e.code])}}
 }

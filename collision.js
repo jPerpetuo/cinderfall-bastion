@@ -29,7 +29,10 @@ const none=[];
 export function load(plan){
  world.length=boxes.length=gates.length=0;bins.clear();storeys=!!plan.made;
  // A level put together by maze.js brings its floors, walls and ceilings as a list.
- if(storeys)for(const b of plan.boxes)block(...b);else{
+ if(storeys){
+   for(const b of plan.boxes)block(...b);
+   const d=plan.way;block(d.x0,d.x1,d.z0-.2,d.z1+.2,-4,ROOF,'gate');gates.push({d,box:pushed})
+ }else{
  // Closed rooms: a floor of their own, a ceiling, and four walls with the openings left out.
  for(const r of plan.rooms.values()){
    if(!r.head)continue;const {x,z,hx,hz,y,head}=r,t=3;

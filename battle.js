@@ -252,7 +252,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end,level){
    // A blow that the dash carried the player out of.
    if(s.inv>0||s.dash>0||!s.alive)return;
    s.regen=3.6/(.5+.5*s.heal);s.inv=.34;s.hurt=1;weight.struck(p,n);s.damageDir=Math.atan2(p.x-s.p.x,s.p.z-p.z);
-   snd.play(s.armor>0?'hurtPlate':'hurt');drain(Math.round(n*SEVERITY[skill]*s.tough))
+   snd.play(s.armor>0?'hurtPlate':'hurt');drain(Math.round(n*SEVERITY[skill]*s.tough*run.fury))
  }
  // Venom stays in the blood after the splash. It eats a little at a time, holds back healing and
  // never stacks: a new dose only makes it last longer.
@@ -268,7 +268,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end,level){
  function burnVenom(dt){
    if(s.venom<=0)return;
    s.venom=max(0,s.venom-dt);s.sear-=dt;s.regen=max(s.regen,1.1);
-   if(s.sear<=0){s.sear+=BEAT;snd.play('sear');s.dregs+=DOSE*SEVERITY[skill]*s.tough;const n=Math.floor(s.dregs);s.dregs-=n;drain(n)}
+   if(s.sear<=0){s.sear+=BEAT;snd.play('sear');s.dregs+=DOSE*SEVERITY[skill]*s.tough*run.fury;const n=Math.floor(s.dregs);s.dregs-=n;drain(n)}
  }
  // What the shot sounds like on this body. A raised guard is iron on anyone.
  function skinOf(e,dir){
@@ -854,6 +854,7 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end,level){
        e.recovery=e.enraged?.16:.34;e.delay=e.recovery+(e.enraged?.10+R()*.55:.40+R()*.85);
        if(e.enraged&&name==='charge'&&!e.didStrike&&!e.twice&&d>5){e.twice=true;e.again='charge';e.delay=.12}else e.twice=false
      }
+     e.delay*=run.rest;
    }
  }
  function stepAI(e,dt,d,Y,angle){
@@ -1277,7 +1278,7 @@ function enemy(e,dt){
  }
  // What one map leaves behind when the next begins.
  function clean(){for(const a of [enemies,bolts,supplies])while(a.length)destroy(a,0);fx.clear();zones.clear();surges.length=0;scrap.clear();vessels.reset();calm();s.venom=0;s.danger=0}
- const run=makeRun(s,{scene,mat,enemies,rip:gun.rip,pass:gun.pass,cam,level:{deal:level.deal,glimpse:level.glimpse,lead:level.lead,yard:level.yard,enter(n){const plan=level.enter(n);vessels.place(plan.tanks);loose.reset();return plan}},spawn,burden,spill,slay:e=>{if(e.veiled){fx.shut(e.gate);destroy(enemies,enemies.indexOf(e));return}e.hp=0;hit(e,1,e.center.clone(),false,new V(0,.3,0),true)},remove:i=>destroy(enemies,i),drop,fx,snd,weight,lights,kit,clean});
+ const run=makeRun(s,{scene,mat,enemies,rip:gun.rip,pass:gun.pass,cam,level:{deal:level.deal,glimpse:level.glimpse,lead:level.lead,yard:level.yard,exit:level.exit,finish:()=>end(true),enter(n){const plan=level.enter(n);vessels.place(plan.tanks);loose.reset();return plan}},spawn,burden,spill,slay:e=>{if(e.veiled){fx.shut(e.gate);destroy(enemies,enemies.indexOf(e));return}e.hp=0;hit(e,1,e.center.clone(),false,new V(0,.3,0),true)},remove:i=>destroy(enemies,i),drop,fx,snd,weight,lights,kit,clean});
  // First-use projectiles and transparent effects have their own shader variants.
  // Submit them once during weapon warmup without advancing any combat clock.
  function prepareEffects(o){
