@@ -8,7 +8,7 @@ import * as T from 'three';
 const {min,max,sin,cos,exp,PI}=Math,V=T.Vector3;
 const ease=(a,b,t)=>{const x=min(1,max(0,(t-a)/(b-a)));return x*x*(3-2*x)};
 // Seconds: the next place is there, and what is left of the walk after that.
-export const PASS={cover:3.72,end:1.50};
+export const PASS={cover:3.88,end:1.50};
 // Metres behind the spot where he ends up. The plane of the wound lies there, and its picture is taken there.
 export const SILL=1.05;
 // How far the wound stands open before anyone touches it, and how much of the sinew across it is torn.
@@ -24,30 +24,32 @@ const flow=(keys,t)=>{
  return out
 };
 // How far the eye is from the plane of the wound. He stops at arm's length, leans in, and goes.
-export const stride=(t,from)=>flow([[0,from],[.95,.80],[2.10,.77],[2.62,.69],[3.05,.70],[3.72,.33],[4.45,-.42],[5.20,-SILL]],t)[0];
-const FEET=[3.44,4.34];
+export const stride=(t,from)=>flow([[0,from],[.95,.74],[2.20,.67],[2.78,.60],[3.21,.62],[3.88,.33],[4.61,-.42],[5.36,-SILL]],t)[0];
+const FEET=[3.60,4.50];
 // What the hands do to it: how wide it stands and how much of the sinew is gone.
-const WIDE=[[0,...AJAR],[.90,...AJAR],[1.00,.098,.08],[1.16,.080,.08],[1.55,.092,.10],[1.95,.115,.13],[2.24,.25,.34],[2.48,.35,.52],[2.68,.315,.54],[2.86,.33,.60],[3.20,.56,.92],[3.46,.68,1],[3.72,.74,1]];
-const TENSE=[[1.95,0],[2.18,.75],[2.48,.90],[2.70,.65],[3.02,1],[3.40,.55],[3.66,0]];
+const WIDE=[[0,...AJAR],[.90,...AJAR],[1.00,.098,.08],[1.16,.080,.08],[1.55,.092,.10],[2.00,.110,.12],[2.24,.125,.14],[2.48,.27,.36],[2.68,.355,.53],[2.86,.318,.55],[3.02,.33,.60],[3.36,.56,.92],[3.62,.68,1],[3.88,.74,1]];
+const TENSE=[[2.14,0],[2.36,.80],[2.66,.92],[2.86,.65],[3.18,1],[3.56,.55],[3.82,0]];
 // The head: aside, up, look up, lean. It goes to the gap to look through before he dares to push.
-const HEAD=[[0,0,0,0,0],[.60,0,-.02,-.05,0],[1.00,-.012,-.030,-.075,-.012],[1.18,.006,-.022,-.055,.006],[1.60,.022,-.045,-.095,.018],[2.10,-.005,-.050,-.085,-.004],[2.64,.070,-.060,-.045,-.050],[3.05,0,-.060,-.080,.012],[3.50,-.032,-.095,-.165,-.030],[3.95,.036,-.078,-.170,.032],[4.45,-.018,-.100,-.090,-.018],[5.20,0,0,0,0]];
+const HEAD=[[0,0,0,0,0],[.60,0,-.02,-.05,0],[1.00,-.012,-.030,-.075,-.012],[1.18,.006,-.022,-.055,.006],[1.60,.022,-.045,-.095,.018],[2.14,-.005,-.055,-.105,-.004],[2.44,.004,-.066,-.115,.010],[2.80,.070,-.060,-.045,-.050],[3.21,0,-.060,-.080,.012],[3.66,-.032,-.095,-.165,-.030],[4.11,.036,-.078,-.170,.032],[4.61,-.018,-.100,-.090,-.018],[5.36,0,0,0,0]];
+// He takes hold of it as one takes hold of a jammed door: elbows out, thumbs down, the fingers lying flat and
+// pointing at those of the other hand, hooked behind the meat.
 // Each hand in three curves. AIR: where the wrist is while it touches nothing, in metres to its own side, up and
-// back, and how the hand is turned at all times: up, in, and palm outwards. EDGE: how far the edge of the wound
-// leads it, and where on it the fingertips are: height over the floor, how deep behind it, how far outwards.
-// FORM: how bent each finger is from the first to the last, the hook of their ends, how far they are spread,
-// and the thumb, folded and standing off.
-const REST=[.37,-.78,-.24,-.50,.10,.10],LOOSE=[.24,.29,.35,.42,.10,.10,.40,.40];
+// back, how the hand is turned at all times (up, in, and thumb down) and how high the elbow is held. EDGE: how far
+// the edge of the wound leads it, and where on it the fingertips are: height over the floor, how deep behind it,
+// how far outwards. FORM: how bent each finger is from the first to the last, the hook of their ends, how far
+// they are spread, and the thumb, folded and standing off.
+const REST=[.37,-.78,-.24,-.50,.10,.10,-1.2],LOOSE=[.24,.29,.35,.42,.10,.10,.40,.40];
 export const HANDS=[{
- air:[[0,...REST],[.20,...REST],[.58,.29,-.36,-.38,.42,.20,-.12],[.90,.22,-.22,-.48,.74,.24,.02],[1.05,.22,-.23,-.45,.66,.22,.00],[1.24,.20,-.20,-.50,.72,.22,.06],[1.58,.18,-.22,-.50,.60,.15,.30],[1.93,.15,-.24,-.52,.50,.06,.72],[2.48,.25,-.24,-.50,.58,-.06,.86],[3.05,.32,-.24,-.48,.66,-.20,.84],[3.62,.50,-.28,-.34,.74,-.34,.70],[3.96,.46,-.34,-.34,.45,-.20,.40],[4.36,.24,-.235,-.52,.20,.04,.06],[4.62,.27,-.30,-.48,.10,.06,.02],[5.05,...REST]],
- edge:[[0,0,1.58,-.12,.10],[.42,0,1.58,-.12,.10],[.90,1,1.57,-.012,.040],[1.05,.96,1.57,-.055,.046],[1.24,1,1.56,-.010,.036],[1.40,1,1.60,-.008,.030],[1.68,1,1.40,-.006,.018],[1.93,1,1.46,.080,.004],[2.20,1,1.49,.056,.034],[2.90,1,1.50,.056,.034],[3.40,1,1.52,.105,-.012],[3.66,1,1.52,.105,-.012],[3.98,0,1.50,.10,0]],
- form:[[0,...LOOSE],[.58,.08,.16,.27,.36,.06,.25,.25,.60],[.90,.01,.06,.16,.24,.02,.40,.10,.85],[1.05,.18,.24,.30,.36,.16,.20,.22,.70],[1.24,.02,.05,.11,.18,.05,.50,.10,.85],[1.58,.05,.06,.10,.14,.10,.26,.15,.70],[1.93,.01,.02,.03,.05,.02,.04,.35,.35],[2.22,.20,.22,.24,.26,.52,.08,.30,.40],[2.90,.24,.25,.27,.30,.56,.08,.30,.45],[3.32,.06,.07,.08,.10,.18,.48,.06,.90],[3.66,.02,.03,.04,.06,.08,.62,.04,.95],[4.40,.07,.12,.20,.28,.10,.36,.20,.70],[4.95,...LOOSE]]
+ air:[[0,...REST],[.16,...REST],[.52,.30,-.34,-.34,.16,.58,.46,-.75],[.88,.24,-.20,-.50,.30,.80,.78,-.50],[1.04,.26,-.24,-.42,.02,.62,.60,-.85],[1.25,.23,-.18,-.50,.30,.86,.90,-.45],[1.45,.22,-.15,-.50,.52,.78,.82,-.16],[1.74,.20,-.24,-.50,-.06,1.00,1.16,-.52],[2.00,.16,-.20,-.52,.10,.80,1.36,-.30],[2.24,.18,-.20,-.52,.10,1.36,1.46,-.20],[2.68,.30,-.20,-.50,.12,1.44,1.48,-.06],[3.06,.32,-.20,-.48,.12,1.40,1.46,-.10],[3.40,.44,-.22,-.42,.22,1.16,1.42,0],[3.66,.50,-.24,-.36,.38,.62,1.28,-.06],[3.84,.52,-.28,-.34,.46,.36,1.08,-.14],[4.12,.44,-.33,-.36,.38,.10,.55,-.50],[4.52,.24,-.235,-.52,.20,.06,.10,-.80],[4.78,.27,-.30,-.48,.10,.08,.06,-.90],[5.22,...REST]],
+ edge:[[0,0,1.60,-.12,.10],[.40,0,1.60,-.12,.10],[.88,1,1.58,-.012,.036],[1.04,.95,1.56,-.105,.070],[1.25,1,1.57,-.010,.032],[1.45,1,1.63,-.008,.026],[1.74,1,1.42,-.006,.012],[2.00,1,1.49,.046,-.070],[2.24,1,1.50,.026,-.004],[3.06,1,1.51,.026,-.002],[3.40,1,1.52,.034,-.012],[3.66,1,1.53,.090,-.040],[3.84,1,1.53,.100,-.045],[4.14,0,1.50,.10,0]],
+ form:[[0,...LOOSE],[.52,.14,.22,.31,.39,.10,.20,.25,.55],[.88,.10,.15,.22,.30,.08,.34,.14,.72],[1.04,.30,.37,.44,.50,.26,.12,.34,.50],[1.25,.08,.13,.19,.27,.10,.42,.14,.74],[1.45,.05,.09,.15,.22,.08,.46,.10,.80],[1.74,.15,.18,.23,.30,.16,.18,.22,.58],[2.00,.06,.08,.11,.15,.10,.05,.30,.45],[2.24,.30,.31,.33,.35,.56,.08,.02,.55],[2.68,.35,.36,.38,.40,.66,.06,.00,.60],[3.06,.32,.33,.35,.38,.60,.08,.00,.60],[3.40,.26,.27,.29,.32,.46,.12,.04,.65],[3.66,.05,.06,.08,.11,.14,.44,.05,.85],[3.84,.02,.03,.05,.07,.08,.55,.05,.90],[4.52,.10,.15,.22,.29,.10,.32,.25,.60],[5.10,...LOOSE]]
 },{
- air:[[0,...REST],[.86,...REST],[1.26,.30,-.42,-.36,.36,.22,-.08],[1.56,.21,-.32,-.46,.64,.22,.08],[1.72,.20,-.32,-.46,.58,.18,.22],[2.02,.17,-.33,-.50,.44,.06,.76],[2.54,.25,-.33,-.48,.52,-.04,.90],[3.10,.32,-.33,-.46,.60,-.18,.86],[3.62,.50,-.36,-.32,.70,-.32,.72],[4.00,.50,-.40,-.32,.35,-.20,.35],[4.40,.40,-.38,-.40,.15,0,.10],[4.90,...REST]],
- edge:[[0,0,1.34,-.12,.10],[1.10,0,1.34,-.12,.10],[1.54,1,1.30,-.012,.036],[1.74,1,1.38,-.010,.028],[2.02,1,1.32,.080,.004],[2.28,1,1.35,.056,.034],[2.94,1,1.36,.056,.034],[3.44,1,1.38,.105,-.012],[3.66,1,1.38,.105,-.012],[4.00,0,1.36,.10,0]],
- form:[[0,...LOOSE],[.86,...LOOSE],[1.26,.12,.20,.30,.38,.08,.22,.25,.60],[1.54,.02,.06,.13,.20,.03,.42,.10,.85],[1.72,.06,.07,.10,.14,.10,.25,.18,.65],[2.02,.01,.02,.03,.05,.02,.04,.35,.35],[2.32,.22,.23,.25,.27,.54,.08,.30,.40],[2.96,.25,.26,.28,.31,.58,.08,.30,.45],[3.38,.06,.07,.09,.11,.18,.46,.06,.90],[3.66,.03,.03,.05,.07,.08,.60,.04,.95],[4.55,...LOOSE]]
+ air:[[0,...REST],[.50,...REST],[.92,.27,-.40,-.34,.16,.58,.46,-.80],[1.24,.23,-.33,-.44,.24,.72,.66,-.58],[1.48,.23,-.30,-.50,.10,.82,.82,-.62],[1.78,.21,-.25,-.50,.36,.90,1.04,-.30],[2.06,.17,-.30,-.52,.08,.80,1.36,-.36],[2.30,.19,-.30,-.52,.06,1.36,1.46,-.26],[2.72,.30,-.30,-.50,.08,1.44,1.48,-.12],[3.10,.32,-.30,-.48,.08,1.40,1.46,-.16],[3.44,.44,-.31,-.42,.18,1.16,1.42,-.06],[3.68,.50,-.33,-.36,.34,.62,1.28,-.10],[3.86,.52,-.36,-.34,.42,.36,1.08,-.18],[4.16,.50,-.44,-.32,.32,.10,.50,-.60],[4.56,.40,-.46,-.38,.14,.08,.15,-.90],[5.06,...REST]],
+ edge:[[0,0,1.36,-.12,.10],[.96,0,1.36,-.12,.10],[1.48,1,1.32,-.012,.034],[1.78,1,1.45,-.010,.020],[2.06,1,1.37,.046,-.070],[2.30,1,1.38,.026,-.004],[3.10,1,1.39,.026,-.002],[3.44,1,1.40,.034,-.012],[3.68,1,1.41,.090,-.040],[3.86,1,1.41,.100,-.045],[4.16,0,1.38,.10,0]],
+ form:[[0,...LOOSE],[.50,...LOOSE],[.92,.18,.25,.33,.40,.10,.16,.28,.50],[1.24,.10,.16,.24,.31,.08,.28,.18,.65],[1.48,.10,.15,.22,.30,.08,.34,.14,.72],[1.78,.12,.15,.20,.27,.12,.22,.20,.62],[2.06,.06,.08,.11,.15,.10,.05,.30,.45],[2.30,.31,.32,.34,.36,.57,.08,.02,.55],[2.72,.36,.37,.39,.41,.67,.06,.00,.60],[3.10,.33,.34,.36,.39,.61,.08,.00,.60],[3.44,.26,.27,.30,.33,.46,.12,.04,.65],[3.68,.05,.06,.09,.12,.14,.44,.05,.85],[3.86,.03,.04,.06,.08,.08,.55,.05,.90],[4.60,...LOOSE]]
 }];
 // While the tips run along the edge the fingers feel one after the other.
-const FEEL=[[1.20,1.92],[1.52,1.98]];
+const FEEL=[[1.20,1.96],[1.46,2.02]];
 // Rain in a picture that was taken once: three curtains of streaks around the eye. `d` is a direction.
 export const RAIN=`
    float streaks(vec3 d,float time){
@@ -90,7 +92,7 @@ export function makePassage(view,m,gunCam){
  // `gate` tells where its edge is, for as long as he stands before it.
  function step(t,dt,after,seen,cam,gate=null){
    const events=[],at=x=>was<x&&t>=x;if(t<=dt)was=0;
-   for(const [x,e] of [[.90,'touch'],[1.24,'feel'],[1.54,'touch'],[1.95,'grip'],[2.10,'part'],[2.30,'snap'],[2.46,'snap'],[2.96,'give'],[3.12,'snap'],[FEET[0],'foot'],[FEET[1],'foot']])if(at(x))events.push(e);
+   for(const [x,e] of [[.88,'touch'],[1.25,'feel'],[1.48,'touch'],[2.14,'grip'],[2.30,'part'],[2.50,'snap'],[2.66,'snap'],[3.12,'give'],[3.28,'snap'],[FEET[0],'foot'],[FEET[1],'foot']])if(at(x))events.push(e);
    if(t>=PASS.cover&&after<0)events.push('cover');was=t;
    // Near the plane the edges slide out of sight and the picture takes over what is left of the view.
    u.time.value+=dt;u.show.value=!seen?0:after>=0?1-ease(.18,.80,after):gate?ease(PASS.cover-.34,PASS.cover-.02,t):0;skin.visible=u.show.value>.002;
@@ -102,16 +104,16 @@ export function makePassage(view,m,gunCam){
    }
    const [wide,torn]=flow(WIDE,t),tense=flow(TENSE,t)[0],[x,y,p,r]=flow(HEAD,t);
    // The little light there is comes from the gap, and grows with it.
-   lamp.intensity=(2.5+1.3*ease(.15,.70,wide))*ease(.15,.8,t)*(1-ease(PASS.cover+.35,PASS.cover+PASS.end,t));
+   lamp.intensity=(3.0+2.0*ease(.15,.70,wide))*ease(.15,.8,t)*(1-ease(PASS.cover+.35,PASS.cover+PASS.end,t));
    const jolt=FEET.reduce((n,f)=>n+(t>f?exp(-(t-f)*9)*(1-exp(-(t-f)*50)):0),0);
    const a=cam.projectionMatrix.elements,b=gunCam.projectionMatrix.elements;lens.set(a[0]/b[0],a[5]/b[5],1);
    const hands=HANDS.map(({air,edge,form},i)=>{
-     const s=i?-1:1,o=i*1.9,live=ease(.3,.8,t)*(1-ease(4.4,4.9,t));
+     const s=i?-1:1,o=i*1.9,live=ease(.3,.8,t)*(1-ease(4.5,5.0,t));
      // The wrist leads, the turn of the hand follows, and each finger comes a little after the one before it.
-     const place=flow(air,t),turn=flow(air,t-.035),hold=flow(edge,t),base=flow(form,t),f=[0,1,2,3].map(j=>flow(form,t-.028*j)[j]);
+     const place=flow(air,t),turn=flow(air,t-.05),hold=flow(edge,t),base=flow(form,t),f=[0,1,2,3].map(j=>flow(form,t-.04*(3-j))[j]);
      const [f0,f1]=FEEL[i],feel=ease(f0,f0+.15,t)*(1-ease(f1-.15,f1,t));
      for(let j=0;j<4;j++)f[j]=max(-.06,f[j]+.15*feel*sin((t-f0)*12-j*1.2)+live*.016*sin(t*(2.1+.37*j)+j*2.3+o)+.012*tense*sin(t*47+j*2+o));
-     const q={x:0,y:0,z:0,rx:turn[3]+live*.022*sin(t*1.9+o)+.05*feel*sin((t-f0)*5.5),ry:s*(turn[4]+live*.018*sin(t*1.5+o*2)),rz:s*(turn[5]+live*.022*sin(t*1.7+o*3)),curl:f,hook:base[4]+.03*tense*sin(t*41+o),fan:base[5]+.06*feel*sin((t-f0)*8),thumb:[base[6]+.05*live*sin(t*1.3+o),base[7]]};
+     const q={x:0,y:0,z:0,rx:turn[3]+live*.030*sin(t*1.9+o)+.06*feel*sin((t-f0)*5.5),ry:s*(turn[4]+live*.018*sin(t*1.5+o*2)),rz:s*(turn[5]+live*.022*sin(t*1.7+o*3)),curl:f,hook:base[4]+.03*tense*sin(t*41+o),fan:base[5]+.06*feel*sin((t-f0)*8),thumb:[base[6]+.05*live*sin(t*1.3+o),base[7]],lift:flow(air,t-.09)[6]+.03*live*sin(t*1.2+o)};
      A.set(s*place[0],place[1],place[2]);
      for(const c of cuts[i])c.constant=1e3;
      if(hold[0]>0&&gate){
@@ -119,15 +121,15 @@ export function makePassage(view,m,gunCam){
        gate.edge(s,hold[1],B);C.copy(B).addScaledVector(gate.way,-hold[2]).addScaledVector(gate.right,s*hold[3]);seenAt(C,cam,C);
        C.sub(reach(f.concat(q.hook),s).applyEuler(euler.set(q.rx,q.ry,q.rz)));A.lerp(C,hold[0]);
        if(hold[2]>0&&hold[0]>.5){
-         const [deep,out]=cuts[i];B.addScaledVector(gate.right,s*.012).addScaledVector(gate.way,.004);
+         const [deep,out]=cuts[i];B.addScaledVector(gate.right,s*.012).addScaledVector(gate.way,-.020);
          seenAt(B,cam,C);seenAt(D.copy(B).addScaledVector(gate.right,.3),cam,D);seenAt(far.copy(B).setY(B.y+.3),cam,far);deep.setFromCoplanarPoints(C,D,far);if(deep.constant<0)deep.negate();
          seenAt(D.copy(B).addScaledVector(gate.way,.3),cam,D);out.setFromCoplanarPoints(C,D,far);seenAt(D.copy(B).addScaledVector(gate.right,-s*.3),cam,D);if(out.distanceToPoint(D)<0)out.negate()
        }
      }
-     const n=live*.0035,k=.0018*tense;
+     const n=live*.005,k=.0018*tense;
      q.x=A.x+n*sin(t*2.3+o)+k*sin(t*61+o);q.y=A.y+n*sin(t*2.9+o*2)+k*sin(t*53+o)-.018*jolt;q.z=A.z+n*sin(t*1.9+o*3);return q
    });
-   return {hands:t<.16||t>5.06?null:[hands[1],hands[0]],wide:wide*(1+.012*tense*sin(t*23)),torn,tense,stow:ease(0,.42,t)*(1-ease(4.66,5.18,t)),strain:{x,y:y-.030*jolt,z:0,p:p-.012*jolt,r,k:max(.8*tense,ease(3.2,3.6,t)*(1-ease(4.2,5.1,t)))},events,shut:u.show.value}
+   return {hands:t<.16||t>5.22?null:[hands[1],hands[0]],wide:wide*(1+.012*tense*sin(t*23)),torn,tense,stow:ease(0,.42,t)*(1-ease(4.82,5.34,t)),strain:{x,y:y-.030*jolt,z:0,p:p-.012*jolt,r,k:max(.8*tense,ease(3.36,3.76,t)*(1-ease(4.36,5.26,t)))},events,shut:u.show.value}
  }
  function hide(){skin.visible=false;lamp.intensity=0;u.show.value=0;was=0;for(const c of cuts)for(const p of c)p.constant=1e3}
  function warm(){skin.visible=true;u.show.value=.6;lamp.intensity=1}

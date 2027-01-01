@@ -1335,12 +1335,25 @@ export function makeWeapons(scene, camera) {
       thumb.rotation.set(.05,0,sign*(.10+.5*o.grip));tip.rotation.set(-.15-.4*o.grip,0,sign*.1);for(const f of fingers)f.rotation.z=sign*(.02+.32*o.grip)
     })
   }
+  // Shoulder, elbow and wrist of an arm without a gun. The elbow stands off to the side, `lift` radians over the
+  // level of the line between the other two, and the forearm turns with the hand. No wrist bends past a third of a turn.
+  const elbow=new V(),upArm=new V(),across=new V(),axes=new T.Matrix4(),UPPER=.391,FORE=.38;
+  function bend(arm,sign,lift){
+    const g=arm.parent;wrist.setFromMatrixPosition(g.matrixWorld);g.getWorldQuaternion(inverse);
+    elbow.set(sign*.21,-.20,-.06);towardShoulder.copy(wrist).sub(elbow);const d=clamp(towardShoulder.length(),.12,UPPER+FORE-.004);towardShoulder.normalize();
+    const along=(UPPER*UPPER-FORE*FORE+d*d)/(2*d),off=Math.sqrt(Math.max(0,UPPER*UPPER-along*along));
+    pole.set(sign*Math.cos(lift),Math.sin(lift),.12);pole.addScaledVector(towardShoulder,-pole.dot(towardShoulder)).normalize();
+    elbow.addScaledVector(towardShoulder,along).addScaledVector(pole,off);desired.copy(elbow).sub(wrist).normalize();
+    pole.set(0,0,1).applyQuaternion(inverse);const turn=Math.acos(clamp(pole.dot(desired),-1,1));if(turn>1.1)desired.lerp(pole,1-1.1/turn).normalize();
+    upArm.set(0,1,0).applyQuaternion(inverse);upArm.addScaledVector(desired,-upArm.dot(desired)).normalize();across.crossVectors(upArm,desired);
+    arm.quaternion.setFromRotationMatrix(axes.makeBasis(across,upArm,desired)).premultiply(inverse.invert())
+  }
   // The hands that feel. `curl` bends each finger at the knuckle, `hook` only its two outer joints, `fan` spreads
   // them, `thumb` is how far it is folded and how far it stands off. The place given is that of the wrist.
   function feel(list){
     arms.slice(-2).forEach(({arm,sign,slider,fingers},i)=>{
       const o=list[i],g=quick[i];g.position.set(o.x,o.y,o.z).multiplyScalar(100);g.rotation.set(o.rx,o.ry,o.rz,'YXZ');
-      arm.rotation.set(o.bend?.[0]||0,o.bend?.[1]||0,0);g.updateMatrixWorld(true);solveElbow(arm,sign);slider.position.z=1.1*o.hook;
+      g.updateMatrixWorld(true);bend(arm,sign,o.lift||0);slider.position.z=1.1*o.hook;
       fingers.forEach((f,j)=>{
         if(j>3){const [fold,off]=o.thumb;f.root.rotation.set(-.30-.35*fold,sign*(1.02*off+.12-.55*fold),sign*-.75);f.mid.rotation.x=-.12-.55*fold;f.tip.rotation.x=-.08-.75*fold;return}
         const c=o.curl[j],h=o.hook;f.root.rotation.set(-1.25*c+.10*h,-sign*(j-1.35)*(.035+.16*o.fan),0);f.mid.rotation.x=-.06-1.45*c-1.15*h;f.tip.rotation.x=-.04-.85*c-.80*h

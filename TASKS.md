@@ -23,6 +23,7 @@ Decidido com quem joga e ainda não começado. Cada item espera um pedido própr
 - Inimigos novos.
 - Armas novas. O jogador carrega duas e troca durante a partida. Ideias: railgun e um laser que segue o alvo.
 - Upgrades para as armas novas.
+- Mapas com formas próprias em cada fase, em vez de trechos do mesmo mapa 3x3: salas, corredores, curvas, rampas e pátio como peças que se encaixam, montadas enquanto o jogador atravessa o portal. `plan.turn` já confere se dá para andar do começo ao fim. O que prende as salas ao lugar atual são `DRAWN`, `GAPS` e as posições em `rooms.js`.
 - Mais salas e mais objetos, aos poucos. Fases só em salas fechadas, pátio aberto só para o Warden e, depois, uma sala com altura.
 - Texturas melhores e peças com mais polígonos. Quem joga pediu para ser o próximo passo.
 - Cores dos portadores menos fortes, se ainda incomodar.
