@@ -20,29 +20,31 @@ export function makeRooms(scene,m,pics,plan){
  const R=rng(4517),pick=a=>a[R()*a.length|0],swing=k=>(R()-.5)*2*k,field=noise3(9127);
  // ---- What things are made of -----------------------------------------------------------------
  const mats={};
- for(const id of ['black','dark','steel','trim','paint','rust','deck'])mats[id]=agedMetal(m[id],m.field,id==='deck');
+ // Indoors the same steel has lost its blue, and its rust is old and brown.
+ const DULL={dark:0x4d4f50,black:0x26272a,steel:0x8d9091,rust:0x7a5648};
+ for(const id of ['black','dark','steel','trim','paint','rust','deck']){mats[id]=agedMetal(m[id],m.field,id==='deck',true);if(DULL[id])mats[id].color.set(DULL[id])}
  const photo=(id,name,o)=>mats[id]=surface(m,pics,name,{box:true,...o});
  // Every room has its own skin, and under each skin the older one that shows where it broke.
- photo('wall','concrete_wall_008',{gain:1.25,span:4.6,tint:0xe6ded0,grime:1.05,lift:1.3,under:{name:'damaged_concrete_floor',span:3.6,tint:0xb4aca0,gone:.02,low:.16}});
- photo('peel','plaster',{span:2.6,tint:0xd8c9a6,grime:1.0,lift:1.2,gain:1.15,under:{name:'cracked_concrete_wall',span:3.1,gone:.50,tint:0xd8d0c4}});
- photo('pier','cracked_concrete_wall',{span:3.1,tint:0xd2cabd,grime:1.1,lift:1.35});
- photo('slab','damaged_concrete_floor',{span:3.6,tint:0xe0d6c8,grime:.8,wet:.30,lift:1.2});
+ photo('wall','concrete_wall_008',{gain:1.25,span:3.4,tint:0xe2dcd2,grime:1.0,lift:1.1,under:{name:'damaged_concrete_floor',span:3.6,tint:0xb4aca0,gone:.02,low:.16}});
+ photo('peel','worn_mossy_plasterwall',{loose:true,span:2.3,tint:0xd8caa8,grime:.8,fade:.3,lift:1.2,gain:1.15,under:{name:'cracked_concrete_wall',span:3.1,gone:.50,tint:0xd8d0c4}});
+ photo('pier','cracked_concrete_wall',{loose:true,span:2.6,tint:0xd0cabf,grime:1.0,fade:.5,lift:1.05});
+ photo('slab','damaged_concrete_floor',{loose:true,span:3.0,tint:0xc2c9cb,grime:.8,wet:.30,fade:.66,lift:1.15,gloss:1.18});
  photo('tile','dirty_tiles',{span:2.7,tint:0xe4d8d0,grime:.7,wet:.24,fade:.80,lift:1.15,under:{name:'damaged_concrete_floor',span:3.6,gone:.24,low:0}});
  photo('tileWall','dirty_tiles',{span:2.7,tint:0xf2fff2,grime:.72,fade:.96,lift:1.6,gain:2.5,under:{name:'cracked_concrete_wall',span:3.1,tint:0xd2c6b6,gone:.05,low:.12}});
- photo('ward','plaster',{span:2.6,tint:0xb6cbb4,grime:1.0,lift:1.2,gain:1.2,under:{name:'cracked_concrete_wall',span:3.1,tint:0xbcb4a6,gone:.06,low:0}});
+ photo('ward','peeling_painted_wall',{loose:true,span:2.4,tint:0xb2c6b0,grime:.9,fade:.0,lift:1.1,gain:1.2,under:{name:'cracked_concrete_wall',span:3.1,tint:0xbcb4a6,gone:.06,low:0}});
  photo('plate','green_metal_rust',{span:2.3,tint:0xe0e6dc,grime:1.15,fade:.45,lift:1.3});
- photo('sheet','sheet',{span:1.22,tint:0xd4d8d2,grime:1.1,fade:.18,lift:1.0,gain:1.1});
+ photo('sheet','worn_corrugated_iron',{span:1.8,tint:0xd2d6d2,grime:.9,fade:.35,lift:.9,gain:1.2});
  photo('gridiron','metal_grate_rusty',{span:1.25,tint:0xc8c0b8,grime:.8,wet:.28,fade:.82,lift:1.2});
- photo('brick','brick',{span:1.84,tint:0xa89186,grime:1.15,fade:.42,lift:1.35,gain:1.15,under:{name:'broken_brick_wall',span:2.0,tint:0xa8988e,gone:.05,low:.05,gain:1.1}});
- photo('vault','brick',{span:1.84,tint:0x8f8078,grime:1.2,fade:.55,lift:1.3,gain:.95});
- photo('metro','metro',{span:1.2,tint:0xf4f3e8,grime:.55,fade:.40,lift:1.1,gain:1.75,under:{name:'cracked_concrete_wall',span:3.1,tint:0xcabfae,gone:.04,low:.06}});
- photo('cream','plaster',{span:2.6,tint:0xe8dcb8,grime:.85,fade:.2,lift:1.2,gain:1.45,under:{name:'cracked_concrete_wall',span:3.1,tint:0xbcb09c,gone:.05,low:-.05}});
- photo('ceil','plaster',{span:2.6,tint:0xc6bfae,grime:.75,fade:.55,lift:1.2,gain:1.0});
- photo('oxide','plaster',{span:2.6,tint:0x7f9a86,grime:.9,fade:.0,lift:1.2,gain:.95,under:{name:'cracked_concrete_wall',span:3.1,tint:0xc8bca8,gone:.05,low:.14}});
+ photo('brick','red_brick',{span:1.68,tint:0xc8b4aa,grime:1.0,fade:.34,lift:1.0,gain:1.2,under:{name:'broken_brick_wall',span:2.0,tint:0xa8988e,gone:.05,low:.05,gain:1.1}});
+ photo('vault','red_brick',{span:1.68,tint:0xaa9a92,grime:1.1,fade:.5,lift:1.0,gain:1.0});
+ photo('metro','long_white_tiles',{span:2.4,tint:0xf0efe6,grime:.8,fade:.3,lift:1.0,gain:1.3,fine:.35,under:{name:'cracked_concrete_wall',span:3.1,tint:0xcabfae,gone:.04,low:.06}});
+ photo('cream','peeling_painted_wall',{loose:true,span:2.4,tint:0xe4d8b6,grime:.85,fade:.0,lift:1.1,gain:1.25,under:{name:'cracked_concrete_wall',span:3.1,tint:0xbcb09c,gone:.05,low:-.05}});
+ photo('ceil','worn_mossy_plasterwall',{loose:true,span:2.3,tint:0xc4beb0,grime:.6,fade:.5,lift:1.1,gain:.95});
+ photo('oxide','peeling_painted_wall',{loose:true,span:2.4,tint:0x7c9683,grime:.9,fade:.0,lift:1.1,gain:.95,under:{name:'cracked_concrete_wall',span:3.1,tint:0xc8bca8,gone:.05,low:.14}});
  // The second lot: walls that were hit, plates that rusted through, and what water does in a cellar.
  photo('rebar','rebar_reinforced_concrete',{span:2.6,tint:0xc8c2ba,grime:.85,fade:.72,lift:1.35,gain:1.45});
  photo('ruin','broken_brick_wall',{span:2.0,tint:0xa8988e,grime:.85,fade:.5,lift:1.25,gain:1.45});
- photo('flake','rusty_metal_04',{span:2.0,tint:0xd0c8c0,grime:.6,fade:.35,lift:1.2,gain:1.4});
+ photo('flake','rusty_metal_04',{loose:true,span:2.0,tint:0xa8a29a,grime:.8,fade:.62,lift:1.0,gain:1.0});
  photo('panel','metal_plate_02',{span:2.6,tint:0xc8c2ba,grime:.9,wet:.20,fade:.5,lift:1.2,metal:.6,gain:1.45});
  photo('lattice','rusty_metal_grid',{span:2.1,tint:0xc2c8c0,grime:.8,fade:.45,lift:1.3,gain:1.4});
  photo('flag','worn_tile_floor',{span:2.8,tint:0xd6d0c4,grime:.7,wet:.26,fade:.6,lift:1.2});
@@ -61,7 +63,7 @@ export function makeRooms(scene,m,pics,plan){
  const flesh=fleshMaterial(m,true),hung_=fleshMaterial(m),marks=markMaterial(pics),shade=shadeMaterial(),cast=castings(m),glass=new T.MeshBasicMaterial({color:0xffffff});
  drown(marks);
  // The same brick, wrapped round a vault instead of laid flat on it.
- const vaulted=surface(m,pics,'brick',{tint:0x94857b,grime:1.1,fade:.5,lift:1.4,gain:1.05});
+ const vaulted=surface(m,pics,'red_brick',{tint:0xb0a098,grime:1.0,fade:.45,lift:1.0,gain:1.1});
  const loose={pipe:pipeSkin,rubber,vinyl,cloth,copper,flesh,vaulted},shapes=plan.made?forms():{};
 
  // ---- Pieces made here: a chair of bent tube, a mess table, a mattress, a pot, a tray --------------
@@ -78,7 +80,7 @@ export function makeRooms(scene,m,pics,plan){
   parts=[];slab(.60,.018,.92,0,0,0,0,[.40,.41,.40],.05);for(const q of [-1,1])rail([[q*.30,.055,-.45],[q*.302,.045,0],[q*.30,.055,.45]],.016,dull);rail([[-.28,.05,.1],[0,.022,.1],[.28,.05,.1]],.012,dull);own_.panel=[weld(parts),iron];
   const linen=plain(m,0x857c6c,.95,{bump:.0035,scale:2.2,name:'Linen',paint:true}),pad=new T.BoxGeometry(1.84,.15,.80,30,3,14),at=pad.attributes.position,tone=[],rough_=noise3(77);for(let i=0;i<at.count;i++){const x=at.getX(i),y=at.getY(i),z=at.getZ(i),e=min(1,(.92-abs(x))*9)*min(1,(.40-abs(z))*9),f=rough_.fbm(x*2.2,y*3,z*2.2+4),g=rough_.fbm(x*1.3+9,1,z*1.3);at.setY(i,y*(.62+.38*Math.sqrt(max(0,e)))+(y>0?.045*(f-.5)-.022*max(0,1-abs(x+.25)*1.6):.02*(f-.5)));const s=max(0,min(1,(g-.5)*6));tone.push(.62-.42*s+.1*f,.60-.47*s+.1*f,.56-.45*s+.08*f)}pad.computeVertexNormals();pad.setAttribute('color',new T.Float32BufferAttribute(tone,3));own_.mattress=[pad,linen];
   const pot=new T.LatheGeometry([[.001,.004],[.15,.004],[.165,.03],[.168,.20],[.178,.205],[.178,.212],[.160,.212],[.158,.04],[.14,.018],[.001,.018]].map(a=>new T.Vector2(...a)),18);pot.setAttribute('color',new T.Float32BufferAttribute(Array(pot.attributes.position.count*3).fill(.62),3));own_.pot=[pot,iron];
-  const dish=new T.LatheGeometry([[.001,.002],[.19,.002],[.215,.018],[.222,.018],[.196,-.004],[.001,-.004]].map(a=>new T.Vector2(...a)),4);dish.rotateY(PI/4);dish.scale(1.15,1,.82);const flat=dish.toNonIndexed();flat.computeVertexNormals();flat.setIndex([...Array(flat.attributes.position.count).keys()]);flat.setAttribute('color',new T.Float32BufferAttribute(Array(flat.attributes.position.count*3).fill(.5),3));own_.tray=[flat,iron]}
+  const dish=new T.LatheGeometry([[.001,.002],[.19,.002],[.215,.018],[.222,.018],[.196,-.004],[.001,-.004]].map(a=>new T.Vector2(...a)),4);dish.rotateY(PI/4);dish.scale(1.15,1,.82);dish.translate(0,.014,0);const flat=dish.toNonIndexed();flat.computeVertexNormals();flat.setIndex([...Array(flat.attributes.position.count).keys()]);flat.setAttribute('color',new T.Float32BufferAttribute(Array(flat.attributes.position.count*3).fill(.5),3));own_.tray=[flat,iron]}
  const shapeOf=name=>own_[name]?own_[name][0]:get(name).geometry;
  // ---- Lists per room, turned into meshes at the end ---------------------------------------------
  const lots=new Map(),geos=new Map(),lamps=plan.lamps,fixtures=[],loose_=makeLoose();let own=STORE,base=0,tag='',whole_=null,fallen=0;
@@ -117,7 +119,7 @@ export function makeRooms(scene,m,pics,plan){
    if(warping){const [a,,b]=moved([x,y,z]);return real(()=>mark(id,a,y,b,face,w,h,spin,power,tone))}
    // Pools belong to the liquid on the floors. The rest is dry and stays a picture.
    if(face==='up'&&(id===MARK.pool||id===MARK.spill)&&abs(y-plan.rooms.get(own).y)<.13){gore_.past(own,x,z,w*.30,h*.30,spin,.55+.45*power);return}
-   if(id>=MARK.shots&&id<=MARK.rage)tone*=.6;else if(id===MARK.drag||id===MARK.crawl||id===MARK.hands||id===MARK.steps)tone*=.46;else if(id===MARK.wall||id===MARK.spray)tone*=.62;
+   if(id>=MARK.shots&&id<=MARK.rage)tone*=.6;else if(id===MARK.drag||id===MARK.crawl||id===MARK.hands||id===MARK.steps)tone*=.46;else if(id===MARK.wall||id===MARK.spray||id===MARK.brick)tone*=.62;
    const flat=face==='up'||face==='down',a=flat?0:face,q=new T.Matrix4().makeRotationFromEuler(flat?euler.set(face==='up'?-PI/2:PI/2,spin,0,'YXZ'):euler.set(0,a,spin,'YXZ')),e=.008+.004*R();
    euler.order='YXZ';q.scale(scale.set(w,h,1)).setPosition(x+(flat?0:sin(a)*e),y+(face==='up'?e:face==='down'?-e:0),z+(flat?0:cos(a)*e));add('mark','m',q,[id/16+.001,power,tone])
  };
@@ -730,7 +732,7 @@ export function makeRooms(scene,m,pics,plan){
  // ---- Every picture ----------------------------------------------------------------------------------
  // Walk from the room of the camera through every doorway still inside the view, narrowing the view to
  // the doorway each time. Seen from above, because doors reach almost to the lintel.
- const shown=new Set(),turned=a=>atan2(sin(a),cos(a)),yard=[],slits=new Map(),eye=new V(),frustum=new T.Frustum(),clip=new T.Matrix4();let whole=true,at_=null,stamp_=0;
+ const shown=new Set(),turned=a=>atan2(sin(a),cos(a)),yard=[],slits=new Map(),eye=new V(),frustum=new T.Frustum(),clip=new T.Matrix4();let whole=true,at_=null,stamp_=0,seen_='';
  function look(k,x,z,mid,half,depth,from){
    shown.add(k);if(!slits.has(k))slits.set(k,[]);slits.get(k).push(mid,half);if(depth>5)return;
    for(const d of plan.rooms.get(k).doors){
@@ -764,7 +766,7 @@ export function makeRooms(scene,m,pics,plan){
    const few=!whole&&device.pack;if(few)frustum.setFromProjectionMatrix(clip.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
    for(const {k,mesh,balls,batch} of packs)if(!few)batch.restore();else if(shown.has(k)&&mesh.visible)batch.show(i=>frustum.intersectsSphere(balls[i])&&sees(k,balls[i].center,balls[i].radius));
    // Changes with every room and every gate that comes or goes: a shadow that was kept is then out of date.
-   stamp_=0;for(const k of shown)stamp_|=1<<k;if(!plan.made)plan.doors.forEach((d,i)=>{if(d.shut)stamp_+=256*2**i})
+   const now=[...shown].join()+(plan.made?'':'/'+plan.doors.map(d=>+!!d.shut).join(''));if(now!==seen_){seen_=now;stamp_++}
  }
  // `route` lists the points of the way to the open rift, `sick` the room it is in.
  let route=null,sick=-1;
@@ -779,5 +781,5 @@ export function makeRooms(scene,m,pics,plan){
    for(const [k,mesh] of patches){const u=mesh.userData;u.grown+=((k===sick?1:0)-u.grown)*min(1,dt*(k===sick?.8:.35));mesh.visible=u.grown>.02;if(mesh.visible)mesh.position.copy(u.out).multiplyScalar(-.75*(1-u.grown)).add(ahead.set(0,-.35*(1-u.grown),0))}
  }
  loose_.gate(k=>shown.has(k));
- return {update,lead,shown,sees,exit,get mark(){return stamp_+fallen*2**20+exit.k},yard,groups,patches,loose:loose_,cost,only(k,stage=null){solo=k;later=stage;reveal(null)}}
+ return {update,lead,shown,sees,exit,get mark(){return stamp_+fallen*2**30+exit.k*.5},yard,groups,patches,loose:loose_,cost,only(k,stage=null){solo=k;later=stage;reveal(null)}}
 }

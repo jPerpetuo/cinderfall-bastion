@@ -15,6 +15,22 @@ vec3 reliefAlong(vec3 N,vec3 P,vec2 rise,float side){
 vec3 reliefNormal(vec3 N,vec3 P,float h,float side){return reliefAlong(N,P,vec2(dFdx(h),dFdy(h)),side);}
 `;
 
+// What a wall shows from half a metre away: grit, pin holes and hairlines, 0.55 m per repeat. One sheet for every
+// photograph, so none of them turns soft when somebody stands in front of it. Red and green hold the slope,
+// blue how deep and dark a spot is.
+export function micro(n=512){
+ const r=random(7331),m=n-1,H=new Float32Array(n*n),lattice=(c,amp,sharp=1)=>{
+   const g=Float32Array.from({length:c*c},()=>r()),q=c/n;
+   for(let y=0,i=0;y<n;y++){const v=y*q,j=v|0,f=smooth(0,1,v-j),a=j*c,b=((j+1)%c)*c;for(let x=0;x<n;x++,i++){const u=x*q,k=u|0,e=smooth(0,1,u-k),o=(k+1)%c;H[i]+=amp*(((g[a+k]*(1-e)+g[a+o]*e)*(1-f)+(g[b+k]*(1-e)+g[b+o]*e)*f)-.5)*sharp}}
+ };
+ lattice(16,.34);lattice(40,.30);lattice(96,.22);lattice(210,.17);for(let i=0;i<n*n;i++)H[i]+=(r()-.5)*.07;
+ // Pin holes: most of them tiny, a few as wide as a nail.
+ for(let p=0;p<620;p++){const x=r()*n,y=r()*n,R=1.1+3.6*r()**5,d=.35+.9*r();for(let b=-R-1|0;b<=R+1;b++)for(let a=-R-1|0;a<=R+1;a++){const l=Math.hypot(a,b)/R;if(l<1)H[((x+a)&m)+((y+b)&m)*n]-=d*(1-l*l)}}
+ const cut=scores(n,26,.5,r);for(let i=0;i<n*n;i++)H[i]-=.28*cut[i];
+ const N=normals(H,n,550/n);for(let i=0;i<n*n;i++)N[i*4+2]=byte(150+H[i]*150);
+ return {n,N}
+}
+
 const smooth=(a,b,x)=>{x=(x-a)/(b-a);x=x<0?0:x>1?1:x;return x*x*(3-2*x)};
 const byte=v=>v<0?0:v>255?255:v;
 const random=s=>()=>((s=Math.imul(s,1664525)+1013904223>>>0)/4294967296);

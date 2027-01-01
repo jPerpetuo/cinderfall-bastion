@@ -187,7 +187,7 @@ export function builder(kit){
      for(let i=0;i<=m;i++)if(i&&i<m)beam(X(0,-span+i*w),top-.44,Z(0,-span+i*w),2*len,!long,'rust',.55,.7);
      for(let i=0;i<m;i++){
        const c=-span+(i+.5)*w,p=[],nn=[],uv=[],idx=[];
-       for(let j=0;j<=l;j++)for(let t=0;t<=n;t++){const f=-half+2*half*t/n,v=c+sin(f)*rad,y=mid+cos(f)*rad,u=-len+2*len*j/l;p.push(X(u,v),y,Z(u,v));nn.push(long?0:-sin(f),-cos(f),long?-sin(f):0);uv.push(u/1.84,f*rad/1.84+i*.37);if(j&&t){const b=j*(n+1)+t,d=b-n-1;idx.push(...(long?[d-1,b,d,d-1,b-1,b]:[d-1,d,b,d-1,b,b-1]))}}
+       for(let j=0;j<=l;j++)for(let t=0;t<=n;t++){const f=-half+2*half*t/n,v=c+sin(f)*rad,y=mid+cos(f)*rad,u=-len+2*len*j/l;p.push(X(u,v),y,Z(u,v));nn.push(long?0:-sin(f),-cos(f),long?-sin(f):0);uv.push(u/1.68,f*rad/1.68+i*.37);if(j&&t){const b=j*(n+1)+t,d=b-n-1;idx.push(...(long?[d-1,b,d,d-1,b-1,b]:[d-1,d,b,d-1,b,b-1]))}}
        const g=new T.BufferGeometry();for(const [name,list,size] of [['position',p,3],['normal',nn,3],['uv',uv,2]])g.setAttribute(name,new T.Float32BufferAttribute(list,size));g.setIndex(idx);geo('vaulted',g)
      }
    }

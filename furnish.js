@@ -96,14 +96,15 @@ export function furnish(kit){
    const a=plan.rooms.get(d.a),b=plan.rooms.get(d.b),{across,x0,x1,z0,z1,top,lo}=d,cx=(x0+x1)/2,cz=(z0+z1)/2,near=across?a.x<b.x:a.z<b.z,hi=max(d.la,d.lb);
    for(const half of [0,1]){
      const r=(half===0)===near?a:b,coat=RAISED[r.theme][2],p0=across?(half?cx:x0):half?cz:z0,p1=across?(half?x1:cx):half?z1:cz,c=(p0+p1)/2,l=p1-p0,mid=(lo+top)/2,h=top-lo;room(r.k);
-     for(const e of [-1,1]){if(across)box(coat,c,mid,cz+e*2.75,l,h+.3,.5,{k:.8});else box(coat,cx+e*2.75,mid,c,.5,h+.3,l,{k:.8});
+     // The coat stands a little proud of where the walls of the rooms end. On one plane both would show at once.
+    for(const e of [-1,1]){if(across)box(coat,c,mid,cz+e*2.71,l,h+.3,.5,{k:.8});else box(coat,cx+e*2.71,mid,c,.5,h+.3,l,{k:.8});
        // Ribs hold the walls apart, and a cable runs from one to the next.
        for(let i=0;i<round(l/2);i++){const u=p0+(i+.5)*l/round(l/2);if(across)box('dark',u,mid,cz+e*2.42,.24,h,.16,{k:.8});else box('dark',cx+e*2.42,mid,u,.16,h,.24,{k:.8})}}
      for(let i=0;i<round(l/2);i++){const u=p0+(i+.5)*l/round(l/2);if(across)box('dark',u,top-.12,cz,.24,.24,5);else box('dark',cx,top-.12,u,5,.24,.24)}
-     if(across)box('slab',c,top+.2,cz,l,.4,5.6,{k:.5});else box('slab',cx,top+.2,c,5.6,.4,l,{k:.5});
+     if(across)box('slab',c,top+.17,cz,l,.4,5.6,{k:.5});else box('slab',cx,top+.17,c,5.6,.4,l,{k:.5});
      // What closes the gap between the lintel of the lower room and the ceiling of the passage.
      const end=half?p1-.45:p0+.45,lint=d.tops[r===a?0:1];if(top-lint>.1){if(across)box(coat,end,(top+lint)/2,cz,.3,top-lint,5,{k:.7});else box(coat,cx,(top+lint)/2,end,5,top-lint,.3,{k:.7})}
-     const level=r===a?d.la:d.lb,e=half?1:-1,flat=d.ramp?1:l,q=half?p1-flat/2:p0+flat/2;if(across)box('deck',q,level-.2,cz,flat,.4,5);else box('deck',cx,level-.2,q,5,.4,flat)
+     const level=r===a?d.la:d.lb,e=half?1:-1,flat=d.ramp?1:l,q=half?p1-flat/2:p0+flat/2;if(across)box('deck',q,level-.192,cz,flat,.4,5);else box('deck',cx,level-.192,q,5,.4,flat)
    }
    const low=d.la<d.lb?a:b;room(low.k);if(d.ramp)incline({...d.ramp,x0,x1,z0,z1},lo-.3,'panel','dark');
    const s={dx:across?0:1,dz:across?1:0,yaw:across?(n&1?PI:0):(n&1?-PI/2:PI/2),at:(u,out)=>across?[cx+u,n&1?z1-out:z0+out]:[n&1?x1-out:x0+out,cz+u]};

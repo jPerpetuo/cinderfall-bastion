@@ -8,7 +8,7 @@ Furniture, pipes, lamps and wall surfaces of version 0.2. `build.cjs` reads this
 
 ## Origin
 
-The 70 assets below come from [Poly Haven](https://polyhaven.com) under [CC0](https://docs.polyhaven.com/en/faq): free to use, change and share, no credit required. They were reduced, darkened and aged for this game. The surfaces `brick`, `metro`, `sheet` and `plaster` and the sheet of `marks` (bullet holes, claws, soot) were painted by code for this game.
+The 75 assets below come from [Poly Haven](https://polyhaven.com) under [CC0](https://docs.polyhaven.com/en/faq): free to use, change and share, no credit required. They were reduced, darkened and aged for this game. The sheet of `marks` (bullet holes, claws, soot) was painted by code for this game. Every wall, ceiling and floor is a photograph.
 
 The scripts that reduced and aged the pieces are not in the repository yet. To change a piece today, replace its files and its line in the index.
 
@@ -36,6 +36,7 @@ The scripts that reduced and aged the pieces are not in the repository yet. To c
 | [industrial_wall_lamp](https://polyhaven.com/a/industrial_wall_lamp) | walllamp |
 | [korean_fire_extinguisher_01](https://polyhaven.com/a/korean_fire_extinguisher_01) | extinguisher |
 | [large_iron_gate](https://polyhaven.com/a/large_iron_gate) | irongate |
+| [long_white_tiles](https://polyhaven.com/a/long_white_tiles) | surface only |
 | [machete](https://polyhaven.com/a/machete) | machete |
 | [medical_box](https://polyhaven.com/a/medical_box) | medbox, medlid, medopen |
 | [metal_grate_rusty](https://polyhaven.com/a/metal_grate_rusty) | surface only |
@@ -57,12 +58,14 @@ The scripts that reduced and aged the pieces are not in the repository yet. To c
 | [old_military_crate](https://polyhaven.com/a/old_military_crate) | crate, cratelid, crateopen |
 | [old_tyre](https://polyhaven.com/a/old_tyre) | tyre |
 | [overhead_crane](https://polyhaven.com/a/overhead_crane) | crane, winch |
+| [peeling_painted_wall](https://polyhaven.com/a/peeling_painted_wall) | surface only |
 | [pipe_wrench](https://polyhaven.com/a/pipe_wrench) | wrench |
 | [portable_generator](https://polyhaven.com/a/portable_generator) | generator |
 | [portable_welding_cart](https://polyhaven.com/a/portable_welding_cart) | welder |
 | [power_box_01](https://polyhaven.com/a/power_box_01) | powerbox |
 | [propane_tank](https://polyhaven.com/a/propane_tank) | propane |
 | [rebar_reinforced_concrete](https://polyhaven.com/a/rebar_reinforced_concrete) | surface only |
+| [red_brick](https://polyhaven.com/a/red_brick) | surface only |
 | [rusted_shutter](https://polyhaven.com/a/rusted_shutter) | surface only |
 | [rusted_wheel_rim_01](https://polyhaven.com/a/rusted_wheel_rim_01) | rim |
 | [rusty_metal_04](https://polyhaven.com/a/rusty_metal_04) | surface only |
@@ -82,5 +85,7 @@ The scripts that reduced and aged the pieces are not in the repository yet. To c
 | [wheelchair_01](https://polyhaven.com/a/wheelchair_01) | wheelchair |
 | [wooden_ladder](https://polyhaven.com/a/wooden_ladder) | ladder |
 | [wooden_military_crate](https://polyhaven.com/a/wooden_military_crate) | woodcrate, woodlid |
+| [worn_corrugated_iron](https://polyhaven.com/a/worn_corrugated_iron) | surface only |
 | [worn_metal_rack](https://polyhaven.com/a/worn_metal_rack) | rack |
+| [worn_mossy_plasterwall](https://polyhaven.com/a/worn_mossy_plasterwall) | surface only |
 | [worn_tile_floor](https://polyhaven.com/a/worn_tile_floor) | surface only |

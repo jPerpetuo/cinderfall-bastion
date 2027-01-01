@@ -57,7 +57,7 @@ export const chamfer=walk=>`
        vec3 shopSize=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
        float lip=min(${walk?'.010':'.017'},.24*min(shopSize.x,min(shopSize.y,shopSize.z)));
        transformed-=sign(position)*inset*lip/shopSize;`;
-export function agedMetal(source,field,walk=false){
+export function agedMetal(source,field,walk=false,quiet=false){
  const out=source.clone();
  out.onBeforeCompile=shader=>{
    shader.uniforms.patinaField={value:field};shader.uniforms.drizzle=field.rainUniform;
@@ -121,7 +121,7 @@ export function agedMetal(source,field,walk=false){
      float paint=clamp(exposure.r*1.83+.122,.65,1.32);
      diffuseColor.rgb*=paint*(1.-soot*.62)*(1.-foot*.64*facing);
      diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.5,.2))),diffuseColor.rgb,.66);
-     diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.030,.016,.011),vec3(.086,.036,.018),smoothstep(.36,.62,grit.g))*(.45+pits.b),oxidized*.88);
+     diffuseColor.rgb=mix(diffuseColor.rgb,mix(${quiet?'vec3(.026,.018,.014),vec3(.058,.034,.023)':'vec3(.030,.016,.011),vec3(.086,.036,.018)'},smoothstep(.36,.62,grit.g))*(.45+pits.b),oxidized*.88);
      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.352,.324,.258),edge*.77);
      ${walk?'float basin=sampledDiffuseColor.a;':''}
    `)
@@ -155,7 +155,7 @@ export function agedMetal(source,field,walk=false){
      ${walk?'normal=normalize(mix(normal,nonPerturbedNormal,pool*.93));':''}
    `);
  };
- out.customProgramCacheKey=()=>'oxidized-plate-v7'+(walk?'-walk':'');
+ out.customProgramCacheKey=()=>'oxidized-plate-v7'+(walk?'-walk':'')+(quiet?'-quiet':'');
  return out
 }
 

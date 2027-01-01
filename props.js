@@ -3,7 +3,7 @@
 import * as T from 'three';
 import {stock} from 'stock';
 import {bytes} from 'packed';
-import {relief} from 'surfaces';
+import {relief,micro} from 'surfaces';
 import {chamfer,spot} from 'terrain';
 const V=T.Vector3,{PI,min,max,abs,sin,cos,floor,hypot,round}=Math;
 
@@ -21,15 +21,21 @@ export async function pictures(){
  return out
 }
 
+// The grain everything gets when one stands close to it. Made once.
+let grain_=null;
+const grain=()=>{if(!grain_){const {n,N}=micro();grain_=new T.DataTexture(N,n,n,T.RGBAFormat);grain_.wrapS=grain_.wrapT=T.RepeatWrapping;grain_.magFilter=T.LinearFilter;grain_.minFilter=T.LinearMipmapLinearFilter;grain_.generateMipmaps=true;grain_.anisotropy=4;grain_.needsUpdate=true}return grain_};
+
 // World noise lays dirt over everything, so no two metres of a wall look alike and no object looks new.
 // The colour of a copy carries three numbers: shade, height of its floor over 8, and blood.
-export function surface(m,pics,name,{box=false,span=1,tint=0xffffff,grime=1,wet=0,fade=.35,gloss=1,glow=false,metal=1,lift=1,gain=1,under=null}={}){
+export function surface(m,pics,name,{box=false,span=1,tint=0xffffff,grime=1,wet=0,fade=.35,gloss=1,glow=false,metal=1,lift=1,gain=1,under=null,loose=false,fine=1}={}){
  const p=pics[name],mat=new T.MeshStandardMaterial({map:p.c,normalMap:p.n,color:tint,metalness:p.metal*metal,roughness:gloss});
  mat.name='Photo / '+name;
+ // `loose` is a picture without courses or joints. It is laid twice, the second time mirrored and larger, and the
+ // noise decides which of the two is seen: no wall repeats itself every two metres.
  // `under` is what shows where the first coat came off: a picture, its span, its tint and how much is gone.
  const old=under&&{gone:.5,low:.25,fade:.35,gain:1,...under},shade=old&&new T.Color(old.tint??0xffffff);
  mat.onBeforeCompile=shader=>{
-   shader.uniforms.grimeField={value:m.field};if(old)Object.assign(shader.uniforms,{oldMap:{value:pics[old.name].c},oldSlope:{value:pics[old.name].n}});
+   shader.uniforms.grimeField={value:m.field};shader.uniforms.grainMap={value:grain()};if(old)Object.assign(shader.uniforms,{oldMap:{value:pics[old.name].c},oldSlope:{value:pics[old.name].n}});
    const vary='varying vec3 vAt,vFace;varying vec2 vFlat;varying float vGlow;\n';
    shader.vertexShader=vary+(box?'attribute vec3 inset;\n':'')+(glow?'attribute float glow;\n':'')+shader.vertexShader.replace('#include <begin_vertex>',`
      #include <begin_vertex>
@@ -42,10 +48,17 @@ export function surface(m,pics,name,{box=false,span=1,tint=0xffffff,grime=1,wet=
      vec3 way=abs(vFace);
      vFlat=way.y>.7?vAt.xz:(way.x>way.z?vAt.zy:vAt.xy);
      ${box?`vMapUv=vNormalMapUv=vFlat/${span.toFixed(3)};`:''}`);
-   shader.fragmentShader=vary+'uniform sampler2D grimeField;\n'+(old?'uniform sampler2D oldMap,oldSlope;\n':'')+shader.fragmentShader
+   shader.fragmentShader=vary+'uniform sampler2D grimeField,grainMap;\n'+(old?'uniform sampler2D oldMap,oldSlope;\n':'')+shader.fragmentShader
     .replace('#include <map_fragment>',`#include <map_fragment>
      vec3 pic=texture2D(normalMap,vNormalMapUv).xyz;pic.xy=(pic.xy*2.-1.)*${lift.toFixed(2)};
      vec3 broad=texture2D(grimeField,vFlat*.061+.13).rgb,fine=texture2D(grimeField,vFlat*.43+broad.rg*.08).rgb;
+     ${loose?`{
+       vec2 st=vec2(.37-.71*vMapUv.x,.71*vMapUv.y+.61);float turn=smoothstep(.44,.56,broad.b*.72+fine.b*.28);
+       vec3 more=texture2D(normalMap,st).xyz;more.xy=(more.xy*2.-1.)*vec2(-${lift.toFixed(2)},${lift.toFixed(2)});
+       pic=mix(pic,more,turn);diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*texture2D(map,st).rgb,turn);
+     }`:''}
+     float stand=length(vViewPosition),close=(1.-smoothstep(3.,11.,stand))*${fine.toFixed(2)};
+     vec3 grit=close>.004?texture2D(grainMap,${box?'vFlat.yx*1.82':'vMapUv*3.1'}).xyz:vec3(.5);grit.xy=(grit.xy*2.-1.)*close;grit.z=(grit.z-.5)*close;
      float bare=0.,wallFoot=0.;
      #ifdef USE_COLOR
        wallFoot=vColor.g*8.;
@@ -54,12 +67,13 @@ export function surface(m,pics,name,{box=false,span=1,tint=0xffffff,grime=1,wet=
        // The broken edge follows three sizes of noise. Low on the wall more of it is gone.
        vec2 st=vFlat/${old.span.toFixed(3)};float grain=texture2D(grimeField,vFlat*1.9+.37).b,wall=1.-smoothstep(.35,.8,abs(vFace.y));
        float m=broad.r*.58+fine.g*.30+grain*.12+${old.low.toFixed(2)}*wall*(1.-smoothstep(.0,2.2,vAt.y-wallFoot))-${(1.06-.62*old.gone).toFixed(3)}+.42;
-       bare=smoothstep(.0,.012,m);float lip=smoothstep(-.05,0.,m)*(1.-bare),deep=bare*(1.-smoothstep(.0,.07,m));
+       float soft=fwidth(m);bare=smoothstep(-soft,.014+soft,m);float lip=smoothstep(-.05,0.,m)*(1.-bare),deep=bare*(1.-smoothstep(.0,.07,m));
        vec3 raw=texture2D(oldMap,st).rgb,cut=texture2D(oldSlope,st).xyz;cut.xy=(cut.xy*2.-1.)*1.25;
        float grey0=dot(raw,vec3(.3,.55,.15));raw=mix(raw,vec3(grey0),${old.fade.toFixed(2)})*vec3(${shade.r.toFixed(4)},${shade.g.toFixed(4)},${shade.b.toFixed(4)})*${old.gain.toFixed(2)};
        vec2 tilt=vec2(dFdx(m),dFdy(m));tilt=length(tilt)>1e-7?normalize(tilt):vec2(0.);
-       diffuseColor.rgb=mix(diffuseColor.rgb*(1.+.35*lip),raw*(1.-.62*deep),bare);pic=mix(pic,cut,bare);pic.xy+=tilt*(.42*lip-.5*deep);
-     }`:''}`)
+       diffuseColor.rgb=mix(diffuseColor.rgb*(1.+.35*lip),raw*(1.-.62*deep),bare);pic=mix(pic,cut,bare);pic.xy+=tilt*(.42*lip-.5*deep)*(1.-smoothstep(.02,.09,soft));
+     }`:''}
+     pic.xy+=grit.xy;diffuseColor.rgb*=1.+1.15*grit.z;`)
     .replace('#include <color_fragment>',`
      vec3 told=vec3(1.,0.,0.);
      #ifdef USE_COLOR
@@ -69,7 +83,7 @@ export function surface(m,pics,name,{box=false,span=1,tint=0xffffff,grime=1,wet=
      float level=vFace.y,tread=smoothstep(.72,.95,level),side=1.-smoothstep(.35,.8,abs(level));
      float base=dial.g*8.,run=texture2D(grimeField,vec2(vFlat.x*.31+broad.b*.03,vFlat.y*.031+.4)).g;
      float foot=side*(1.-smoothstep(0.,1.25,vAt.y-base+(fine.r-.5)*1.1));
-     float dirt=clamp(${grime.toFixed(2)}*(.80*smoothstep(.44,.63,run)*side+.72*foot+.66*smoothstep(.47,.64,broad.r*.62+fine.g*.38)),0.,.93);
+     float dirt=clamp(${grime.toFixed(2)}*(.74*smoothstep(.47,.68,run)*smoothstep(.36,.58,broad.g*.7+fine.b*.3)*side+.72*foot+.66*smoothstep(.47,.64,broad.r*.62+fine.g*.38)),0.,.93);
      float grey=dot(diffuseColor.rgb,vec3(.3,.55,.15));
      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(grey)*vec3(1.03,1.,.95),${fade.toFixed(2)})*dial.r*mix(${(.66*gain).toFixed(2)},${(1.26*gain).toFixed(2)},broad.g);
      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.25,.19,.15)+vec3(.0060,.0043,.0032)*fine.b,dirt);
@@ -79,15 +93,17 @@ export function surface(m,pics,name,{box=false,span=1,tint=0xffffff,grime=1,wet=
      // Water stays in the hollows. Around it the floor is only damp.
      float damp=${wet.toFixed(2)}*tread*smoothstep(.47,.60,broad.b*.66+fine.r*.24+pic.z*.10),film=${wet.toFixed(2)}*tread*smoothstep(.605,.625,broad.b*.70+fine.r*.20+pic.z*.10);
      diffuseColor.rgb*=1.-.26*damp-.30*film;`)
-    .replace('#include <roughnessmap_fragment>',`float roughnessFactor=clamp(roughness*(.38+.72*pic.z)+.22*dirt-.10*damp,.20,1.);
+    .replace('#include <roughnessmap_fragment>',`float roughnessFactor=clamp(roughness*(.38+.72*pic.z)+.22*dirt-.10*damp-.35*grit.z,.20,1.);
      roughnessFactor=mix(roughnessFactor,.23+.22*fine.b,soak*.85);roughnessFactor=mix(roughnessFactor,.17+.10*fine.g,film);`)
     .replace('#include <metalnessmap_fragment>','float metalnessFactor=metalness*(1.-.85*dirt)*(1.-soak)*(1.-film)*(1.-bare);')
     .replace('#include <normal_fragment_maps>',`vec3 carved=vec3(pic.xy*(1.-.85*film)*(1.-.4*soak),0.);carved.z=sqrt(max(.04,1.-dot(carved.xy,carved.xy)));
-     normal=normalize(tbn*carved);`)
+     normal=normalize(tbn*carved);
+     // A slope finer than a pixel would sparkle. It counts as roughness instead.
+     {vec3 du=dFdx(normal),dv=dFdy(normal);roughnessFactor=sqrt(min(1.,roughnessFactor*roughnessFactor+min(.20,.4*(dot(du,du)+dot(dv,dv)))));}`)
     .replace('#include <emissivemap_fragment>',glow?`#include <emissivemap_fragment>
      if(vGlow>.5){totalEmissiveRadiance+=told*(.55+.45*pic.z);diffuseColor.rgb=vec3(.02);}`:'#include <emissivemap_fragment>');
  };
- mat.customProgramCacheKey=()=>'photo-v2'+[box,span,grime,wet,fade,glow,lift,gain,old?JSON.stringify(old):''].join();
+ mat.customProgramCacheKey=()=>'photo-v3'+[box,span,grime,wet,fade,glow,lift,gain,loose,fine,old?JSON.stringify(old):''].join();
  return mat
 }
 
