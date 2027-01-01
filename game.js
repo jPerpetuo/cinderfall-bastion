@@ -9,7 +9,7 @@ import * as T from 'three';
 import {makeWeapons} from 'weapons';
 import {makeFoundry} from 'foundry';
 import {draw,cell,rng,roomAt,outward,SEED,HUMS,WALL,YARD} from 'atlas';
-import {load,bar,solid} from 'collision';
+import {load,bar,solid,fell} from 'collision';
 import {bake} from 'bounce';
 import {makeRip} from 'heart';
 import {makePassage,SILL} from 'passage';
@@ -108,6 +108,8 @@ let state='title',time=0,prev=performance.now(),hard=1,locked=false,muted=false,
 const game=battle(sc,cam,gun,lights,fx,m,snd,finish,{lead:scenery.lead,yard,loose:scenery.loose,deal:()=>{plan.deal(Math.random)},glimpse,
  enter(n){plan.turn(n);bar();chart(plan);gore.fit(plan);post.invalidate();return plan}}),s=game.s,opts={};
 game.vessels.place(plan.tanks);
+// What a blast took away stands in nobody's way any more.
+scenery.loose.onfall((f,p)=>{fell(f.s,!!p);if(p){plan.fell(f.s);chart(plan)}});
 {
  // Under which lamp does anything move that throws a shadow? The machines of the yard never rest.
  const gate=sc.userData.lamps.gate,{enemies,run,scrap}=game,bodies=scenery.loose.bodies;gate.mark=()=>scenery.mark;

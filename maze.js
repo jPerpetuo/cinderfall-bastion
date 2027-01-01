@@ -4,7 +4,7 @@
 // suites.js, turned, mirrored and hung on each other door to door, each as high or as deep as the passage
 // that leads there. No two floors lie above each other, so one height for every tile is still enough.
 // One tile is one metre. World x and z run from -128 to 128.
-import {SUITES,THEMES,STORE,QUARTERS,HALL,NEST,CISTERN,MESS} from 'suites';
+import {SUITES,THEMES,FREE,STORE,QUARTERS,HALL,NEST,CISTERN,MESS} from 'suites';
 const W=256,H=256,UP=2.1,WALL=99,STEP=.43,YARD=0;
 export {W,H,UP,WALL,STEP,YARD,STORE,QUARTERS,HALL,NEST,CISTERN,MESS};
 export const rng=s=>()=>((s=Math.imul(s^s>>>15,1|s)+0x6D2B79F5|0,((s^s>>>14)>>>0)/4294967296));
@@ -34,19 +34,22 @@ export const drawnSolids=(k,plan)=>plan.solids.filter(s=>s.k===k);
 const SIDES=[[1,0],[0,1],[-1,0],[0,-1]],WAY={E:[1,0],S:[0,1],W:[-1,0],N:[0,-1]},DOOR=5,HIGH=3.8,RISE=.4;
 function pose(S,q,mirror){
  const turn=(x,z)=>{if(mirror)x=-x;for(let i=0;i<q;i++)[x,z]=[-z,x];return [x+0,z+0]},rect=(a,b,c,d)=>{const [p,r]=turn(a,c),[s,t]=turn(b,d);return {x0:min(p,s),x1:max(p,s),z0:min(r,t),z1:max(r,t)}},odd=q&1;
- const p={S,q,mirror,hx:odd?S.hz:S.hx,hz:odd?S.hx:S.hz,decks:(S.decks||[]).map(([a,b,c,d,y])=>({...rect(a,b,c,d),y})),water:(S.water||[]).map(([a,b,c,d,y])=>({...rect(a,b,c,d),y}))};
+ const p={S,q,mirror,hx:odd?S.hz:S.hx,hz:odd?S.hx:S.hz,bulk:(S.bulk||[]).map(a=>rect(...a)),decks:(S.decks||[]).map(([a,b,c,d,y])=>({...rect(a,b,c,d),y})),water:(S.water||[]).map(([a,b,c,d,y])=>({...rect(a,b,c,d),y}))};
  p.ramps=(S.ramps||[]).map(([a,b,c,d,to,y0,y1])=>{const r=rect(a,b,c,d),[dx,dz]=turn(...WAY[to]),across=!!dx,up=dx+dz>0;return {...r,across,from:across?(up?r.x0:r.x1):up?r.z0:r.z1,to:across?(up?r.x1:r.x0):up?r.z1:r.z0,y0,y1}});
  p.things=S.things.map(([type,x,z,w,d,top])=>{const [a,b]=turn(x,z);return {type,x:a,z:b,w:odd?d:w,d:odd?w:d,top,y:0}});
  p.lamps=S.lamps.map(([x,z,...o])=>[...turn(x,z),...o]);
- p.level=(x,z)=>{let y=0;for(const d of p.decks)if(x>d.x0&&x<d.x1&&z>d.z0&&z<d.z1)y=max(y,d.y);for(const r of p.ramps)if(x>r.x0&&x<r.x1&&z>r.z0&&z<r.z1)y=max(y,r.y0+(r.y1-r.y0)*max(0,min(1,((r.across?x:z)-r.from)/(r.to-r.from))));return y};
+ p.level=(x,z)=>{if(p.bulk.some(b=>x>b.x0&&x<b.x1&&z>b.z0&&z<b.z1))return WALL;let y=0;for(const d of p.decks)if(x>d.x0&&x<d.x1&&z>d.z0&&z<d.z1)y=max(y,d.y);for(const r of p.ramps)if(x>r.x0&&x<r.x1&&z>r.z0&&z<r.z1)y=max(y,r.y0+(r.y1-r.y0)*max(0,min(1,((r.across?x:z)-r.from)/(r.to-r.from))));return y};
  for(const t of p.things)t.y=p.level(t.x,t.z);
  return p
 }
+// The place nearest to the middle that no masonry fills.
+function middle(p){for(let r=0;r<20;r++)for(let i=0;i<8;i++){const x=r*sin(i*PI/4),z=r*cos(i*PI/4);if([-1.5,0,1.5].every(a=>[-1.5,0,1.5].every(b=>p.level(x+a,z+b)!==WALL)))return [x,z]}return [0,0]}
 // The tiles of one room a large creature can stand on, cut into parts that hang together. One part is right.
+// What nobody fixed to the floor does not count: it gives way.
 export function parts(S){
- const p=pose(S,0,false),w=2*p.hx,d=2*p.hz,h=(i,j)=>i<0||j<0||i>=w||j>=d?WALL:p.level(i-p.hx+.5,j-p.hz+.5),full=(i,j)=>p.things.some(t=>i+1>t.x-t.w+p.hx+.12&&i<t.x+t.w+p.hx-.12&&j+1>t.z-t.d+p.hz+.12&&j<t.z+t.d+p.hz-.12);
- const top=(i,j)=>{for(const t of p.things)if(i+1>t.x-t.w+p.hx+.12&&i<t.x+t.w+p.hx-.12&&j+1>t.z-t.d+p.hz+.12&&j<t.z+t.d+p.hz-.12)return t.y+t.top;return h(i,j)},open=new Uint8Array(w*d),part=new Int8Array(w*d);let n=0;
- for(let j=0;j<d;j++)for(let i=0;i<w;i++){const y=h(i,j);let ok=!full(i,j);for(let b=-1;b<2&&ok;b++)for(let a=-1;a<2;a++){if(top(i+a,j+b)>y+STEP*1.5)ok=false}open[i+w*j]=ok?1:0}
+ const p=pose(S,0,false),w=2*p.hx,d=2*p.hz,h=(i,j)=>i<0||j<0||i>=w||j>=d?WALL:p.level(i-p.hx+.5,j-p.hz+.5),fixed=p.things.filter(t=>!FREE.has(t.type)),full=(i,j)=>fixed.some(t=>i+1>t.x-t.w+p.hx+.12&&i<t.x+t.w+p.hx-.12&&j+1>t.z-t.d+p.hz+.12&&j<t.z+t.d+p.hz-.12);
+ const top=(i,j)=>{for(const t of fixed)if(i+1>t.x-t.w+p.hx+.12&&i<t.x+t.w+p.hx-.12&&j+1>t.z-t.d+p.hz+.12&&j<t.z+t.d+p.hz-.12)return t.y+t.top;return h(i,j)},open=new Uint8Array(w*d),part=new Int8Array(w*d);let n=0;
+ for(let j=0;j<d;j++)for(let i=0;i<w;i++){const y=h(i,j);let ok=y!==WALL&&!full(i,j);for(let b=-1;b<2&&ok;b++)for(let a=-1;a<2;a++){if(top(i+a,j+b)>y+STEP*1.5)ok=false}open[i+w*j]=ok?1:0}
  const size=[];for(let s=0;s<w*d;s++){if(!open[s]||part[s])continue;part[s]=++n;const q=[s];for(const c of q){const i=c%w,j=c/w|0;for(const [a,b] of SIDES){const x=i+a,z=j+b;if(x<0||z<0||x>=w||z>=d)continue;const o=x+w*z;if(open[o]&&!part[o]&&abs(h(i,j)-h(x,z))<=STEP){part[o]=n;q.push(o)}}}size.push(q.length)}
  return {w,d,part,size,gaps:gaps(p).map(g=>({...g,part:(([dx,dz])=>{const c=dx?[dx*(p.hx-1.5),g.c]:[g.c,dz*(p.hz-1.5)];return part[floor(c[0]+p.hx)+w*floor(c[1]+p.hz)]})(SIDES[g.s])})),ends:gaps(p,7,6,2,4.4).length,h}
 }
@@ -66,6 +69,13 @@ function gaps(p,wide=DOOR,deep=4,edge=1,tall=HIGH){
  return out
 }
 
+// How much floor of a room a large creature can use. A tight one never follows another, every island has a wide
+// one somewhere, and the heart hangs where there is space to fight for it.
+const TIGHT=480,VAST=780,HEART=450,sizes=new Map(),room_=S=>{if(!sizes.has(S)){const p=parts(S);sizes.set(S,{free:max(...p.size),ends:p.ends})}return sizes.get(S)};
+export const tight=S=>room_(S).free<TIGHT;
+export const vast=S=>room_(S).free>=VAST;
+export const worthy=S=>room_(S).free>=HEART&&room_(S).ends>0;
+
 // ---- One island ------------------------------------------------------------------------------------------
 // How the ground goes on behind each door. A stage has a temper: down and down again, up, or both in turn.
 const TEMPERS={fall:[-4,-2.4,-4,0,-2.4,2.4],climb:[2.4,4,0,2.4,4,-2.4],wave:[-4,2.4,-2.4,4,-4,2.4],pit:[-4,-4,0,4,2.4,-2.4]};
@@ -73,7 +83,10 @@ const cross=(a,b,m)=>a.x1+m>b.x0&&a.x0-m<b.x1&&a.z1+m>b.z0&&a.z0-m<b.z1;
 const place=(p,x,z,y)=>Object.assign(p,{x,z,y,x0:x-p.hx,x1:x+p.hx,z0:z-p.hz,z1:z+p.hz});
 function grow(R,{wide,deep},count,temper,taken){
  const pick=a=>a[R()*a.length|0],rooms=[],halls=[],steps=TEMPERS[temper],fits=list=>{let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(const o of list){x0=min(x0,o.x0);x1=max(x1,o.x1);z0=min(z0,o.z0);z1=max(z1,o.z1)}return x1-x0<=wide&&z1-z0<=deep};
- const choose=last=>{const list=SUITES.filter(S=>!taken.has(S.id)&&!rooms.some(r=>r.S===S)&&(!last||S.k!==last.S.k)&&rooms.filter(r=>r.S.k===S.k).length<2);return pick(list)};
+ const grand=1+(R()*(count-1)|0),choose=last=>{
+   const i=rooms.length,list=SUITES.filter(S=>!taken.has(S.id)&&!rooms.some(r=>r.S===S)&&(!last||S.k!==last.S.k&&!(tight(S)&&tight(last.S)))&&rooms.filter(r=>r.S.k===S.k).length<2&&(i<count-1||worthy(S))),large=i===grand?list.filter(vast):[];
+   return pick(large.length?large:list)
+ };
  // The passage between two walls that face each other. `a` and `b` are rooms in their places.
  const hall=(a,b,ga,gb)=>{
    const [dx,dz]=SIDES[ga.s],la=a.y+ga.y,lb=b.y+gb.y,c=(dx?a.z:a.x)+ga.c,p=dx?a.x+dx*a.hx:a.z+dz*a.hz,q=dx?b.x-dx*b.hx:b.z-dz*b.hz,lo=min(p,q),hi=max(p,q);
@@ -95,10 +108,11 @@ function grow(R,{wide,deep},count,temper,taken){
    }
    if(!found)return null
  }
- // A second way round, wherever two rooms further apart happen to face each other.
- let loops=0;
+ // A second way round, wherever two rooms further apart happen to face each other. It never brings the heart
+ // next door to where one arrives.
+ let loops=0;const far=more=>{const d=rooms.map((_,i)=>i?99:0);for(let n=0;n<count;n++)for(const {a,b} of [...halls,more]){const i=rooms.indexOf(a),j=rooms.indexOf(b);d[i]=min(d[i],d[j]+1);d[j]=min(d[j],d[i]+1)}return d[count-1]>=(count>4?3:2)};
  for(let i=0;i<count&&loops<2;i++)for(let j=i+2;j<count&&loops<2;j++){
-   const a=rooms[i],b=rooms[j],list=[];
+   const a=rooms[i],b=rooms[j],list=[];if(tight(a.S)&&tight(b.S)||!far({a,b}))continue;
    for(const ga of gaps(a))for(const gb of gaps(b)){
      if(gb.s!==(ga.s+2)%4)continue;const [dx,dz]=SIDES[ga.s];if(abs((dx?a.z:a.x)+ga.c-(dx?b.z:b.x)-gb.c)>.01)continue;
      const long=dx?(b.x-dx*b.hx-a.x-dx*a.hx)*dx:(b.z-dz*b.hz-a.z-dz*a.hz)*dz,rise=abs(a.y+ga.y-b.y-gb.y);if(long<3||long>24||rise>RISE*(long-2))continue;
@@ -155,15 +169,15 @@ export function draw(seed){
    if(!o)throw Error('No island for seed '+seed);
    const x0=min(...o.rooms.map(r=>r.x0)),x1=max(...o.rooms.map(r=>r.x1)),z0=min(...o.rooms.map(r=>r.z0)),z1=max(...o.rooms.map(r=>r.z1)),u=round(slot.x-(x0+x1)/2),v=round(slot.z-(z0+z1)/2),ids=[];
    for(const p of o.rooms){
-     p.x+=u;p.z+=v;p.x0+=u;p.x1+=u;p.z0+=v;p.z1+=v;const k=p.k_=rooms.size,{x,z,hx,hz,y}=p,{head}=p.S;ids.push(k);if(p.S.k!==NEST)taken.add(p.S.id);
-     const move=o=>({...o,x0:o.x0+x,x1:o.x1+x,z0:o.z0+z,z1:o.z1+z,y:y+(o.y||0)}),r={k,level:(a,b)=>y+p.level(a-x,b-z),eye:[x,y+p.level(0,0)+min(3.4,head-p.level(0,0)-.7),z],kind:p.S.k,theme:THEMES[p.S.k],id:p.S.id,skin:p.S.skin,x,z,hx,hz,y,head,doors:[],decks:p.decks.map(move),water:p.water.map(move),lamps:p.lamps.map(([a,b,...q])=>[a+x,b+z,p.level(a,b)+y,...q])};
+     p.x+=u;p.z+=v;p.x0+=u;p.x1+=u;p.z0+=v;p.z1+=v;const k=p.k_=rooms.size,{x,z,hx,hz,y}=p,{head}=p.S,c=middle(p);ids.push(k);taken.add(p.S.id);
+     const move=o=>({...o,x0:o.x0+x,x1:o.x1+x,z0:o.z0+z,z1:o.z1+z,y:y+(o.y||0)}),r={k,level:(a,b)=>{const v=p.level(a-x,b-z);return v===WALL?WALL:y+v},eye:[x+c[0],y+p.level(...c)+min(3.4,head-p.level(...c)-.7),z+c[1]],bulk:p.bulk.map(b=>({x0:b.x0+x,x1:b.x1+x,z0:b.z0+z,z1:b.z1+z})),kind:p.S.k,theme:THEMES[p.S.k],id:p.S.id,skin:p.S.skin,x,z,hx,hz,y,head,doors:[],decks:p.decks.map(move),water:p.water.map(move),lamps:p.lamps.map(([a,b,...q])=>[a+x,b+z,p.level(a,b)+y,...q])};
      r.ramps=p.ramps.map(o=>({...move(o),from:o.from+(o.across?x:z),to:o.to+(o.across?x:z),base:y+o.y0,lo:y+o.y0,hi:y+o.y1,slope:(o.y1-o.y0)/(o.to-o.from)}));rooms.set(k,r);
-     own(x-hx-2,x+hx+2,z-hz-2,z+hz+2,k);paint(x-hx,x+hx,z-hz,z+hz,(a,b)=>y+p.level(a-x,b-z));
+     own(x-hx-2,x+hx+2,z-hz-2,z+hz+2,k);paint(x-hx,x+hx,z-hz,z+hz,r.level);
      box(x-hx,x+hx,z-hz,z+hz,-4,y,'deck');box(x-hx-1,x+hx+1,z-hz-1,z+hz+1,y+head,y+head+3,'roof');
-     for(const d of r.decks)box(d.x0,d.x1,d.z0,d.z1,-4,d.y,'deck');
+     for(const d of r.decks)box(d.x0,d.x1,d.z0,d.z1,-4,d.y,'deck');for(const b of r.bulk)box(b.x0,b.x1,b.z0,b.z1,-4,y+head+1,'wall');
      // The ramp runs on level for a step past its top, so nothing wide catches where two bodies meet.
      for(const q of r.ramps){const s=sign(q.to-q.from);if(q.across)box(s>0?q.x0:q.x0-1,s>0?q.x1+1:q.x1,q.z0,q.z1,-4,q.hi,'ramp',q);else box(q.x0,q.x1,s>0?q.z0:q.z0-1,s>0?q.z1+1:q.z1,-4,q.hi,'ramp',q)}
-     for(const t of p.things)stand(k,{...t,x:t.x+x,z:t.z+z},y+t.y,head-t.y)
+     r.free=[];for(const t of p.things)if(FREE.has(t.type))r.free.push({k,type:t.type,x:t.x+x,z:t.z+z,w:t.w,d:t.d,base:y+t.y,hi:y+t.y+t.top,top:t.top});else stand(k,{...t,x:t.x+x,z:t.z+z},y+t.y,head-t.y)
    }
    for(const q of o.halls){
      const a=rooms.get(q.a.k_),b=rooms.get(q.b.k_),x0=q.x0+u,x1=q.x1+u,z0=q.z0+v,z1=q.z1+v,{la,lb,across}=q,lo=min(la,lb),hi=max(la,lb),roof=hi+HIGH;
@@ -190,7 +204,7 @@ export function draw(seed){
    const s=spot(first,o.start,2.6),w=spot(end,o.heart,1);
    islands.push({ids,temper:o.temper,loops:o.loops,start:{k:s.k,x:s.x,z:s.z,y:s.y,yaw:atan2(-s.n[0],-s.n[1])},heart:{k:w.k,x:w.x,z:w.z,y:w.y,yaw:atan2(w.n[0],w.n[1])}})
  });
- for(const s of solids)each(floor(s.x0+.12),floor(s.x1-.12)+1,floor(s.z0+.12),floor(s.z1-.12)+1,i=>{h[i]=s.hi});
+ const under=(s,fn)=>each(floor(s.x0+.12),floor(s.x1-.12)+1,floor(s.z0+.12),floor(s.z1-.12)+1,fn);for(const s of solids)under(s,i=>{h[i]=s.hi});
 
  // ---- The plan --------------------------------------------------------------------------------------------
  const ENDS=new Map([[YARD,{start:{k:YARD,x:0,z:21.5,y:0,yaw:0},heart:{k:YARD,x:0,z:-29.6,y:0,yaw:0}}]]);for(const o of islands){ENDS.set(o.ids[0],o);ENDS.set(o.ids[o.ids.length-1],{...o,start:ENDS.get(o.ids[o.ids.length-1])?.start})}
@@ -199,7 +213,7 @@ export function draw(seed){
  function walkable(from){
    const o=new Uint8Array(W*H);let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(const k of plan.live){const r=rooms.get(k);x0=min(x0,r.x-r.hx);x1=max(x1,r.x+r.hx);z0=min(z0,r.z-r.hz);z1=max(z1,r.z+r.hz)}
    for(let z=max(1,floor(z0+H/2));z<min(H-1,z1+H/2);z++)for(let x=max(1,floor(x0+W/2));x<min(W-1,x1+W/2);x++){const y=h[at(x,z)];if(y===WALL)continue;let ok=1;for(let j=-1;j<2&&ok;j++)for(let i=-1;i<2;i++)if(h[at(x+i,z+j)]>y+STEP*1.5){ok=0;break}o[at(x,z)]=ok}
-   for(const s of solids)each(floor(s.x0+.12),floor(s.x1-.12)+1,floor(s.z0+.12),floor(s.z1-.12)+1,i=>{o[i]=0});
+   for(const s of solids)if(!s.gone)under(s,i=>{o[i]=0});
    const seen=new Int32Array(W*H).fill(-1),q=[cell(from.x,from.z)];if(!o[q[0]])return seen;seen[q[0]]=0;
    for(let n=0;n<q.length;n++){const i=q[n];for(const s of [1,-1,W,-W]){const j=i+s;if(o[j]&&seen[j]<0&&abs(h[i]-h[j])<=STEP){seen[j]=seen[i]+1;q.push(j)}}}
    return seen
@@ -211,11 +225,17 @@ export function draw(seed){
  plan.closed=(d,n)=>!plan.stages[n].includes(d.a);
  plan.arrive=k=>ENDS.get(k).start;plan.alcove=k=>ENDS.get(k).heart;
  plan.turn=n=>{
+   for(const s of solids)if(s.gone){s.gone=false;under(s,i=>{h[i]=s.hi})}
    const set=plan.stages[n];plan.live=new Set(set);plan.stage=n;for(const d of doors)d.shut=plan.closed(d,n);
    plan.links=doors.filter(d=>!d.shut).map(d=>[d.a,d.b]);plan.home=set[0];plan.order=[set[set.length-1]];
    const s=plan.arrive(plan.home),e=plan.alcove(plan.order[0]);plan.start={x:s.x,z:s.z,y:s.y};plan.face=s.yaw;
    plan.reach=walkable(plan.start);plan.open=Uint8Array.from(plan.reach,v=>v>=0?1:0);
    plan.far=plan.reach[cell(e.x+3.2*sin(e.yaw),e.z+3.2*cos(e.yaw))];plan.ok=plan.far>=0&&set.every(k=>{const r=rooms.get(k);let n=0;each(r.x-r.hx,r.x+r.hx,r.z-r.hz,r.z+r.hz,i=>{n+=plan.open[i]});return n>90});return plan
+ };
+ // Something broke: the floor under it is free again, and so is the way across.
+ plan.fell=s=>{
+   const r=rooms.get(s.k);s.gone=true;under(s,(i,x,z)=>{h[i]=r.level(x,z)});for(const o of solids)if(o.k===s.k&&!o.gone)under(o,i=>{h[i]=o.hi});
+   plan.reach=walkable(plan.start);plan.open=Uint8Array.from(plan.reach,v=>v>=0?1:0)
  };
  // A barrel stands where a body could, out of the way of doors and of whoever arrives.
  plan.tanks=[[-5.58,5.85],[5.59,-6],[-12.64,-12.31],[12.8,11.15]].map(([x,z])=>({k:YARD,x,z,y:0}));
@@ -225,7 +245,7 @@ export function draw(seed){
      const x=round(r.x+(R()-.5)*(2*r.hx-4)),z=round(r.z+(R()-.5)*(2*r.hz-4)),y=h[cell(x+.5,z+.5)];if(y===WALL)continue;let ok=!r.doors.some(d=>hypot(d.x-x,d.z-z)<(d.across?d.x1-d.x0:d.z1-d.z0)/2+6)&&hypot(o.heart.x-x,o.heart.z-z)>7;
      for(let a=-2;a<2&&ok;a++)for(let b=-2;b<2;b++)if(abs(h[cell(x+a+.5,z+b+.5)]-y)>.01||abs(y-r.level(x+a+.5,z+b+.5))>.01){ok=false;break}if(ok)best={k,x,z,y}
    }
-   plan.tanks.push(best||{k,x:r.x,z:r.z,y:h[cell(r.x+.5,r.z+.5)]})
+   plan.tanks.push(best||{k,x:r.eye[0],z:r.eye[2],y:r.level(r.eye[0],r.eye[2])})
  }
  return plan.deal(R).turn(0)
 }

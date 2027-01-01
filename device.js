@@ -33,7 +33,7 @@ export function packer(mesh,total,move){
    for(const want of [1,0])for(let i=0;i<total;i++)if(seen[i]===want)move(n++,i);
    mesh.instanceMatrix.needsUpdate=true
  }
- return {restore(){if(tidy)return;tidy=true;seen.fill(1);mesh.count=shown=total;order()},
+ return {again:order,restore(){if(tidy)return;tidy=true;seen.fill(1);mesh.count=shown=total;order()},
   show(test){
    let same=true,n=0;
    for(let i=0;i<total;i++){flag[i]=test(i)?1:0;n+=flag[i];if(flag[i]!==seen[i])same=false}

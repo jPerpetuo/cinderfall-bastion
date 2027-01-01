@@ -150,6 +150,20 @@ export function battle(scene,cam,gun,lights,fx,mat,snd,end,level){
  const kit=makeKit(s,cue),loose=level.loose,shoved=new V();
  // An upgrade did its work. It is seen at the crosshair and heard, always the same way.
  function cue(tune,id){const o=s.signs.find(o=>o.id===id);if(o)o.used=s.t;if(s.proc>.72)return;s.proc=1;s.procTone=HUE[id];snd.play('proc',null,{tune})}
+ // Fixed things that break: splinters and dust where they stood, and a crash as heavy as they were.
+ loose.onfall((f,p)=>{
+   if(!p)return;const {s:b}=f,c=new V(b.x,b.base+b.top*.5,b.z),dir=c.clone().sub(p).setY(.25).normalize(),big=b.top>2?1:0;
+   vessels.scatter(c,'metal',big?20:12,dir,1.05);for(let i=0;i<3+2*big;i++)fx.plume(new V(b.x+(R()-.5)*2*b.w,b.base+b.top*R(),b.z+(R()-.5)*2*b.d),'dust',1+.5*big,dir);fx.burst(c,'spark',10,dir);
+   snd.play('break',c,{tune:big?.72:.95,gain:.9});snd.play('crate',c,{tune:.7,gain:1});weight.thump(c,big?.5:.3,14)
+ });
+ // A heavy thing in full flight hurts whoever it meets, and throws them off their feet. Never the player.
+ const hail=(o,v)=>{
+   for(const e of enemies){
+     if(e.dead||e.veiled||o.struck?.has(e)||hypot(e.center.x-o.p.x,e.center.z-o.p.z)>e.body+o.flat+.35||abs(e.center.y-o.p.y)>e.rig.height*.62)continue;
+     (o.struck||=new Set()).add(e);const n=min(75,v*Math.sqrt(o.mass)*1.15),dir=o.v.clone().normalize();o.v.multiplyScalar(.3);
+     hit(e,n,o.p.clone(),false,dir,true,true);snd.play('thud',o.p,{gain:.9,tune:.9});if(!e.dead&&!e.boss&&!e.stagger&&n>26&&e.armorDelay<=0)stagger(e,.84)
+   }
+ };
  loose.listen((voice,p,k,mass)=>snd.play(voice,p,{gain:k,tune:max(.7,1.25-.012*mass)}));
  function clearInputs(){for(let k in keys)keys[k]=false;fire=false;dx=dy=0}
  function destroy(a,i){let e=a[i];if(e.rig){scene.remove(e.rig.root,e.shade);e.rig.dispose()}else scene.remove(e.mesh);a.splice(i,1)}
@@ -1143,7 +1157,7 @@ function enemy(e,dt){
    // Whatever stands in the way is pushed along, and takes some of the speed.
    if(!s.finish){const drag=loose.shove(p,v,.43,1.75,s.dash?420:125,dt);if(drag){const into=v.x*loose.last.x+v.z*loose.last.z;if(into>0){v.x-=loose.last.x*into*drag;v.z-=loose.last.z*into*drag}}}
    for(const e of enemies)if(!e.dead&&!e.flying&&!e.veiled){const w=e.was||(e.was=e.pos.clone());shoved.subVectors(e.pos,w).divideScalar(max(dt,1e-4)).clampLength(0,16);w.copy(e.pos);if(shoved.lengthSq()>.2)loose.shove(e.pos,shoved,e.body*.8,e.rig.height*.8,e.boss?1500:480,dt)}
-   loose.tick(dt);scrap.tick(dt);
+   loose.tick(dt);loose.flying(hail);scrap.tick(dt);
    move(p,v.x*dt,v.z*dt,.396,s.lock,1.82,s.dash?null:vessels.targets,v,s.grounded?.295:.065);
    vessels.tick(dt);
    if(s.dash)vessels.collide(p,.396,true,o=>detonate(o,s.boost));

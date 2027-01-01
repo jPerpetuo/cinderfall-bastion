@@ -60,18 +60,24 @@ export function makeRooms(scene,m,pics,plan){
  drown(marks);
  const loose={pipe:pipeSkin,rubber,vinyl,cloth,copper,flesh};
 
- // ---- Pieces made here: a chair of bent tube, a pot, a tray ---------------------------------------
+ // ---- Pieces made here: a chair of bent tube, a mess table, a mattress, a pot, a tray --------------
  const iron=plain(m,0x767b74,.46,{metal:.55,bump:.0012,name:'Enamel',paint:true}),own_={};
- {const parts=[],rail=(pts,r,c=[.32,.33,.33])=>parts.push(tube(pts,r,10,7,()=>c)),slab=(w,h,d,x,y,z,rx,c,bend=0)=>{const g=new T.BoxGeometry(w,h,d,8,1,4).toNonIndexed(),p=g.attributes.position;for(let i=0;i<p.count;i++)p.setY(i,p.getY(i)+bend*(p.getX(i)/w*2)**2);g.computeVertexNormals();g.rotateX(rx);g.translate(x,y,z);const n=p.count;g.setAttribute('color',new T.Float32BufferAttribute(Array.from({length:n*3},(_,i)=>c[i%3]),3));g.setAttribute('iron',new T.Float32BufferAttribute(new Float32Array(n),1));g.setIndex([...Array(n).keys()]);parts.push(g)};
+ {let parts=[];const rail=(pts,r,c=[.32,.33,.33])=>parts.push(tube(pts,r,10,7,()=>c)),slab=(w,h,d,x,y,z,rx,c,bend=0)=>{const g=new T.BoxGeometry(w,h,d,8,1,4).toNonIndexed(),p=g.attributes.position;for(let i=0;i<p.count;i++)p.setY(i,p.getY(i)+bend*(p.getX(i)/w*2)**2);g.computeVertexNormals();g.rotateX(rx);g.translate(x,y,z);const n=p.count;g.setAttribute('color',new T.Float32BufferAttribute(Array.from({length:n*3},(_,i)=>c[i%3]),3));g.setAttribute('iron',new T.Float32BufferAttribute(new Float32Array(n),1));g.setIndex([...Array(n).keys()]);parts.push(g)};
   for(const q of [-1,1]){rail([[q*.21,.012,.23],[q*.20,.24,.215],[q*.19,.45,.20]],.0125);rail([[q*.21,.012,-.25],[q*.20,.24,-.22],[q*.19,.45,-.20],[q*.188,.68,-.235],[q*.185,.88,-.275]],.0125);rail([[q*.19,.445,.20],[q*.19,.445,0],[q*.19,.445,-.20]],.011);rail([[q*.203,.18,.22],[q*.203,.18,0],[q*.203,.18,-.227]],.008)}
   rail([[-.2,.30,.21],[0,.30,.21],[.2,.30,.21]],.008);rail([[-.19,.44,.20],[0,.44,.205],[.19,.44,.20]],.011);rail([[-.19,.44,-.20],[0,.44,-.20],[.19,.44,-.20]],.011);
   slab(.41,.022,.41,0,.462,0,.03,[.30,.12,.075],.012);slab(.375,.022,.20,0,.775,-.248,PI/2+.16,[.30,.12,.075],-.022);
   own_.chair=[weld(parts),iron];
+  // Two of these make the long table they once were. Folded sheet on two trestles, its rim rolled under.
+  parts=[];const top=[.50,.51,.49],dull=[.24,.25,.24];slab(2.16,.030,.76,0,.745,0,0,top,-.006);for(const q of [-1,1]){rail([[-1.07,.742,q*.38],[0,.740,q*.382],[1.07,.742,q*.38]],.019,top);rail([[q*1.08,.742,-.37],[q*1.082,.742,0],[q*1.08,.742,.37]],.019,top);slab(1.96,.075,.016,0,.695,q*.335,0,dull);
+   for(const t of [-1,1]){rail([[q*.80,.72,t*.27],[q*.81,.40,t*.305],[q*.82,.035,t*.34]],.021,dull);slab(.10,.014,.10,q*.82,.008,t*.34,0,dull)}rail([[q*.80,.17,-.31],[q*.80,.17,0],[q*.80,.17,.31]],.015,dull);rail([[q*.80,.70,-.30],[q*.80,.70,0],[q*.80,.70,.30]],.017,dull);rail([[q*.80,.17,0],[q*.60,.45,0],[q*.34,.69,0]],.010,dull)}
+  rail([[-.80,.17,0],[0,.165,0],[.80,.17,0]],.013,dull);own_.mess=[weld(parts),iron];
+  parts=[];slab(.60,.018,.92,0,0,0,0,[.40,.41,.40],.05);for(const q of [-1,1])rail([[q*.30,.055,-.45],[q*.302,.045,0],[q*.30,.055,.45]],.016,dull);rail([[-.28,.05,.1],[0,.022,.1],[.28,.05,.1]],.012,dull);own_.panel=[weld(parts),iron];
+  const linen=plain(m,0x857c6c,.95,{bump:.0035,scale:2.2,name:'Linen',paint:true}),pad=new T.BoxGeometry(1.84,.15,.80,30,3,14),at=pad.attributes.position,tone=[],rough_=noise3(77);for(let i=0;i<at.count;i++){const x=at.getX(i),y=at.getY(i),z=at.getZ(i),e=min(1,(.92-abs(x))*9)*min(1,(.40-abs(z))*9),f=rough_.fbm(x*2.2,y*3,z*2.2+4),g=rough_.fbm(x*1.3+9,1,z*1.3);at.setY(i,y*(.62+.38*Math.sqrt(max(0,e)))+(y>0?.045*(f-.5)-.022*max(0,1-abs(x+.25)*1.6):.02*(f-.5)));const s=max(0,min(1,(g-.5)*6));tone.push(.62-.42*s+.1*f,.60-.47*s+.1*f,.56-.45*s+.08*f)}pad.computeVertexNormals();pad.setAttribute('color',new T.Float32BufferAttribute(tone,3));own_.mattress=[pad,linen];
   const pot=new T.LatheGeometry([[.001,.004],[.15,.004],[.165,.03],[.168,.20],[.178,.205],[.178,.212],[.160,.212],[.158,.04],[.14,.018],[.001,.018]].map(a=>new T.Vector2(...a)),18);pot.setAttribute('color',new T.Float32BufferAttribute(Array(pot.attributes.position.count*3).fill(.62),3));own_.pot=[pot,iron];
   const dish=new T.LatheGeometry([[.001,.002],[.19,.002],[.215,.018],[.222,.018],[.196,-.004],[.001,-.004]].map(a=>new T.Vector2(...a)),4);dish.rotateY(PI/4);dish.scale(1.15,1,.82);const flat=dish.toNonIndexed();flat.computeVertexNormals();flat.setIndex([...Array(flat.attributes.position.count).keys()]);flat.setAttribute('color',new T.Float32BufferAttribute(Array(flat.attributes.position.count*3).fill(.5),3));own_.tray=[flat,iron]}
  const shapeOf=name=>own_[name]?own_[name][0]:get(name).geometry;
  // ---- Lists per room, turned into meshes at the end ---------------------------------------------
- const lots=new Map(),geos=new Map(),lamps=plan.lamps,fixtures=[],loose_=makeLoose();let own=STORE,base=0,tag='';
+ const lots=new Map(),geos=new Map(),lamps=plan.lamps,fixtures=[],loose_=makeLoose();let own=STORE,base=0,tag='',whole_=null,fallen=0;
  // The rooms are written the size they were first drawn. `warping` is on while one of them is being filled:
  // everything that leaves a hand then moves out past the cuts of the atlas, a long thing that crosses a cut
  // grows by as much, and whatever stands at a machine goes with the machine. `rigid` keeps a group together.
@@ -90,7 +96,7 @@ export function makeRooms(scene,m,pics,plan){
    const [p,q]=hold||shift(own,x,z,y,kind==='box'?u:0,kind==='box'?v:0);e[12]+=p;e[14]+=q;return matrix
  }
  const euler=new T.Euler(0,0,0,'YXZ'),scale=new V(),lay=(x,y,z,rx,ry,rz,w,h,d)=>new T.Matrix4().makeRotationFromEuler(euler.set(rx,ry,rz)).scale(scale.set(w,h,d)).setPosition(x,y,z);
- const add=(kind,id,matrix,color)=>{carry(kind,matrix);const key=own+'|'+kind+'|'+id+'|'+tag;if(!lots.has(key))lots.set(key,[]);lots.get(key).push([matrix,color])};
+ const add=(kind,id,matrix,color)=>{carry(kind,matrix);const key=own+'|'+kind+'|'+id+'|'+tag,e=[matrix,color];if(!lots.has(key))lots.set(key,[]);lots.get(key).push(e);if(whole_){e.kind=kind;e.id=id;whole_.push(e)}};
  const room=k=>{own=k;base=plan.rooms.get(k).y/8;warping=k!==YARD&&!plan.made;return was.get(k)};
  const called=k=>plan.made?plan.rooms.get(+k).theme+' '+k:NAMES[k];
  let gore=0;
@@ -100,7 +106,7 @@ export function makeRooms(scene,m,pics,plan){
  // The same piece lying on its side: `y` is what it lies on, and its lowest corner is brought down to it.
  const low=new V(),laid=(name,x,y,z,ry,s,o={})=>{const g=get(name).geometry.attributes.position,m=lay(0,0,0,o.rx||0,ry,o.rz||0,s,s,s);let h=1e9;for(let i=0;i<g.count;i+=2){low.fromBufferAttribute(g,i).applyMatrix4(m);if(low.y<h)h=low.y}prop(name,x,y-h-.004,z,ry,s,o)};
  // Something nobody fixed to the floor. It is let go at the given height and lies where it falls.
- const free=(name,x,y,z,ry=0,s=1,{rx=0,rz=0,k=.82+.3*R(),g=gore*.8}={})=>loose_.add(own,name,shapeOf(name),new V(...moved([x,y+.02,z])),new T.Euler(rx,ry,rz,'YXZ'),s,own_[name]?[k,k*(1-.45*g),k*(1-.5*g)]:[k,base,g]);
+ const free=(name,x,y,z,ry=0,s=1,{rx=0,rz=0,k=.82+.3*R(),g=gore*.8,host=null}={})=>loose_.add(own,name,shapeOf(name),new V(...moved([x,y+.02,z])),new T.Euler(rx,ry,rz,'YXZ'),s,own_[name]?[k,k*(1-.45*g),k*(1-.5*g)]:[k,base,g],host);
  const cyl=(id,x,y,z,r,long,rx=0,ry=0,rz=0,k=1)=>add('rod',id,lay(x,y,z,rx,ry,rz,r,long,r),[k,k,k]);
  // `face` is 'up', 'down', or the heading of a wall.
  const mark=(id,x,y,z,face,w,h=w,spin=0,power=1,tone=1)=>{
@@ -120,7 +126,12 @@ export function makeRooms(scene,m,pics,plan){
  // ---- Shell --------------------------------------------------------------------------------------
  // Runs along the inside of a wall. `fn` gets the start and end of each stretch between two doors and a
  // helper that puts a box on it: u along the wall, v above the floor, how far it stands out.
+ // A room may hold blocks of solid masonry, `bulk`, that take a corner or a bay out of it. Their faces come after
+ // the four walls. The third and fourth number of a stretch say how it ends: 0 at a door, 1 where the wall turns
+ // in, -1 where it turns away.
+ const hollow=(r,x,z)=>abs(x-r.x)<r.hx&&abs(z-r.z)<r.hz&&!(r.bulk||[]).some(b=>x>b.x0&&x<b.x1&&z>b.z0&&z<b.z1);
  function walls(r,fn){
+   const bulk=r.bulk||[],less=(runs,a,b)=>runs.flatMap(([p,q])=>b<=p||a>=q?[[p,q]]:[[p,a],[b,q]]).filter(([p,q])=>q-p>.05);
    for(const [dx,dz] of SIDES){
      const cuts=r.doors.filter(d=>d.across===!!dx&&(dx?d.x-r.x:d.z-r.z)*(dx+dz)>0).sort((a,b)=>dx?a.z-b.z:a.x-b.x),half=dx?r.hz:r.hx,mid=dx?r.z:r.x,yaw=atan2(-dx,-dz);
      const at=(u,out)=>[r.x+dx*(r.hx-out)+(dz?u:0),r.z+dz*(r.hz-out)+(dx?u:0)];
@@ -128,7 +139,17 @@ export function makeRooms(scene,m,pics,plan){
      let from=-half;const runs=[];
      for(const d of cuts){const a=(dx?d.z0:d.x0)-mid,b=(dx?d.z1:d.x1)-mid;runs.push([from,a]);from=b}
      runs.push([from,half]);
-     fn({runs:runs.filter(([a,b])=>b-a>.05),cuts:cuts.map(d=>({d,a:(dx?d.z0:d.x0)-mid,b:(dx?d.z1:d.x1)-mid})),on,at,yaw,dx,dz,half})
+     let list=runs.filter(([a,b])=>b-a>.05);const doors=new Set(runs.flat().filter(u=>abs(u)!==half));
+     for(const b of bulk)if(dx?(dx>0?b.x1>=r.x+r.hx-.01:b.x0<=r.x-r.hx+.01):dz>0?b.z1>=r.z+r.hz-.01:b.z0<=r.z-r.hz+.01)list=less(list,(dx?b.z0:b.x0)-mid,(dx?b.z1:b.x1)-mid);
+     fn({runs:list.map(([a,b])=>[a,b,doors.has(a)?0:1,doors.has(b)?0:1]),cuts:cuts.map(d=>({d,a:(dx?d.z0:d.x0)-mid,b:(dx?d.z1:d.x1)-mid})),on,at,yaw,dx,dz,half})
+   }
+   for(const b of bulk)for(const [dx,dz] of SIDES){
+     // `dx`, `dz` point into the masonry, as they do for a wall.
+     const e=dx?(dx>0?b.x0:b.x1):dz>0?b.z0:b.z1,mid=dx?r.z:r.x,half=dx?r.hz:r.hx,yaw=atan2(-dx,-dz);if(dx?abs(e-r.x)>r.hx-.01:abs(e-r.z)>r.hz-.01)continue;
+     const at=(u,out)=>dx?[e-dx*out,mid+u]:[mid+u,e-dz*out],on=(id,u,v,wide,high,deep,out=deep/2,o={})=>{const [x,z]=at(u,out);box(id,x,r.y+v,z,dx?deep:wide,high,dx?wide:deep,o)};
+     let list=[[max(-half,(dx?b.z0:b.x0)-mid),min(half,(dx?b.z1:b.x1)-mid)]];
+     for(const o of bulk)if(o!==b){const [x,z]=dx?[e-dx*.05,0]:[0,e-dz*.05];if(dx?x>o.x0&&x<o.x1:z>o.z0&&z<o.z1)list=less(list,(dx?o.z0:o.x0)-mid,(dx?o.z1:o.x1)-mid)}
+     fn({runs:list.map(([p,q])=>[p,q,hollow(r,...at(p-.1,.1))?-1:1,hollow(r,...at(q+.1,.1))?-1:1]),cuts:[],on,at,yaw,dx,dz,half,inner:true})
    }
  }
  const strips=(r,sides,high=1.5)=>{for(const s of sides)for(const [a,b] of s.runs){
@@ -154,6 +175,7 @@ export function makeRooms(scene,m,pics,plan){
  function nearest(x,y,z){
    const r=here();let best=[0,1,0,r.y+r.head-y];
    for(const [dx,dz] of SIDES){const d=dx?r.hx-(x-r.x)*dx:r.hz-(z-r.z)*dz;if(d<best[3]&&!r.doors.some(o=>o.across===!!dx&&(dx?o.x-r.x:o.z-r.z)*(dx+dz)>0&&y<o.top+.3&&(dx?z>o.z0-.3&&z<o.z1+.3:x>o.x0-.3&&x<o.x1+.3)))best=[dx,0,dz,d]}
+   for(const b of r.bulk||[])for(const [dx,dz] of SIDES){if(dx?z<b.z0||z>b.z1:x<b.x0||x>b.x1)continue;const d=dx?(dx>0?b.x0-x:x-b.x1):dz>0?b.z0-z:z-b.z1;if(d>0&&d<best[3])best=[dx,0,dz,d]}
    return best
  }
  const strap=(x,y,z,w=.03)=>{const t=ceiling()+.03;box('black',x,(y+t)/2,z,w,t-y,w)};
@@ -199,12 +221,12 @@ export function makeRooms(scene,m,pics,plan){
  // The bare room: two bands of wall, floor, ceiling, a dirty foot, and a frame round every opening.
  function shell(r,{low,high=low,split=3,ground='slab',top='slab',foot='dark',every=4,post='dark',band='steel',floor:laidFloor=true}){
    const drawn_=[],faces=[],R_=plan.rooms.get(r.k);walls(r,s=>drawn_.push(s));
-   const end=(u,half)=>abs(abs(u)-half)<.01?Math.sign(u)*.3:0;
+   const end=k=>k===1?.3:k?-.02:0;
    real(()=>walls(R_,s=>{
      // One skin below and one above for the whole room. `was_` is the same wall as it was drawn.
      const was_=drawn_[faces.length];faces.push(s);s.posts=[];
-     s.runs.forEach(([a0,b0],i)=>{
-       const a=a0+end(a0,s.half),b=b0+end(b0,s.half),c=(a+b)/2,w=b-a;
+     s.runs.forEach(([a0,b0,ka,kb],i)=>{
+       const a=a0-end(ka),b=b0+end(kb),c=(a+b)/2,w=b-a;
        if(low===high)s.on(low,c,r.head/2-.1,w,r.head+.2,.6,-.3,{k:.9+.1*R()});
        else{s.on(low,c,split/2-.1,w,split+.2,.6,-.3,{k:.92+.12*R()});s.on(high,c,(split+r.head)/2,w,r.head-split,.6,-.3,{k:.86+.12*R()})}
        s.on(foot,c,.13,w,.26,.07,.035,{k:.7});if(band){s.on(band,c,split,w,.16,.10,.04,{k:.62});s.on('dark',c,split-.11,w,.05,.13,.05)}
@@ -212,7 +234,9 @@ export function makeRooms(scene,m,pics,plan){
        const [p0,q0]=was_.runs[i],n=max(1,round((q0-p0)/every)),list=[];
        for(let j=0;j<=n;j++){const u=p0+(q0-p0)*j/n,[x,z]=was_.at(u,0),[p,q]=slide(r.k,x,z);list.push(j===0?a0:j===n?b0:s.dx?z+q-R_.z:x+p-R_.x)}
        for(let j=1;j<list.length;j++){const gap=list[j]-list[j-1],m=every<40?round(gap/every):1;if(m>1){list.splice(j,0,...Array.from({length:m-1},(_,k)=>list[j-1]+gap*(k+1)/m));j+=m-1}}
-       s.posts.push(list);list.forEach((u,j)=>{if(abs(abs(u)-s.half)>.4&&w>2.2)column(s,R_,u+(j===0?.2:j===list.length-1?-.2:0),post,r.head,.75+.3*R())})
+       s.posts.push(list);list.forEach((u,j)=>{if(!(j===0&&ka||j===list.length-1&&kb)&&w>2.2)column(s,R_,u+(j===0?.2:j===list.length-1?-.2:0),post,r.head,.75+.3*R())});
+       // Angle iron where a block of masonry turns its corner, and a second one as high as a cart.
+       for(const [u,k] of [[a0,ka],[b0,kb]])if(k<0){const q=u===a0?1:-1;s.on('dark',u+q*.09,r.head/2,.22,r.head,.05,.012,{k:.9});s.on('rust',u+q*.13,.72,.30,1.44,.05,.04,{k:.8});for(const v of [.2,.72,1.24])s.on('trim',u+q*.16,v,.06,.06,.04,.075,{k:.5})}
      });
      for(const {d,a,b} of s.cuts){
        const t=(d.tops?d.tops[d.a===r.k?0:1]:d.top)-r.y,sill=(d.a===r.k?d.la:d.lb)-r.y+(!d.tops&&d.ramp&&d.a===r.k?d.lb-d.la:0),c=(a+b)/2,w=b-a;
@@ -222,8 +246,8 @@ export function makeRooms(scene,m,pics,plan){
        for(const [u,m] of [[a,-1],[b,1]]){s.on('dark',u+m*.17,t/2+sill/2,.34,t-sill,.42,.12);s.on('rust',u+m*.05,t/2+sill/2,.08,t-sill,.5,.12,{k:.7});for(let v=sill+.5;v<t;v+=1.1)s.on('trim',u+m*.2,v,.09,.09,.05,.35,{k:.5})}
        s.on('dark',c,t+.2,w+.68,.42,.46,.12);s.on('rust',c,t+.02,w+.1,.07,.54,.12,{k:.7});s.on('steel',c,t+.52,w*.7,.16,.3,.1,{k:.6})
      }
-     if(faces.length===4){if(laidFloor)box(ground,R_.x,r.y-.2,R_.z,2*R_.hx+.6,.4,2*R_.hz+.6);box(top,R_.x,r.y+r.head+.2,R_.z,2*R_.hx+.6,.4,2*R_.hz+.6,{k:.55});strips(R_,faces)}
    }));
+   real(()=>{if(laidFloor)box(ground,R_.x,r.y-.2,R_.z,2*R_.hx+.6,.4,2*R_.hz+.6);box(top,R_.x,r.y+r.head+.2,R_.z,2*R_.hx+.6,.4,2*R_.hz+.6,{k:.55});strips(R_,faces)});
    drawn_.now=faces;return drawn_
  }
  // The passage through the wall and the ramp that climbs to it. A steel lining runs from one room to the other,
@@ -300,6 +324,15 @@ export function makeRooms(scene,m,pics,plan){
      }
    }
    gore=0
+ }
+ // Something fixed that a blast can take. Everything `fn` puts down belongs to it and is gone with it. Some of
+ // its bigger pieces are kept aside, where they stood, to fly when that happens.
+ const FLIES=new Set(['crate','crateopen','cratelid','medbox','propane','barrel','keg','generator','vice','toolchest','shelf']),SHEET=new Set(['plate','steel','oxide','rust']);
+ function brittle(s,hp,fn){
+   const all=whole_=[];fn();whole_=null;s.look=all;const parts=[],at=new V(),turn=new T.Quaternion(),size=new V(),fly=(e,name,scale)=>{e[0].decompose(at,turn,size);parts.push(loose_.add(own,name,shapeOf(name),at.clone(),new T.Euler().setFromQuaternion(turn,'YXZ'),scale||size.x,own_[name]?[.9,.86,.82]:e[1],null,true))};
+   const can=all.filter(e=>e.kind==='prop'&&FLIES.has(e.id)),n=min(s.top>2.3?10:7,can.length);for(let i=0;i<n;i++){const e=can[floor((i+.99*R())*can.length/n)];fly(e,e.id)}
+   if(n<4){const flat=all.filter(e=>e.kind==='box'&&SHEET.has(e.id)).sort((a,b)=>b[0].determinant()-a[0].determinant());for(let i=0;i<5&&flat.length;i++){fly(flat[i%min(5,flat.length)],'panel',.8+.5*R());parts[parts.length-1].p.add(at.set(swing(s.w*.7),swing(.15),swing(s.d*.7)))}}
+   return loose_.brace(s,hp,parts)
  }
  // Low things a boot climbs over: they lift whoever walks there, and nothing sinks into them.
  const lump=(x,z,w,d,h)=>{const [a,,b]=moved([x,here().y,z]);[x,z]=[a,b];plan.lumps.push([x-w,x+w,z-d,z+d,plan.rooms.get(own).y+h])};
@@ -577,7 +610,7 @@ export function makeRooms(scene,m,pics,plan){
 
  const flow={value:0},fires=[];
  const lent={plan,R,swing,room,walls,box,prop,laid,free,mark,blob,cyl,geo,tube,lamp,lit,lay,add,meat,strap,pipe,sag,torn,rubble,cases,trail,solids,fires,rigid,row,real,hung},hangings=dress(lent);
- if(plan.made)furnish({...lent,...hangings,shell,sheet,field,mounted,beam,engine,partition,crates,drums,shelves,bag,lump,V,T});gore=0;warping=false;
+ if(plan.made)furnish({...lent,...hangings,shell,sheet,field,mounted,beam,engine,partition,crates,drums,shelves,brittle,bag,lump,V,T});gore=0;warping=false;
  // ---- What a rift does to the wall it opens in ----------------------------------------------------
  const patches=new Map();
  for(const k of plan.made?plan.islands.map(o=>o.ids[o.ids.length-1]):[STORE,QUARTERS,HALL,NEST,CISTERN,MESS]){
@@ -596,10 +629,11 @@ export function makeRooms(scene,m,pics,plan){
  const packs=[],place=(k,name,geometry,mat,list,{mass,cast=false,receive=true,order=0,tinted=true}={})=>{
    const mesh=new T.InstancedMesh(share(geometry),mat,list.length);mesh.name='Rooms / '+called(k)+' / '+name;
    list.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);if(tinted&&color)mesh.setColorAt(i,white.setRGB(...color))});
+   for(const [i,e] of list.entries())if(e.kind){e.mesh=mesh;e.i=i}
    mesh.userData.staticBatch=true;if(mass)mesh.userData.mass=mass;mesh.matrixAutoUpdate=false;mesh.castShadow=cast;mesh.receiveShadow=receive;mesh.renderOrder=order;mesh.computeBoundingSphere();groups.get(k).add(mesh);
    const g=mesh.geometry,faces=(g.index?g.index.count:g.attributes.position.count)/3;if(list.length>1&&faces*list.length>1500&&name!=='bulbs'&&name!=='tubes'){
      if(!g.boundingSphere)g.computeBoundingSphere();const own=mesh.instanceColor&&list.map(([,c])=>c||[1,1,1]);
-     packs.push({k,mesh,balls:list.map(([matrix])=>g.boundingSphere.clone().applyMatrix4(matrix)),batch:packer(mesh,list.length,(slot,i)=>{mesh.setMatrixAt(slot,list[i][0]);if(own){mesh.setColorAt(slot,white.setRGB(...own[i]));mesh.instanceColor.needsUpdate=true}})})
+     packs.push({k,mesh,balls:list.map(([matrix])=>g.boundingSphere.clone().applyMatrix4(matrix)),batch:packer(mesh,list.length,(slot,i)=>{mesh.setMatrixAt(slot,list[i][0]);if(own){mesh.setColorAt(slot,white.setRGB(...own[i]));mesh.instanceColor.needsUpdate=true}})});for(const e of list)if(e.kind)e.pack=packs[packs.length-1].batch
    }
    return mesh
  };
@@ -607,7 +641,7 @@ export function makeRooms(scene,m,pics,plan){
  // The free pieces share meshes too, but these move.
  {const sets=new Map();for(const o of loose_.bodies){const key=o.k+'|'+o.name;if(!sets.has(key))sets.set(key,[]);sets.get(key).push(o)}
   for(const [key,list] of sets){const [k,name]=key.split('|'),mesh=new T.InstancedMesh(shapeOf(name),own_[name]?own_[name][1]:skinOf(name),list.length);mesh.name='Rooms / '+called(k)+' / loose '+name;mesh.castShadow=mesh.receiveShadow=true;mesh.frustumCulled=false;
-   list.forEach((o,i)=>{o.mesh=mesh;o.index=i;mesh.setColorAt(i,white.setRGB(...o.tone))});groups.get(+k).add(mesh)}
+   loose_.house(mesh,list);groups.get(+k).add(mesh)}
   litter(plan);const t0=performance.now();loose_.settle();loose_.reset();cost.settle=performance.now()-t0}
  for(const [key,list] of lots){
    const [kk,kind,id,on]=key.split('|'),k=+kk,before=groups.get(k).children.length;
@@ -627,6 +661,8 @@ export function makeRooms(scene,m,pics,plan){
  }
  {const sets=new Map();for(const [k,name,matrix] of castPlaces){const key=k+'|'+name;if(!sets.has(key))sets.set(key,[]);sets.get(key).push([matrix])}
   for(const [key,list] of sets){const [k,name]=key.split('|');cast.get(name).forEach((g,level)=>{if(level<1)place(+k,name,g,cast.mat,list,{mass:'plain',cast:true,tinted:false})})}}
+ // A thing that broke is drawn no more, until the place is as it was.
+ {const nil=new T.Matrix4().makeScale(0,0,0);loose_.onfall((f,p)=>{const redo=new Set();fallen++;for(const e of f.s.look){if(!e.mesh)continue;e.was||=e[0];e[0]=p?nil:e.was;if(e.pack)redo.add(e.pack);else{e.mesh.setMatrixAt(e.i,e[0]);e.mesh.instanceMatrix.needsUpdate=true}}for(const b of redo)b.again()})}
  // Whatever glows takes its colour from the lamp it belongs to, flicker included.
  const glows=[],sets=new Map();
  for(const [i,k,kind,id,matrix] of fixtures){const key=k+'|'+kind+'|'+id;if(!sets.has(key))sets.set(key,[]);sets.get(key).push([matrix,[1,1,1],i])}
@@ -718,5 +754,5 @@ export function makeRooms(scene,m,pics,plan){
    for(const [k,mesh] of patches){const u=mesh.userData;u.grown+=((k===sick?1:0)-u.grown)*min(1,dt*(k===sick?.8:.35));mesh.visible=u.grown>.02;if(mesh.visible)mesh.position.copy(u.out).multiplyScalar(-.75*(1-u.grown)).add(ahead.set(0,-.35*(1-u.grown),0))}
  }
  loose_.gate(k=>shown.has(k));
- return {update,lead,shown,sees,get mark(){return stamp_},yard,groups,patches,loose:loose_,cost,only(k,stage=null){solo=k;later=stage;reveal(null)}}
+ return {update,lead,shown,sees,get mark(){return stamp_+fallen*2**20},yard,groups,patches,loose:loose_,cost,only(k,stage=null){solo=k;later=stage;reveal(null)}}
 }

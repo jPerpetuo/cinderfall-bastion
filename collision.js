@@ -9,6 +9,8 @@ const world=[],bins=new Map(),gates=[];let pushed=null,storeys=false;
 export function litter(plan){for(const [x0,x1,z0,z1,hi] of plan.lumps)block(x0,x1,z0,z1,hi-.3,hi,'litter')}
 // A shut door is one more solid. An open one sinks below the ground.
 export function bar(){for(const {d,box} of gates){box.lo=d.shut?-4:-9;box.hi=d.shut?ROOF:-9}}
+// What a blast took away is gone the same way, and comes back with the next visit.
+export function fell(s,gone){s.box.lo=gone?-9:s.lo;s.box.hi=gone?-9:s.hi}
 const ROOF=16.6;
 function block(x0,x1,z0,z1,lo,hi,type='steel',ramp=null){
  // A ramp keeps its own line: height where it starts, rise per metre, and the two heights it stays between.
@@ -56,7 +58,7 @@ export function load(plan){
  }
  bar();
  for(const s of plan.solids){
-   block(s.x0,s.x1,s.z0,s.z1,s.lo,s.hi,'cover');
+   block(s.x0,s.x1,s.z0,s.z1,s.lo,s.hi,'cover');s.box=pushed;
    if(s.type==='hatch')block(s.x0,s.x1,s.z-.15,s.z+.15,s.base+2.25,s.base+4.6,'cover')
  }
  for(const s of plan.relief)block(s.x0,s.x1,s.z0,s.z1,s.lo,s.hi,'cover');
