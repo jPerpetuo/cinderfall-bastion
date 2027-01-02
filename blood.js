@@ -19,9 +19,11 @@ vec3 goreRead(sampler2D map,vec2 uv,vec2 grow){
   vec4 wx=vec4(g.x*g.x*g.x,4.-6.*f.x*f.x+3.*f.x*f.x*f.x,4.-6.*g.x*g.x+3.*g.x*g.x*g.x,f.x*f.x*f.x)/6.;
   vec4 wy=vec4(g.y*g.y*g.y,4.-6.*f.y*f.y+3.*f.y*f.y*f.y,4.-6.*g.y*g.y+3.*g.y*g.y*g.y,f.y*f.y*f.y)/6.;
   vec4 dx=vec4(-.5*g.x*g.x,1.5*f.x*f.x-2.*f.x,-1.5*f.x*f.x+f.x+.5,.5*f.x*f.x),dy=vec4(-.5*g.y*g.y,1.5*f.y*f.y-2.*f.y,-1.5*f.y*f.y+f.y+.5,.5*f.y*f.y);
-  vec3 sum=vec3(0.);
-  for(int r=0;r<4;r++){vec4 row;for(int c=0;c<4;c++)row[c]=texelFetch(map,clamp(i+ivec2(c,r),ivec2(0),size-1),lod).r;sum+=vec3(dot(row,wx)*wy[r],dot(row,dx)*wy[r],dot(row,wx)*dy[r]);}
-  return vec3(sum.x,sum.yz*vec2(size));
+  // Sixteen texels, a column of the matrix for each row of the map. Written out, as the driver takes long over loops.
+  ivec4 X=clamp(i.x+ivec4(0,1,2,3),0,size.x-1),Y=clamp(i.y+ivec4(0,1,2,3),0,size.y-1);
+  #define GORE(ROW) vec4(texelFetch(map,ivec2(X.x,ROW),lod).r,texelFetch(map,ivec2(X.y,ROW),lod).r,texelFetch(map,ivec2(X.z,ROW),lod).r,texelFetch(map,ivec2(X.w,ROW),lod).r)
+  mat4 near=mat4(GORE(Y.x),GORE(Y.y),GORE(Y.z),GORE(Y.w));vec4 across=wx*near;
+  return vec3(dot(across,wy),vec2(dot(dx*near,wy),dot(across,dy))*vec2(size));
 }
 `;
 // `t` is the thickness, `at` a place on the surface in metres, `slope` how the thickness changes there.
@@ -34,7 +36,7 @@ void goreLay(float t,vec2 at,vec3 flatN,vec3 slope,inout vec3 paint,inout float 
   float h=t+(n-.5)*.26*smoothstep(.03,.15,t)*(1.-smoothstep(.34,.70,t));
   float wet=smoothstep(.180,.212,h),film=smoothstep(.06,.19,h+(goreNoise(turned*27.)-.5)*.05),deep=smoothstep(.20,.52,h);
   // Around the liquid the floor has drunk some of it.
-  paint=mix(paint,paint*vec3(.27,.052,.042)+vec3(.0012,.0001,.0001),film*.88);
+  paint=mix(paint,paint*vec3(.19,.050,.041)+vec3(.0010,.0001,.0001),film*.88);
   paint=mix(paint,mix(vec3(.040,.0017,.0013),vec3(.0095,.0005,.0004),deep),wet*mix(.88,.995,deep));
   rough=mix(rough,mix(.30,.085,deep)+.05*(n-.5),wet*.98);metal*=1.-wet;
   // Surface tension lifts the rim. The middle lies flat whatever is under it.
@@ -177,11 +179,11 @@ function makeGore(){
    const e=(1-Math.exp(-DRAG*hi))/DRAG,left=Math.exp(-DRAG*hi),pace=hypot(vx,vz)*left,down=abs(vy*left-PULL*e);
    falling.push([clock+hi,px+vx*e,pz+vz*e,base,size*(1.5+1.5*R()),vx,vz,1+min(1.8,.9*R()*pace/max(1,down))])
  }
- // What was on the floors before anybody came: old pools and the smears that lead to them.
+ // What was on the floors before anybody came. It dried long ago: thin enough to be a stain, without a shine.
  function past(k,x,z,w,l,spin,power=1){old.push([k,x,z,w,l,spin,power])}
  function relic([k,x,z,w,l,spin,power]){
-   const dx=sin(spin),dz=cos(spin),n=11;for(let i=0;i<n;i++){const a=R()*PI*2,d=.55*sqrt(R()),u=sin(a)*d*w,v=cos(a)*d*l,s=.30+.26*R();dab(x+dz*u+dx*v,z-dx*u+dz*v,w*s,l*s,dx,dz,.11*power,0)}
-   for(let i=0;i<9;i++){const a=R()*PI*2,d=.9+1.1*R();dab(x+sin(a)*d*w,z+cos(a)*d*l,.012+.05*R()**3,.02+.05*R()**2,sin(a),cos(a),.8*power,1)}
+   const dx=sin(spin),dz=cos(spin),n=11;for(let i=0;i<n;i++){const a=R()*PI*2,d=.55*sqrt(R()),u=sin(a)*d*w,v=cos(a)*d*l,s=.30+.26*R();dab(x+dz*u+dx*v,z-dx*u+dz*v,w*s,l*s,dx,dz,.032*power,0)}
+   for(let i=0;i<9;i++){const a=R()*PI*2,d=.9+1.1*R();dab(x+sin(a)*d*w,z+cos(a)*d*l,.012+.05*R()**3,.02+.05*R()**2,sin(a),cos(a),.18*power,1)}
  }
 
  // ---- Walls ----------------------------------------------------------------------------------------

@@ -2,6 +2,7 @@
 // barred windows, paving with joints one can see, and a ceiling that is held up by something. Every wall of a
 // drawn room is built here. Nothing stands out further than a pillar does, so a wall still feels like a wall.
 import * as T from 'three';
+import {relics,slabs,worn,faceted,coats,COAT} from 'coats';
 const {PI,min,max,abs,sin,cos,hypot,round,floor,ceil}=Math,V=T.Vector3;
 
 // ---- Shapes ---------------------------------------------------------------------------------------------
@@ -25,8 +26,8 @@ const block=(f,x,y,z,w,h,d)=>{const X=[x-w/2,x+w/2],Y=[y-h/2,y+h/2],Z=[z-d/2,z+d
 // A bar with a round section between two points, for grilles and radiators.
 const bar=(f,a,b,r,n=7)=>{const d=new V(...b).sub(new V(...a)),l=d.length();d.normalize();const u=(abs(d.y)<.9?new V(0,1,0):new V(1,0,0)).cross(d).normalize(),w=d.clone().cross(u),at=(i,e)=>{const t=i/n*2*PI,p=new V(...(e?b:a)).addScaledVector(u,cos(t)*r).addScaledVector(w,sin(t)*r);return [p.x,p.y,p.z]};if(l>0)for(let i=0;i<n;i++)f.push([at(i,0),at(i+1,0),at(i+1,1),at(i,1)])};
 const ARCH=1.5;
-export function forms(){
- const out={};
+export function forms(dice){
+ const out={...relics(dice),...slabs(dice)};
  out.plinth=pulled([[0,0],[.21,0],[.21,.25],[.19,.28],[.12,.35],[0,.37]]);
  out.ledge=pulled([[0,-.13],[.05,-.11],[.07,-.05],[.13,-.02],[.13,.05],[.02,.10],[0,.10]]);
  out.crown=pulled([[0,-.52],[.05,-.52],[.07,-.44],[.10,-.41],[.10,-.33],[.20,-.22],[.22,-.15],[.29,-.12],[.29,0]]);
@@ -52,6 +53,13 @@ export function forms(){
  // One length of a roof truss, 1.4 m: two chords of angle iron, the web between them, and the plates that join it.
  {const f=[],l=1.4,h=.72;for(const s of [-1,1]){block(f,0,s*h/2,s*0,l,.045,.17);block(f,0,s*(h/2-.05),0,l,.085,.022)}const web=(a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],q=hypot(dx,dy),u=[-dy/q*.026,dx/q*.026];for(const z of [.028,-.028])for(const s of [1,-1]){const e=[[a[0]-u[0],a[1]-u[1],z],[b[0]-u[0],b[1]-u[1],z],[b[0]+u[0],b[1]+u[1],z],[a[0]+u[0],a[1]+u[1],z]];f.push(s>0?e:e.reverse())}};
   web([-l/2,-h/2+.03],[0,h/2-.03]);web([0,h/2-.03],[l/2,-h/2+.03]);web([0,-h/2+.03],[0,h/2-.03]);block(f,0,h/2-.09,0,.26,.16,.03);block(f,l/2,-h/2+.09,0,.13,.16,.03);block(f,-l/2,-h/2+.09,0,.13,.16,.03);out.truss=solidOf(f)}
+ // The long profiles again, in lengths of one metre with their edges knocked off. Three of each.
+ const P={plinth:[[0,0],[.21,0],[.21,.25],[.19,.28],[.12,.35],[0,.37]],ledge:[[0,-.13],[.05,-.11],[.07,-.05],[.13,-.02],[.13,.05],[.02,.10],[0,.10]],crown:[[0,-.52],[.05,-.52],[.07,-.44],[.10,-.41],[.10,-.33],[.20,-.22],[.22,-.15],[.29,-.12],[.29,0]]};
+ for(let i=0;i<3;i++){
+   for(const [id,l] of Object.entries(P))out[id+i]=faceted(worn(l.map(([o,v])=>[v,o]),false,dice,i*13+id.length));
+   out['pillar'+i]=faceted(worn([[-.45,0],[-.45,.09],[-.41,.13],[-.33,.13],[-.33,.23],[-.27,.29],[.27,.29],[.33,.23],[.33,.13],[.41,.13],[.45,.09],[.45,0]],true,dice,i*17+3,1.25));
+   out['strip'+i]=faceted(worn([[-.30,0],[-.30,.09],[-.26,.13],[-.10,.13],[-.08,.10],[.08,.10],[.10,.13],[.26,.13],[.30,.09],[.30,0]],true,dice,i*19+5,.7))
+ }
  return out
 }
 
@@ -67,10 +75,16 @@ const BUILT={
 
 export function builder(kit){
  const {plan,R,swing,field,walls,box,add,lay,geo,mark,MARK,beam,strips,base}=kit;
- const pick=a=>a[R()*a.length|0],photo=id=>!/^(dark|black|steel|trim|rust|iron|paint)$/.test(id);
+ const pick=a=>a[R()*a.length|0],photo=id=>!/^(dark|black|steel|trim|rust|iron|paint|silk|egg)(@|$)/.test(id);
  const form=(name,id,x,y,z,ry,w=1,h=1,d=1,{rx=0,rz=0,k=1,g=0}={})=>add('form',name+'@'+id,lay(x,y,z,rx,ry,rz,w,h,d),photo(id)?[k,base(),g]:[k,k,k]);
+ const coat=coats({...kit,form});
+ // The masonry of a stretch of wall, and the coat in front of it.
+ const clad=(s,r,id,a,b,v0,v1,k,o={})=>{const [step,mat,shade]=coat.back(id),{grow=[0,0],whole=false,...q}=o;s.on(mat,(a-grow[0]+b+grow[1])/2,(v0+v1)/2,b-a+grow[0]+grow[1],v1-v0,.6,-.3-step,{k:k*shade});coat.cover(s,r,id,a,b,whole?v0:max(0,v0),whole?v1:min(r.head,v1),{k,...q})};
 
  // ---- Walls ---------------------------------------------------------------------------------------------
+ // Stone comes in lengths of a metre with its edges knocked off, steel in one piece.
+ const length=(put,name,id,a,b,v,q={})=>{if(!photo(id)){put(name,id,(a+b)/2,v,b-a,1,1,0,q);return}const n=max(1,round((b-a)/1.1)),l=(b-a)/n;for(let i=0;i<n;i++)put(name+(R()*3|0),id,a+(i+.5)*l,v,l,1,1,0,{...q,k:(q.k??1)*(.9+.2*R())})};
+ const upright=(put,name,id,u,v,h,q={})=>{const n=max(1,round(h/1.15)),l=h/n;for(let i=0;i<n;i++){const turn=R()<.5;put(name+(R()*3|0),id,u,v+(i+(turn?1:0))*l,1,l,1,0,{...q,rz:turn?PI:0})}};
  function raise(r,o){
    const b=BUILT[r.theme],faces=[],high=o.high||o.low,{low,split}=o,stone=b.stone||high,H=r.head;
    walls(r,s=>{
@@ -78,10 +92,11 @@ export function builder(kit){
      const put=(name,id,u,v,w=1,h=1,d=1,out=0,q)=>{const [x,z]=s.at(u,out);form(name,id,x,r.y+v,z,s.yaw,w,h,d,q)};
      for(const [a0,b0,ka,kb] of s.runs){
        const grow=k=>k===1?.3:k?-.02:0,a=a0-grow(ka),e=b0+grow(kb),c=(a+e)/2,w=e-a,k0=.9+.1*R();
-       if(low===high)s.on(low,c,H/2-.1,w,H+.2,.6,-.3,{k:k0});
-       else{s.on(low,c,split/2-.1,w,split+.2,.6,-.3,{k:k0+.03});s.on(high,c,(split+H)/2,w,H-split,.6,-.3,{k:k0-.03})}
+       const more={grow:[grow(ka),grow(kb)],more:swing(.04)};
+       if(low===high)clad(s,r,low,a0,b0,-.2,H,k0,more);
+       else{clad(s,r,low,a0,b0,-.2,split,k0+.03,more);clad(s,r,high,a0,b0,split,H,k0-.03,more)}
        // What runs along the foot, the middle and the top stops at a doorway and turns with a corner.
-       const from=(wide,k,u,q)=>k===0?u+q*.35:k===1?u:u-q*wide,run=(name,id,v,wide,q)=>{const p=from(wide,ka,a0,1),t=from(wide,kb,b0,-1);if(t-p>.12)put(name,id,(p+t)/2,v,t-p,1,1,0,q)};
+       const from=(wide,k,u,q)=>k===0?u+q*.35:k===1?u:u-q*wide,run=(name,id,v,wide,q)=>{const p=from(wide,ka,a0,1),t=from(wide,kb,b0,-1);if(t-p>.12)length(put,name,id,p,t,v,q)};
        run('plinth',b.foot,0,.20,{k:b.foot==='pier'?.62:.8});
        if(r.theme!=='hall')run('crown',stone,H,.27,{k:.72});else run('ledge','dark',H-.3,.12);
        if(b.dado)run('cap',pick(['trim','trim','dark']),split,.09,{k:.8});else if(b.post!=='none')run('ledge',b.post==='steel'?'dark':stone,split,.12,{k:.7});
@@ -91,15 +106,15 @@ export function builder(kit){
        const wide=span>2.2;
        if(wide)list.forEach((u,j)=>{
          if(j===0&&ka||j===n&&kb)return;const k=.74+.3*R();
-         if(b.post==='pillar'){put('pillar',stone,u,0,1,H-.9,1,0,{k});put('head',stone,u,H,1,1,1,0,{k:k*.9});s.on(stone,u,.3,1.02,.6,.36,.18,{k:k*.72});s.on('dark',u,1.5,.70,.10,.05,.31,{k:.6})}
-         else if(b.post==='strip'){put('strip',high,u,split,1,H-split-.5,1,0,{k:k*1.1});s.on(low,u,split/2,.64,split,.15,.075,{k})}
+         if(b.post==='pillar'){upright(put,'pillar',stone,u,0,H-.9,{k});put('head',stone,u,H,1,1,1,0,{k:k*.9});s.on(stone,u,.3,1.02,.6,.36,.18,{k:k*.72});s.on('dark',u,1.5,.70,.10,.05,.31,{k:.6})}
+         else if(b.post==='strip'){upright(put,'strip',high,u,split,H-split-.5,{k:k*1.1});if(COAT[low]?.tile){s.on('glaze',u,split/2,.64,split,.15,.068,{k:k*.62});coat.cover(s,r,low,u-.318,u+.318,0,split,{k,off:.15,more:-.05})}else s.on(low,u,split/2,.64,split,.15,.075,{k})}
          else if(b.post==='steel'){for(const q of [.05,.27])s.on('dark',u,H/2,.34,H,.045,q,{k});s.on('dark',u,H/2,.05,H,.24,.16,{k});s.on('steel',u,.06,.60,.12,.40,.2,{k:.8});for(let v=.9;v<H-.5;v+=2.1){s.on('rust',u,v,.42,.30,.03,.30,{k:.6});for(const q of [-.14,.14])for(const t of [-.08,.08])s.on('trim',u+q,v+t,.045,.045,.03,.32,{k:.5})}}
        });
        if(!wide)continue;
        const style=b.bays,shift=R()*style.length|0;
        for(let j=1;j<=n;j++){
          const u=(list[j-1]+list[j])/2,g=list[j]-list[j-1],id=style[(j+shift)%style.length],free=g-(b.post==='pillar'?.95:b.post==='none'?0:.66);if(g<2)continue;
-         if(b.dado){s.on(low,u,(split+.3)/2,free,split-.3,.05,.025,{k:k0+.05})}
+         if(b.dado&&!COAT[low]){s.on(low,u,(split+.3)/2,free,split-.3,.05,.025,{k:k0+.05})}
          if(b.plates){
            // Plates with a broken edge below, trapezoid sheet above, lapped where two lengths meet.
            const m=max(1,round(free/1.25)),q=free/m;for(let i=0;i<m;i++){const p=u-free/2+(i+.5)*q,lost=R()<.07;if(!lost)s.on(low,p,(split+.32)/2,q-.035,split-.40,.055,.03,{k:k0*(.8+.35*R()),rz:0});for(const v of [.55,split-.25])for(const t of [-1,1])if(!lost)s.on('trim',p+t*(q/2-.12),v,.05,.05,.025,.065,{k:.55})}
@@ -119,7 +134,7 @@ export function builder(kit){
      // Openings. Steel portals, darker than the wall, so the way out reads from across the room.
      for(const {d,a,b:z} of s.cuts){
        const t=(d.tops?d.tops[d.a===r.k?0:1]:d.top)-r.y,sill=(d.a===r.k?d.la:d.lb)-r.y+(!d.tops&&d.ramp&&d.a===r.k?d.lb-d.la:0),c=(a+z)/2,w=z-a;
-       s.on(high,c,(t+H)/2,w,H-t,.6,-.3);if(H-t>.9)put(r.theme==='hall'?'ledge':'crown',r.theme==='hall'?'dark':stone,c,H,w,1,1,0,{k:.72});
+       clad(s,r,high,a,z,t,H,.95);if(H-t>.9)length(put,r.theme==='hall'?'ledge':'crown',r.theme==='hall'?'dark':stone,a,z,H,{k:.72});
        if(sill>.3&&!d.tops)s.on(low,c,(sill-.34)/2,w+.1,sill-.06,.12,-.55,{k:.7});
        for(const [u,m] of [[a,-1],[z,1]]){
          s.on('dark',u+m*.17,t/2+sill/2,.34,t-sill,.42,.12);s.on('rust',u+m*.05,t/2+sill/2,.08,t-sill,.5,.12,{k:.7});s.on('steel',u+m*.30,t/2+sill/2,.07,t-sill,.30,.22,{k:.7});
@@ -146,7 +161,9 @@ export function builder(kit){
      const t=field.fbm(x*.16+3,1,z*.16+r.k),gone=R()<lost*(t>.52?2:.4),k=.80+.30*R()+.3*(t-.5);
      if(gone&&steel){box('gridiron',x,y-.03,z,dx-.05,.05,dz-.05,{k});continue}
      if(gone){for(let q=0;q<4;q++)box(id,x+(q%2-.5)*dx*.52+swing(.04),y-.045-.012*R(),z+((q>>1)-.5)*dz*.52+swing(.04),dx*.44*(.8+.2*R()),.04,dz*.44*(.8+.2*R()),{ry:swing(.10),rx:swing(.02),rz:swing(.02),k:k*.8});continue}
-     const f=steel?.0012:.0022,a=swing(f),b=swing(f);box(id,x,y-.05-.007*R()-(abs(a)*dz+abs(b)*dx)/2,z,dx-.016,.1,dz-.016,{rx:a,rz:b,k})
+     const f=steel?.0012:.0022,a=swing(f),b=swing(f),Y=y-.05-.007*R()-(abs(a)*dz+abs(b)*dx)/2;if(steel){box(id,x,Y,z,dx-.016,.1,dz-.016,{rx:a,rz:b,k});continue}
+     // Most are only chipped. Where the floor is worn out, many have cracked or lost a corner.
+     const n=R(),bad=.10+.9*max(0,t-.44)*2.6,turned=R()*4|0,odd=turned&1;form('slab'+(n<bad*.55?3+(R()*2|0):n<bad*.9?2:R()*2|0),id,x,Y,z,turned*PI/2,(odd?dz:dx)-.012,.1,(odd?dx:dz)-.012,{rx:odd?0:a,rz:odd?0:b,k})
    }
  }
  function ground(r,o){
@@ -192,5 +209,5 @@ export function builder(kit){
      }
    }
  }
- return {raise,ground,pave,roof,form,BUILT}
+ return {raise,ground,pave,roof,form,clad,coat,length,BUILT}
 }

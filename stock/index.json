@@ -89,13 +89,11 @@
 "hand_truck":{"metal":0.21},
 "power_box_01":{"metal":0.057},
 "propane_tank":{"metal":0.09},
-"concrete_wall_008":{"metal":0.003},
 "green_metal_rust":{"metal":0.5},
 "old_military_crate":{"metal":0.007},
 "modular_industrial_pipes_01":{"metal":0.514},
 "portable_generator":{"metal":0.155},
 "old_gas_mask":{"metal":0.433},
-"cracked_concrete_wall":{"metal":0},
 "metal_grate_rusty":{"metal":0.086},
 "worn_metal_rack":{"metal":0.167},
 "modular_airduct_rectangular_01":{"metal":0.974},
@@ -128,7 +126,6 @@
 "bench_vice_01":{"metal":0.245},
 "sledgehammer_01":{"metal":0.432},
 "machete":{"metal":0.195},
-"broken_brick_wall":{"metal":0.003},
 "metal_plate_02":{"metal":0.911},
 "worn_tile_floor":{"metal":0.007},
 "rusted_shutter":{"metal":0.006},
@@ -151,9 +148,7 @@
 "can_rusted":{"metal":0.132},
 "vintage_suitcase":{"metal":0.036},
 "pipe_wrench":{"metal":0.173},
-"rebar_reinforced_concrete":{"metal":0.003},
 "rusty_metal_04":{"metal":0.212},
-"rusty_metal_grid":{"metal":0.003},
-"wet_mossy_concrete_wall":{"metal":0.017}
+"rusty_metal_grid":{"metal":0.003}
 }
 }

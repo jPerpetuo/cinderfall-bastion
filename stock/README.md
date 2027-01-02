@@ -19,11 +19,8 @@ The scripts that reduced and aged the pieces are not in the repository yet. To c
 | [barrel_03](https://polyhaven.com/a/barrel_03) | keg |
 | [barrel_stove](https://polyhaven.com/a/barrel_stove) | fireburn |
 | [bench_vice_01](https://polyhaven.com/a/bench_vice_01) | vice |
-| [broken_brick_wall](https://polyhaven.com/a/broken_brick_wall) | surface only |
 | [can_rusted](https://polyhaven.com/a/can_rusted) | can |
 | [concrete_road_barrier](https://polyhaven.com/a/concrete_road_barrier) | barrier |
-| [concrete_wall_008](https://polyhaven.com/a/concrete_wall_008) | surface only |
-| [cracked_concrete_wall](https://polyhaven.com/a/cracked_concrete_wall) | surface only |
 | [damaged_concrete_floor](https://polyhaven.com/a/damaged_concrete_floor) | surface only |
 | [dirty_tiles](https://polyhaven.com/a/dirty_tiles) | surface only |
 | [electric_stove](https://polyhaven.com/a/electric_stove) | cooker |
@@ -64,7 +61,6 @@ The scripts that reduced and aged the pieces are not in the repository yet. To c
 | [portable_welding_cart](https://polyhaven.com/a/portable_welding_cart) | welder |
 | [power_box_01](https://polyhaven.com/a/power_box_01) | powerbox |
 | [propane_tank](https://polyhaven.com/a/propane_tank) | propane |
-| [rebar_reinforced_concrete](https://polyhaven.com/a/rebar_reinforced_concrete) | surface only |
 | [red_brick](https://polyhaven.com/a/red_brick) | surface only |
 | [rusted_shutter](https://polyhaven.com/a/rusted_shutter) | surface only |
 | [rusted_wheel_rim_01](https://polyhaven.com/a/rusted_wheel_rim_01) | rim |
@@ -81,7 +77,6 @@ The scripts that reduced and aged the pieces are not in the repository yet. To c
 | [vintage_radio_transceiver](https://polyhaven.com/a/vintage_radio_transceiver) | radio |
 | [vintage_suitcase](https://polyhaven.com/a/vintage_suitcase) | suitcase |
 | [wall_clock](https://polyhaven.com/a/wall_clock) | clock |
-| [wet_mossy_concrete_wall](https://polyhaven.com/a/wet_mossy_concrete_wall) | surface only |
 | [wheelchair_01](https://polyhaven.com/a/wheelchair_01) | wheelchair |
 | [wooden_ladder](https://polyhaven.com/a/wooden_ladder) | ladder |
 | [wooden_military_crate](https://polyhaven.com/a/wooden_military_crate) | woodcrate, woodlid |

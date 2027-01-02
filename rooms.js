@@ -16,39 +16,46 @@ import {gore as gore_,drown} from 'blood';
 import {dress} from 'dressing';
 import {furnish} from 'furnish';
 import {builder,forms} from 'masonry';
-export function makeRooms(scene,m,pics,plan){
+import {silks,brood,weaver} from 'nest';
+export function makeRooms(scene,m,pics,plan,early=()=>{}){
  const R=rng(4517),pick=a=>a[R()*a.length|0],swing=k=>(R()-.5)*2*k,field=noise3(9127);
  // ---- What things are made of -----------------------------------------------------------------
  const mats={};
  // Indoors the same steel has lost its blue, and its rust is old and brown.
  const DULL={dark:0x4d4f50,black:0x26272a,steel:0x8d9091,rust:0x7a5648};
  for(const id of ['black','dark','steel','trim','paint','rust','deck']){mats[id]=agedMetal(m[id],m.field,id==='deck',true);if(DULL[id])mats[id].color.set(DULL[id])}
- const photo=(id,name,o)=>mats[id]=surface(m,pics,name,{box:true,...o});
- // Every room has its own skin, and under each skin the older one that shows where it broke.
- photo('wall','concrete_wall_008',{gain:1.25,span:3.4,tint:0xe2dcd2,grime:1.0,lift:1.1,under:{name:'damaged_concrete_floor',span:3.6,tint:0xb4aca0,gone:.02,low:.16}});
- photo('peel','worn_mossy_plasterwall',{loose:true,span:2.3,tint:0xd8caa8,grime:.8,fade:.3,lift:1.2,gain:1.15,under:{name:'cracked_concrete_wall',span:3.1,gone:.50,tint:0xd8d0c4}});
- photo('pier','cracked_concrete_wall',{loose:true,span:2.6,tint:0xd0cabf,grime:1.0,fade:.5,lift:1.05});
- photo('slab','damaged_concrete_floor',{loose:true,span:3.0,tint:0xc2c9cb,grime:.8,wet:.30,fade:.66,lift:1.15,gloss:1.18});
- photo('tile','dirty_tiles',{span:2.7,tint:0xe4d8d0,grime:.7,wet:.24,fade:.80,lift:1.15,under:{name:'damaged_concrete_floor',span:3.6,gone:.24,low:0}});
- photo('tileWall','dirty_tiles',{span:2.7,tint:0xf2fff2,grime:.72,fade:.96,lift:1.6,gain:2.5,under:{name:'cracked_concrete_wall',span:3.1,tint:0xd2c6b6,gone:.05,low:.12}});
- photo('ward','peeling_painted_wall',{loose:true,span:2.4,tint:0xb2c6b0,grime:.9,fade:.0,lift:1.1,gain:1.2,under:{name:'cracked_concrete_wall',span:3.1,tint:0xbcb4a6,gone:.06,low:0}});
- photo('plate','green_metal_rust',{span:2.3,tint:0xe0e6dc,grime:1.15,fade:.45,lift:1.3});
- photo('sheet','worn_corrugated_iron',{span:1.8,tint:0xd2d6d2,grime:.9,fade:.35,lift:.9,gain:1.2});
+ // What the walls of a drawn level wear comes in two cuts: for boxes, and for the coats of coats.js.
+ const coated={},photo=(id,name,o)=>{mats[id]=surface(m,pics,name,{box:true,...o});if(plan.made)coated[id+'~']=()=>surface(m,pics,name,{box:true,...o,under:null,painted:true})};
+ // Pictures with courses or tiles: how many to a picture, and where the first joint lies.
+ const COURSES=[0,20,0,-.0023],SQUARES=[10,10,-.0046,.0234],METRO=[33,10,.0157,-.0083],FLAGS=[4,4,.008,.0076];
+ // Every room has its own skin. None of the pictures has a hole, a crack or a stain one would know again: what
+ // is broken is built in coats.js, and what is stained follows the noise of the world.
+ photo('wall','damaged_concrete_floor',{lay:'free',even:.9,span:2.1,tint:0xd4d0c6,grime:1.0,fade:.72,lift:1.25,gain:2.1,gloss:1.05});
+ photo('moss','worn_mossy_plasterwall',{lay:'free',even:.55,span:2.2,tint:0xa8ac98,grime:1.15,fade:.35,lift:1.2,gain:1.0});
+ photo('rebar','damaged_concrete_floor',{lay:'free',even:.9,span:1.9,tint:0xc6c4be,grime:.95,fade:.85,lift:1.3,gain:1.9});
+ photo('pier','damaged_concrete_floor',{lay:'free',even:.85,span:1.8,tint:0xc4bdb0,grime:1.0,fade:.7,lift:1.3,gain:1.75});
+ photo('crumb','damaged_concrete_floor',{lay:'free',even:.95,span:1.1,tint:0xd8cfc0,grime:.55,fade:.6,lift:1.5,gain:2.3,gloss:1.15});
+ photo('peel','worn_mossy_plasterwall',{lay:'free',even:.6,span:2.0,tint:0xd8caa8,grime:.8,fade:.3,lift:1.2,gain:1.15});
+ photo('ruin','worn_mossy_plasterwall',{lay:'free',even:.7,span:2.1,tint:0xcfc4b0,grime:1.0,fade:.45,lift:1.2,gain:1.1});
+ photo('slab','damaged_concrete_floor',{lay:'free',even:.6,span:2.4,tint:0xc2c9cb,grime:.8,wet:.30,fade:.66,lift:1.15,gloss:1.18,gain:1.1});
+ photo('tile','dirty_tiles',{lay:SQUARES,span:2.7,tint:0xe4d8d0,grime:.7,wet:.24,fade:.80,lift:1.15,under:{name:'damaged_concrete_floor',span:2.4,gone:.24,low:0}});
+ photo('tileWall','dirty_tiles',{lay:SQUARES,even:.5,span:1.5,tint:0xf2fff2,grime:.72,fade:.96,lift:1.6,gain:2.5});
+ for(const [id,tint,fade,gain] of [['ward',0xb2c6b0,0,1.2],['cream',0xe4d8b6,0,1.25],['oxide',0x7c9683,0,.95]])photo(id,'peeling_painted_wall',{lay:'free',even:.85,span:1.9,tint,grime:.88,fade,lift:1.15,gain});
+ photo('glaze','peeling_painted_wall',{lay:'free',even:.95,span:1.3,tint:0xe8e6d8,grime:.95,fade:.2,lift:.55,gain:1.35,gloss:.62,fine:.4});
+ photo('metro','long_white_tiles',{lay:METRO,even:.6,span:2.4,tint:0xf0efe6,grime:.8,fade:.3,lift:1.0,gain:1.3,fine:.35});
+ photo('brick','red_brick',{lay:COURSES,even:.35,span:1.5,tint:0xc8b4aa,grime:1.0,fade:.34,lift:1.1,gain:1.2});
+ photo('vault','red_brick',{lay:COURSES,even:.35,span:1.5,tint:0xaa9a92,grime:1.1,fade:.5,lift:1.1,gain:1.0});
+ // Bricks that were built one by one. Only their grain is a picture.
+ photo('clay','damaged_concrete_floor',{lay:'free',even:1,span:.9,tint:0xa37766,grime:.95,fade:0,lift:1.5,gain:1.30,gloss:1.2});
+ photo('clay2','damaged_concrete_floor',{lay:'free',even:1,span:.8,tint:0x8a746a,grime:.95,fade:.1,lift:1.5,gain:1.15,gloss:1.2});
+ photo('ceil','worn_mossy_plasterwall',{lay:'free',even:.6,span:2.0,tint:0xc4beb0,grime:.6,fade:.5,lift:1.1,gain:.95});
+ photo('plate','green_metal_rust',{lay:'free',even:.2,span:1.9,tint:0xe0e6dc,grime:1.15,fade:.45,lift:1.3});
+ photo('sheet','worn_corrugated_iron',{even:.45,span:1.8,tint:0xd2d6d2,grime:.9,fade:.35,lift:.9,gain:1.2});
  photo('gridiron','metal_grate_rusty',{span:1.25,tint:0xc8c0b8,grime:.8,wet:.28,fade:.82,lift:1.2});
- photo('brick','red_brick',{span:1.68,tint:0xc8b4aa,grime:1.0,fade:.34,lift:1.0,gain:1.2,under:{name:'broken_brick_wall',span:2.0,tint:0xa8988e,gone:.05,low:.05,gain:1.1}});
- photo('vault','red_brick',{span:1.68,tint:0xaa9a92,grime:1.1,fade:.5,lift:1.0,gain:1.0});
- photo('metro','long_white_tiles',{span:2.4,tint:0xf0efe6,grime:.8,fade:.3,lift:1.0,gain:1.3,fine:.35,under:{name:'cracked_concrete_wall',span:3.1,tint:0xcabfae,gone:.04,low:.06}});
- photo('cream','peeling_painted_wall',{loose:true,span:2.4,tint:0xe4d8b6,grime:.85,fade:.0,lift:1.1,gain:1.25,under:{name:'cracked_concrete_wall',span:3.1,tint:0xbcb09c,gone:.05,low:-.05}});
- photo('ceil','worn_mossy_plasterwall',{loose:true,span:2.3,tint:0xc4beb0,grime:.6,fade:.5,lift:1.1,gain:.95});
- photo('oxide','peeling_painted_wall',{loose:true,span:2.4,tint:0x7c9683,grime:.9,fade:.0,lift:1.1,gain:.95,under:{name:'cracked_concrete_wall',span:3.1,tint:0xc8bca8,gone:.05,low:.14}});
- // The second lot: walls that were hit, plates that rusted through, and what water does in a cellar.
- photo('rebar','rebar_reinforced_concrete',{span:2.6,tint:0xc8c2ba,grime:.85,fade:.72,lift:1.35,gain:1.45});
- photo('ruin','broken_brick_wall',{span:2.0,tint:0xa8988e,grime:.85,fade:.5,lift:1.25,gain:1.45});
- photo('flake','rusty_metal_04',{loose:true,span:2.0,tint:0xa8a29a,grime:.8,fade:.62,lift:1.0,gain:1.0});
- photo('panel','metal_plate_02',{span:2.6,tint:0xc8c2ba,grime:.9,wet:.20,fade:.5,lift:1.2,metal:.6,gain:1.45});
- photo('lattice','rusty_metal_grid',{span:2.1,tint:0xc2c8c0,grime:.8,fade:.45,lift:1.3,gain:1.4});
- photo('flag','worn_tile_floor',{span:2.8,tint:0xd6d0c4,grime:.7,wet:.26,fade:.6,lift:1.2});
- photo('moss','wet_mossy_concrete_wall',{span:3.4,tint:0xc4c8b8,grime:.7,fade:.4,lift:1.2,gain:1.4});
+ photo('flake','rusty_metal_04',{lay:'free',even:.3,span:1.8,tint:0xa8a29a,grime:.8,fade:.62,lift:1.0,gain:1.0});
+ photo('panel','metal_plate_02',{even:.5,span:2.2,tint:0xc8c2ba,grime:.9,wet:.20,fade:.5,lift:1.2,metal:.6,gain:1.45});
+ photo('lattice','rusty_metal_grid',{even:.3,span:2.1,tint:0xc2c8c0,grime:.8,fade:.45,lift:1.3,gain:1.4});
+ photo('flag','worn_tile_floor',{lay:FLAGS,even:.3,span:2.8,tint:0xd6d0c4,grime:.7,wet:.26,fade:.6,lift:1.2});
  photo('shutter','rusted_shutter',{span:1.7,tint:0xc8c0b8,grime:.8,fade:.45,lift:1.2,gain:1.5});
  const stuff={
    electric_stove:{tint:0x8c8a82,fade:.4,grime:1.15},wall_clock:{tint:0x9c988c,fade:.4,grime:1.1},security_camera_01:{tint:0x88867e,grime:1.1},metal_tool_chest:{tint:0x8f8580,fade:.45,grime:1},concrete_road_barrier:{tint:0xa8a298,fade:.5,grime:1.1},old_tyre:{tint:0x9a9a9a},
@@ -64,7 +71,14 @@ export function makeRooms(scene,m,pics,plan){
  drown(marks);
  // The same brick, wrapped round a vault instead of laid flat on it.
  const vaulted=surface(m,pics,'red_brick',{tint:0xb0a098,grime:1.0,fade:.45,lift:1.0,gain:1.1});
- const loose={pipe:pipeSkin,rubber,vinyl,cloth,copper,flesh,vaulted},shapes=plan.made?forms():{};
+ const loose={pipe:pipeSkin,rubber,vinyl,cloth,copper,flesh,vaulted},shapes=plan.made?{...forms(field),...brood(field)}:{};
+ if(plan.made){const s=silks(m,R);mats.silk=loose.silk=s.silk;mats.egg=s.egg;loose.gauze=s.gauze}
+ // One small triangle in each kind of skin, so the driver can begin with them while the rooms are still being built.
+ if(plan.made){
+   const root=new T.Group(),speck=new T.BufferGeometry(),one=()=>new T.BufferAttribute(new Float32Array(9).fill(1),3);for(const id of ['position','normal','color'])speck.setAttribute(id,one());speck.setAttribute('uv',new T.BufferAttribute(new Float32Array(6),2));
+   const many=mat=>{const o=new T.InstancedMesh(speck,mat,1);o.instanceColor=new T.InstancedBufferAttribute(new Float32Array(3).fill(1),3);return o};
+   loose['wall~']=coated['wall~']();root.add(...Object.values(mats).map(many),many(skinOf('barrel')),many(skinOf('tube')),...Object.values(loose).map(mat=>new T.Mesh(speck,mat)));early(root)
+ }
 
  // ---- Pieces made here: a chair of bent tube, a mess table, a mattress, a pot, a tray --------------
  const iron=plain(m,0x767b74,.46,{metal:.55,bump:.0012,name:'Enamel',paint:true}),own_={};
@@ -107,7 +121,7 @@ export function makeRooms(scene,m,pics,plan){
  const called=k=>plan.made?plan.rooms.get(+k).theme+' '+k:NAMES[k];
  let gore=0;
  const box=(id,x,y,z,w,h,d,{ry=0,rx=0,rz=0,k=1,g=gore}={})=>add('box',id,lay(x,y,z,rx,ry,rz,w,h,d),pics_[id]?[k,base,g]:[k,k,k]);
- const pics_=Object.fromEntries(['wall','peel','pier','slab','tile','tileWall','ward','plate','sheet','gridiron','brick','vault','metro','cream','ceil','oxide','rebar','ruin','flake','panel','lattice','flag','moss','shutter'].map(k=>[k,1]));
+ const pics_=Object.fromEntries(['wall','peel','pier','slab','tile','tileWall','ward','plate','sheet','gridiron','brick','vault','metro','cream','ceil','oxide','rebar','ruin','flake','panel','lattice','flag','moss','shutter','crumb','glaze','clay','clay2'].map(k=>[k,1]));
  const prop=(name,x,y,z,ry=0,s=1,{rx=0,rz=0,k=.82+.3*R(),g=gore*.8}={})=>add('prop',name,lay(x,y,z,rx,ry,rz,s,s,s),[k,base,g]);
  // The same piece lying on its side: `y` is what it lies on, and its lowest corner is brought down to it.
  const low=new V(),laid=(name,x,y,z,ry,s,o={})=>{const g=get(name).geometry.attributes.position,m=lay(0,0,0,o.rx||0,ry,o.rz||0,s,s,s);let h=1e9;for(let i=0;i<g.count;i+=2){low.fromBufferAttribute(g,i).applyMatrix4(m);if(low.y<h)h=low.y}prop(name,x,y-h-.004,z,ry,s,o)};
@@ -118,7 +132,7 @@ export function makeRooms(scene,m,pics,plan){
  const mark=(id,x,y,z,face,w,h=w,spin=0,power=1,tone=1)=>{
    if(warping){const [a,,b]=moved([x,y,z]);return real(()=>mark(id,a,y,b,face,w,h,spin,power,tone))}
    // Pools belong to the liquid on the floors. The rest is dry and stays a picture.
-   if(face==='up'&&(id===MARK.pool||id===MARK.spill)&&abs(y-plan.rooms.get(own).y)<.13){gore_.past(own,x,z,w*.30,h*.30,spin,.55+.45*power);return}
+   const on=plan.rooms.get(own);if(face==='up'&&(id===MARK.pool||id===MARK.spill)&&(abs(y-on.y)<.13||on.level&&abs(y-on.level(x,z))<.13)){gore_.past(own,x,z,w*.30,h*.30,spin,.55+.45*power);return}
    if(id>=MARK.shots&&id<=MARK.rage)tone*=.6;else if(id===MARK.drag||id===MARK.crawl||id===MARK.hands||id===MARK.steps)tone*=.46;else if(id===MARK.wall||id===MARK.spray||id===MARK.brick)tone*=.62;
    const flat=face==='up'||face==='down',a=flat?0:face,q=new T.Matrix4().makeRotationFromEuler(flat?euler.set(face==='up'?-PI/2:PI/2,spin,0,'YXZ'):euler.set(0,a,spin,'YXZ')),e=.008+.004*R();
    euler.order='YXZ';q.scale(scale.set(w,h,1)).setPosition(x+(flat?0:sin(a)*e),y+(face==='up'?e:face==='down'?-e:0),z+(flat?0:cos(a)*e));add('mark','m',q,[id/16+.001,power,tone])
@@ -634,7 +648,7 @@ export function makeRooms(scene,m,pics,plan){
 
  const flow={value:0},fires=[];
  const lent={plan,R,swing,room,walls,box,prop,laid,free,mark,blob,cyl,geo,tube,lamp,lit,lay,add,meat,strap,pipe,sag,torn,rubble,cases,trail,solids,fires,rigid,row,real,hung},hangings=dress(lent);
- if(plan.made)furnish({...lent,...hangings,...builder({...lent,box,field,beam,strips,MARK,base:()=>base,own:()=>own}),sheet,field,mounted,beam,engine,partition,crates,drums,shelves,brittle,bag,lump,V,T});gore=0;warping=false;
+ if(plan.made)furnish({...lent,...hangings,...builder({...lent,box,field,beam,strips,MARK,base:()=>base,own:()=>own}),sheet,field,mounted,beam,engine,weaver,partition,crates,drums,shelves,brittle,bag,lump,V,T});gore=0;warping=false;
  // ---- What a rift does to the wall it opens in ----------------------------------------------------
  const patches=new Map();
  for(const k of plan.made?plan.islands.map(o=>o.ids[o.ids.length-1]):[STORE,QUARTERS,HALL,NEST,CISTERN,MESS]){
@@ -655,7 +669,7 @@ export function makeRooms(scene,m,pics,plan){
    list.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);if(tinted&&color)mesh.setColorAt(i,white.setRGB(...color))});
    for(const [i,e] of list.entries())if(e.kind){e.mesh=mesh;e.i=i}
    mesh.userData.staticBatch=true;if(mass)mesh.userData.mass=mass;mesh.matrixAutoUpdate=false;mesh.castShadow=cast;mesh.receiveShadow=receive;mesh.renderOrder=order;mesh.computeBoundingSphere();groups.get(k).add(mesh);
-   const g=mesh.geometry,faces=(g.index?g.index.count:g.attributes.position.count)/3;if(list.length>1&&faces*list.length>1500&&name!=='bulbs'&&name!=='tubes'){
+   const g=mesh.geometry,faces=(g.index?g.index.count:g.attributes.position.count)/3;if(list.length>1&&faces*list.length>1500&&!/^(bulbs|tubes|brick|tile|chunk|tie|bar)/.test(name)){
      if(!g.boundingSphere)g.computeBoundingSphere();const own=mesh.instanceColor&&list.map(([,c])=>c||[1,1,1]);
      packs.push({k,mesh,balls:list.map(([matrix])=>g.boundingSphere.clone().applyMatrix4(matrix)),batch:packer(mesh,list.length,(slot,i)=>{mesh.setMatrixAt(slot,list[i][0]);if(own){mesh.setColorAt(slot,white.setRGB(...own[i]));mesh.instanceColor.needsUpdate=true}})});for(const e of list)if(e.kind)e.pack=packs[packs.length-1].batch
    }
@@ -671,7 +685,7 @@ export function makeRooms(scene,m,pics,plan){
    const [kk,kind,id,on]=key.split('|'),k=+kk,before=groups.get(k).children.length;
    if(kind==='box')place(k,id,cube,mats[id],list,{mass:id==='deck'?'deck':'lip',cast:id!=='deck'});
    else if(kind==='prop')place(k,id,get(id).geometry,skinOf(id),list,{mass:'plain',cast:true});
-   else if(kind==='form'){const [shape,mat]=id.split('@');place(k,shape+' '+mat,shapes[shape],mats[mat],list,{mass:'plain',cast:shape!=='wave'&&shape!=='cap'})}
+   else if(kind==='form'){const [shape,mat]=id.split('@');place(k,shape+' '+mat,shapes[shape],mats[mat],list,{mass:/^(chunk|tie|bar)/.test(shape)?undefined:'plain',cast:!/^(wave|cap|brick|tile|chunk|tie|bar|slab)/.test(shape)})}
    else if(kind==='rod')place(k,'rod '+id,rod,mats[id],list,{mass:id==='brass'?'plain':'plain',cast:false,tinted:id!=='brass'});
    else if(kind==='blob')place(k,'contact',plane,shade.blob,list,{receive:false,order:1,tinted:false});
    else if(kind==='edge')place(k,'corners',plane,shade.edge,list,{receive:false,order:1,tinted:false});
@@ -681,8 +695,8 @@ export function makeRooms(scene,m,pics,plan){
    if(on)for(const mesh of groups.get(k).children.slice(before))if(on==='e')exit.leaf.push(mesh);else if(on==='t')exit.hall.push(mesh);else leaves.push([plan.doors[+on.slice(1)],mesh])
  }
  for(const [key,list] of geos){
-   const [k,id]=key.split('|'),mesh=new T.Mesh(weld(list),loose[id]);mesh.name='Rooms / '+called(k)+' / '+id;mesh.userData.staticBatch=true;if(id!=='flesh'&&loose[id].side===T.FrontSide)mesh.userData.mass='plain';
-   mesh.castShadow=id==='pipe'||id==='vinyl';mesh.receiveShadow=true;mesh.matrixAutoUpdate=false;mesh.geometry.computeBoundingSphere();groups.get(+k).add(mesh)
+   const [k,part]=key.split('|'),id=part.replace(/~.$/,'~'),mesh=new T.Mesh(weld(list),loose[id]??=coated[id]());mesh.name='Rooms / '+called(k)+' / '+id;mesh.userData.staticBatch=true;if(id!=='flesh'&&loose[id].side===T.FrontSide)mesh.userData.mass='plain';if(id==='gauze')mesh.renderOrder=3;
+   mesh.castShadow=id==='pipe'||id==='vinyl'||id==='silk';mesh.receiveShadow=true;mesh.matrixAutoUpdate=false;mesh.geometry.computeBoundingSphere();groups.get(+k).add(mesh)
  }
  {const sets=new Map();for(const [k,name,matrix] of castPlaces){const key=k+'|'+name;if(!sets.has(key))sets.set(key,[]);sets.get(key).push([matrix])}
   for(const [key,list] of sets){const [k,name]=key.split('|');cast.get(name).forEach((g,level)=>{if(level<1)place(+k,name,g,cast.mat,list,{mass:'plain',cast:true,tinted:false})})}}
