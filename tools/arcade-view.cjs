@@ -64,7 +64,7 @@ async function main(){
     await send('Runtime.enable');await send('Log.enable');await send('Page.enable');await send('Emulation.setDeviceMetricsOverride',{width:480,height:270,deviceScaleFactor:1,mobile:false});
     // Without WebGPU and under the name of a software renderer: the paths the game takes on the weakest machines.
     if(process.argv.includes('--plain'))await send('Page.addScriptToEvaluateOnNewDocument',{source:"Object.defineProperty(Navigator.prototype,'gpu',{get:()=>undefined});const ask=WebGL2RenderingContext.prototype.getParameter;WebGL2RenderingContext.prototype.getParameter=function(k){return k===37446?'SwiftShader':ask.call(this,k)}"});
-    await send('Page.navigate',{url:pathToFileURL(file).href+(map?'#'+map:'')});
+    await send('Page.navigate',{url:pathToFileURL(file).href+'?check'+(map?'#'+map:'')});
     while(!await ask("typeof view==='object'")){if(errors.length)throw Error('It never opened');await new Promise(ok=>setTimeout(ok,500))}
     const say=async(name,call)=>console.log(String(((Date.now()-from)/1000).toFixed(0)).padStart(4)+' s',name,await ask(call));
     const shot=async name=>{const m=await send('Page.captureScreenshot',{format:'jpeg',quality:86});fs.writeFileSync('work/view/'+name+'.jpg',Buffer.from(m.result.data,'base64'))};

@@ -4,11 +4,14 @@
 // a wet floor mirrors no more light than there is around it. The yard keeps the sky it always had.
 import * as T from 'three';
 import {roomAt,YARD,W,H,TALL,SPAN} from 'atlas';
-const X=W,Z=H,Y=TALL,DY=1.05,{abs,min,max,sin,cos,sqrt,floor,PI}=Math,half=T.DataUtils.toHalfFloat;
+const X=W,Z=H,Y=TALL,DY=1.05,{abs,min,max,sin,cos,sqrt,floor,PI}=Math;
 const grid=()=>{const t=new T.Data3DTexture(new Uint16Array(X*Y*Z*4),X,Y,Z);t.format=T.RGBAFormat;t.type=T.HalfFloatType;t.minFilter=t.magFilter=T.LinearFilter;t.wrapS=t.wrapT=t.wrapR=T.ClampToEdgeWrapping;t.unpackAlignment=1;t.needsUpdate=true;t.clone=()=>t;return t};
 const light=grid(),lean=grid(),tint=new T.Vector3(2.8,2.8,2.85);tint.clone=()=>tint;
 // One change in two shared pieces of three.js reaches every lit material of the game, creatures included.
 for(const id of ['standard','physical'])Object.assign(T.ShaderLib[id].uniforms,{roomLight:{value:light},roomLean:{value:lean},roomTint:{value:tint}});
+// Light without a direction always comes from the roughest picture. Asked for by name, the general search through all
+// of them drops out of every lit shader, and with it an eighth of what the driver has to build.
+T.ShaderChunk.envmap_physical_pars_fragment=T.ShaderChunk.envmap_physical_pars_fragment.replace('textureCubeUV( envMap, envMapRotation * worldNormal, 1.0 )','vec4( bilinearCubeUV( envMap, envMapRotation * worldNormal, cubeUV_m0 ), 1.0 )');
 const pars=T.ShaderChunk.lights_pars_begin,maps=T.ShaderChunk.lights_fragment_maps;
 if(!pars.includes('roomLight')){
  T.ShaderChunk.lights_pars_begin=pars+`
@@ -36,28 +39,25 @@ if(!pars.includes('roomLight')){
 #endif`
 }
 
-const RAYS=40,ways=Array.from({length:RAYS},(_,i)=>{const y=1-2*(i+.5)/RAYS,r=sqrt(1-y*y),a=i*2.399963;return [cos(a)*r,y,sin(a)*r]});
-export function bake(plan,lamps,solid){
- const n=X*Y*Z,at=(i,j,k)=>i+X*(j+Y*k),open=new Uint8Array(n),cells=[],near=(d,x,z)=>x>min(d.x0,d.x1)&&x<max(d.x0,d.x1)&&z>min(d.z0,d.z1)&&z<max(d.z0,d.z1);
- for(let k=0;k<Z;k++)for(let i=0;i<X;i++){
-   const x=i-X/2+.5,z=k-Z/2+.5;if(abs(x)<33&&roomAt(x,z)===YARD)continue;const r=plan.rooms.get(roomAt(x,z)),d=plan.doors.find(d=>near(d,x,z));
-   const inner=abs(x-r.x)<r.hx&&abs(z-r.z)<r.hz,low=d&&!inner?d.lo??d.lb:-1,top=d&&!inner?d.top:r.y+r.head;if(!inner&&!d)continue;
-   for(let j=0;j<Y;j++){const y=(j+.5)*DY;if(y<low||y>top||solid(x,y,z))continue;const c=at(i,j,k);open[c]=1;cells.push(c)}
- }
+// The sum itself. It knows nothing but what it is given, so it can run beside the loading as well as in it.
+function solve({X,Y,Z,DY,open,lamps,rooms,owner}){
+ const {abs,min,max,sin,cos,sqrt,floor}=Math,n=X*Y*Z,RAYS=40,ways=Array.from({length:RAYS},(_,i)=>{const y=1-2*(i+.5)/RAYS,r=sqrt(1-y*y),a=i*2.399963;return [cos(a)*r,y,sin(a)*r]});
+ const at=(i,j,k)=>i+X*(j+Y*k),cells=[];for(let c=0;c<n;c++)if(open[c])cells.push(c);
  const px=c=>c%X-X/2+.5,py=c=>((c/X|0)%Y+.5)*DY,pz=c=>(c/(X*Y)|0)-Z/2+.5;
  const find=(x,y,z)=>{const i=floor(x+X/2),j=floor(y/DY),k=floor(z+Z/2);return i<0||j<0||k<0||i>=X||j>=Y||k>=Z?-1:at(i,j,k)};
  // What reaches the middle of each cell straight from the lamps, and from which side.
- const F=new Float32Array(n*3),V=new Float32Array(n*3),STEADY=[1,.86,.85,.35];
+ const F=new Float32Array(n*3),V=new Float32Array(n*3);
  for(const l of lamps){
-   if(l.k===YARD)continue;const c0=cos(l.cone),c1=cos(l.cone*.38),own=l.own,grey=own.r*.3+own.g*.55+own.b*.15,col={r:own.r+(grey-own.r)*.62,g:own.g+(grey-own.g)*.62,b:own.b+(grey-own.b)*.62},w=l.power*STEADY[l.fault];
-   for(const c of cells){
-     const dx=l.p.x-px(c),dy=l.p.y-py(c),dz=l.p.z-pz(c),d2=dx*dx+dy*dy+dz*dz;if(d2>l.reach*l.reach)continue;
-     const d=sqrt(d2)||.01,u=d/l.reach;let I=1.12*w/(d2+2.2)*(1-u**4)**2;
-     if(l.cone){const q=dy/d;if(q<c0)continue;const t=min(1,(q-c0)/(c1-c0));I*=t*t*(3-2*t)}
+   const [r0,g0,b0]=l.col,i0=max(0,floor(l.x-l.reach+X/2)),i1=min(X-1,floor(l.x+l.reach+X/2)),j0=max(0,floor((l.y-l.reach)/DY)),j1=min(Y-1,floor((l.y+l.reach)/DY)),k0=max(0,floor(l.z-l.reach+Z/2)),k1=min(Z-1,floor(l.z+l.reach+Z/2));
+   for(let k=k0;k<=k1;k++)for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
+     const c=at(i,j,k);if(!open[c])continue;const x=i-X/2+.5,y=(j+.5)*DY,z=k-Z/2+.5;
+     const dx=l.x-x,dy=l.y-y,dz=l.z-z,d2=dx*dx+dy*dy+dz*dz;if(d2>l.reach*l.reach)continue;
+     const d=sqrt(d2)||.01,u=d/l.reach;let I=1.12*l.w/(d2+2.2)*(1-u**4)**2;
+     if(l.cone){const q=dy/d;if(q<l.c0)continue;const t=min(1,(q-l.c0)/(l.c1-l.c0));I*=t*t*(3-2*t)}
      if(I<.004)continue;
-     let clear=true;for(let s=.8;s<d-.9;s+=.8){const o=find(px(c)+dx/d*s,py(c)+dy/d*s,pz(c)+dz/d*s);if(o<0||!open[o]){clear=false;break}}
+     let clear=true;for(let s=.8;s<d-.9;s+=.8){const o=find(x+dx/d*s,y+dy/d*s,z+dz/d*s);if(o<0||!open[o]){clear=false;break}}
      if(!clear)continue;
-     const v=I*(col.r*.3+col.g*.55+col.b*.15);F[c*3]+=I*col.r;F[c*3+1]+=I*col.g;F[c*3+2]+=I*col.b;V[c*3]+=v*dx/d;V[c*3+1]+=v*dy/d;V[c*3+2]+=v*dz/d
+     const v=I*(r0*.3+g0*.55+b0*.15);F[c*3]+=I*r0;F[c*3+1]+=I*g0;F[c*3+2]+=I*b0;V[c*3]+=v*dx/d;V[c*3+1]+=v*dy/d;V[c*3+2]+=v*dz/d
    }
  }
  // Where each look ends: the last open cell and the side of the surface. Walked once, used for every bounce.
@@ -96,15 +96,14 @@ export function bake(plan,lamps,solid){
    for(const c of cells){let w=2;for(let t=0;t<3;t++)out[c*3+t]=a[c*3+t]*2;for(const s of step){const o=c+s;if(!open[o])continue;w++;for(let t=0;t<3;t++)out[c*3+t]+=a[o*3+t]}for(let t=0;t<3;t++)out[c*3+t]/=w}
    return out
  };
- E=soften(E);const lean_=soften(D),level=new Float32Array(n),mean=new Map();
- for(const c of cells){
-   const l=E[c*3]*.3+E[c*3+1]*.55+E[c*3+2]*.15+.10*(F[c*3]*.3+F[c*3+1]*.55+F[c*3+2]*.15),k=roomAt(px(c),pz(c)),m=mean.get(k)||mean.set(k,[0,0]).get(k);level[c]=l;m[0]+=l;m[1]++
- }
- for(const c of cells){const m=mean.get(roomAt(px(c),pz(c)));level[c]=min(1.5,level[c]/(m[0]/m[1]))}
- const a=light.image.data,b=lean.image.data,done=open.slice();
- let border=cells;
- const put=(c,e,d,l)=>{a[c*4]=half(e[0]);a[c*4+1]=half(e[1]);a[c*4+2]=half(e[2]);a[c*4+3]=half(l);b[c*4]=half(d[0]);b[c*4+1]=half(d[1]);b[c*4+2]=half(d[2])};
- for(const c of cells)put(c,E.subarray(c*3,c*3+3),lean_.subarray(c*3,c*3+3),level[c]);
+ E=soften(E);const lean_=soften(D),level=new Float32Array(n),sum=new Float64Array(rooms*2),of=c=>owner[c%X+X*(c/(X*Y)|0)];
+ for(const c of cells){const l=E[c*3]*.3+E[c*3+1]*.55+E[c*3+2]*.15+.10*(F[c*3]*.3+F[c*3+1]*.55+F[c*3+2]*.15),k=of(c);level[c]=l;sum[k*2]+=l;sum[k*2+1]++}
+ for(const c of cells){const k=of(c);level[c]=min(1.5,level[c]/(sum[k*2]/sum[k*2+1]))}
+ // Half floats, cut off like those of three.js.
+ const f=new Float32Array(1),bits=new Uint32Array(f.buffer),half=v=>{f[0]=max(-65504,min(65504,v));const q=bits[0],e=q>>>23&255,s=q>>>16&32768,m=q&8388607;return e<103?s:e<113?s|(m|8388608)>>126-e:s|e-112<<10|m>>13};
+ const a=new Uint16Array(n*4),b=new Uint16Array(n*4),done=open.slice();let border=cells;
+ const put=c=>{a[c*4]=half(E[c*3]);a[c*4+1]=half(E[c*3+1]);a[c*4+2]=half(E[c*3+2]);a[c*4+3]=half(level[c]);b[c*4]=half(lean_[c*3]);b[c*4+1]=half(lean_[c*3+1]);b[c*4+2]=half(lean_[c*3+2])};
+ for(const c of cells)put(c);
  for(let turn=0;turn<2;turn++){
    const fresh=new Map();
    for(const c of border)for(const s of [1,-1,X,-X,X*Y,-X*Y]){
@@ -112,9 +111,30 @@ export function bake(plan,lamps,solid){
      for(let t=0;t<3;t++){q[t]+=E[c*3+t];q[t+3]+=lean_[c*3+t]}q[6]+=level[c];q[7]++
    }
    border=[...fresh.keys()];
-   for(const [o,q] of fresh){const w=1/q[7];for(let t=0;t<3;t++){E[o*3+t]=q[t]*w;lean_[o*3+t]=q[t+3]*w}level[o]=q[6]*w;done[o]=1;put(o,E.subarray(o*3,o*3+3),lean_.subarray(o*3,o*3+3),level[o])}
+   for(const [o,q] of fresh){const w=1/q[7];for(let t=0;t<3;t++){E[o*3+t]=q[t]*w;lean_[o*3+t]=q[t+3]*w}level[o]=q[6]*w;done[o]=1;put(o)}
  }
- light.needsUpdate=lean.needsUpdate=true;
- return {cells:cells.length,mean:new Map([...mean].map(([k,[s,w]])=>[k,s/w])),at:(x,y,z)=>{const c=find(x,y,z);return c<0?null:[E[c*3],E[c*3+1],E[c*3+2],level[c]]},tint}
+ return {a,b,E,level,sum,cells:cells.length}
+}
+// Which cells are air, and what the lamps give: taken down while every door of the map stands open.
+export function bake(plan,lamps,solid,aside=true){
+ const t0=performance.now(),open=new Uint8Array(X*Y*Z),owner=new Uint16Array(X*Z),keys=[...plan.rooms.keys()],place=new Map(keys.map((k,i)=>[k,i])),near=(d,x,z)=>x>min(d.x0,d.x1)&&x<max(d.x0,d.x1)&&z>min(d.z0,d.z1)&&z<max(d.z0,d.z1);
+ for(let k=0;k<Z;k++)for(let i=0;i<X;i++){
+   const x=i-X/2+.5,z=k-Z/2+.5,own=roomAt(x,z);if(abs(x)<33&&own===YARD)continue;const r=plan.rooms.get(own),inner=abs(x-r.x)<r.hx&&abs(z-r.z)<r.hz,d=inner?null:plan.doors.find(d=>near(d,x,z));
+   if(!inner&&!d)continue;owner[i+X*k]=place.get(own);const low=d?d.lo??d.lb:-1,top=d?d.top:r.y+r.head;
+   for(let j=0;j<Y;j++){const y=(j+.5)*DY;if(y<low||y>top||solid(x,y,z))continue;open[i+X*(j+Y*k)]=1}
+ }
+ const STEADY=[1,.86,.85,.35],job={X,Y,Z,DY,open,owner,rooms:keys.length,lamps:lamps.filter(l=>l.k!==YARD).map(l=>{const own=l.own,grey=own.r*.3+own.g*.55+own.b*.15;return {x:l.p.x,y:l.p.y,z:l.p.z,reach:l.reach,cone:l.cone||0,c0:cos(l.cone),c1:cos(l.cone*.38),w:l.power*STEADY[l.fault],col:[own.r+(grey-own.r)*.62,own.g+(grey-own.g)*.62,own.b+(grey-own.b)*.62]}})};
+ const take=({a,b,E,level,sum,cells})=>{
+   light.image.data.set(a);lean.image.data.set(b);light.needsUpdate=lean.needsUpdate=true;
+   const find=(x,y,z)=>{const i=floor(x+X/2),j=floor(y/DY),k=floor(z+Z/2);return i<0||j<0||k<0||i>=X||j>=Y||k>=Z?-1:i+X*(j+Y*k)};
+   return {cells,ms:performance.now()-t0,mean:new Map(keys.map((k,i)=>[k,sum[i*2]/(sum[i*2+1]||1)])),at:(x,y,z)=>{const c=find(x,y,z);return c<0?null:[E[c*3],E[c*3+1],E[c*3+2],level[c]]},tint}
+ };
+ if(!aside||typeof Worker==='undefined')return Promise.resolve(take(solve(job)));
+ // On a thread of its own, while the page goes on building. Where a page may not have one, here.
+ return new Promise((done,fail)=>{
+   let hand;const close=()=>hand?.terminate();
+   // As an address of its own: a blob has to be registered with the browser first, which keeps the page waiting.
+   try{hand=new Worker('data:text/javascript;charset=utf-8,'+encodeURIComponent(['"use strict";const solve=',solve.toString(),';onmessage=e=>{const o=solve(e.data);postMessage(o,[o.a.buffer,o.b.buffer,o.E.buffer,o.level.buffer])}'].join('')));hand.onmessage=e=>{close();done(e.data)};hand.onerror=e=>{close();fail(e)};hand.postMessage(job)}catch(e){fail(e)}
+ }).catch(()=>solve(job)).then(take)
 }
 export {tint};

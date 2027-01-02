@@ -29,6 +29,8 @@ import {interfaceLayer,timer} from 'screen';
 const $=id=>document.getElementById(id),canvas=$('frame'),V=T.Vector3;
 const menu=$('menu'),modal=$('modal'),sub=$('sub'),label=$('start').firstElementChild;
 let r=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',alpha:false});
+// Asking the driver about every shader it built costs the loading a round trip each. The tests still ask.
+r.debug.checkShaderErrors=location.search.includes('check');
 const muscle=strength(r.getContext());device.modest=!device.handheld&&muscle<2;
 const sc=new T.Scene(),view=new T.Scene(),cam=new T.PerspectiveCamera(69,1,.05,160),gunCam=new T.PerspectiveCamera(62,1,.01,10);
 const progress=async phase=>{
@@ -39,6 +41,8 @@ const progress=async phase=>{
 const plan=draw(SEED()),level={plan};
 load(plan);survey();chart(plan);
 const snd=makeSound(boxes,false,{lean:device.handheld,wall:(x,z)=>plan.h[cell(x,z)]===WALL,place:(x,z)=>plan.rooms.get(roomAt(x,z)),hums:HUMS,outward,sky:(x,z)=>plan.sky[cell(x,z)]}),preparingAA=device.handheld?null:clarity(canvas);
+// Read before anything else: later the browser answers only when the driver lets it.
+const kept=(()=>{try{return localStorage.getItem('cinderfall-settings')}catch{return null}})();
 await progress('FORGING STEEL');
 const m=finishes(r);sc.userData.field=m.field;
 await progress("BUILDING THE FOUNDRY");
@@ -46,8 +50,13 @@ const lights=worldLights(r,sc,view,m),startOfFoundry=sc.children.length,foundry=
 const terrainPass=terrain(sc,m),facilities=architecture(sc,m,cam),weather=storm(sc,m,cam);
 // Everything built so far belongs to the yard, and leaves the picture with it.
 const yard=new T.Group();yard.name='Yard';yard.add(...sc.children.slice(startOfFoundry));sc.add(yard);
+const fx=makeEffects(sc,m,cam);
+// The number of lights is settled and that is all a shader needs to know about the map. The driver builds them
+// on its own threads from here on, while this one goes on with the rooms, the weapons and the enemies.
+const hardware=await preparingAA,post=composite(r,sc,cam,view,gunCam,hardware),photos=await pictures();
+const ahead=root=>{soakAll(root);post.prepare(root)};ahead(sc);
 await progress('OPENING THE ROOMS');
-const scenery=makeRooms(sc,m,await pictures(),plan);scenery.yard.push(yard);
+const scenery=makeRooms(sc,m,photos,plan,ahead);scenery.yard.push(yard);
 lights.load(plan.lamps);sc.userData.lamps.gate.open=k=>scenery.shown.has(k);
 // The single pieces that no doorway shows are taken out while the picture is drawn, and put back for the shadows.
 const yardSeen=b=>scenery.sees(YARD,b.center,b.radius);
@@ -60,15 +69,11 @@ const yardSeen=b=>scenery.sees(YARD,b.center,b.radius);
  const shade=r.shadowMap.render;r.shadowMap.render=function(lit,root,cam_){if(!on||!gone.length||!lit.some(l=>l.shadow.needsUpdate||l.shadow.autoUpdate))return shade.call(this,lit,root,cam_);const kept=gone.slice();put();shade.call(this,lit,root,cam_);for(const o of kept){o.visible=false;gone.push(o)}}
 }
 // The light between the rooms is worked out with every door open.
-{const shut=plan.doors.map(d=>d.shut);for(const d of plan.doors)d.shut=false;bar();const t=performance.now(),b=bake(plan,lights.lamps,solid);sc.userData.bounce={...b,ms:performance.now()-t};plan.doors.forEach((d,i)=>{d.shut=shut[i]});bar()}
+{const shut=plan.doors.map(d=>d.shut);for(const d of plan.doors)d.shut=false;bar();sc.userData.bounce=bake(plan,lights.lamps,solid);plan.doors.forEach((d,i)=>{d.shut=shut[i]});bar()}
 function map(t,dt=0){
  cam.updateMatrixWorld();scenery.update(lights.lamps,cam,dt);
  if(yard.visible){terrainPass(t);facilities(t,null,0,yardSeen);foundry(t)}
 }
-const hardware=await preparingAA;
-const post=composite(r,sc,cam,view,gunCam,hardware),fx=makeEffects(sc,m,cam);
-// Every lamp and every wall exists by now, which is all their shaders depend on. The driver builds
-// those on its own threads while this one goes on with the weapons and the enemies.
 soakAll(sc);sc.add(gore.walls);for(const a of sc.userData.stains)gore.past(...a);gore.fit(plan);
 post.prepare(sc);
 await progress("ASSEMBLING THE ARMORY");
@@ -121,7 +126,7 @@ scenery.loose.onfall((f,p)=>{fell(f.s,!!p);if(p){plan.fell(f.s);chart(plan)}});
  }
 }
 function save(){try{localStorage.setItem('cinderfall-settings',JSON.stringify({...opts,hard,muted,handheld:device.handheld}))}catch{}}
-let prefs={};try{prefs=JSON.parse(localStorage.getItem('cinderfall-settings'))||{}}catch{}
+let prefs={};try{prefs=JSON.parse(kept)||{}}catch{}
 // Choices saved before the phone had its own defaults were made for another machine.
 if(device.handheld&&!prefs.handheld)prefs={hard:prefs.hard,muted:prefs.muted,volume:prefs.volume};
 // The shake was rated on a weaker scale before. Whoever had turned it off keeps it off.
@@ -224,8 +229,14 @@ async function immerse(){
 }
 if(!document.fullscreenEnabled)$('full').hidden=true;
 document.addEventListener('fullscreenchange',()=>{if(device.handheld&&!document.fullscreenElement&&state==='play')showMenu('pause')});
+// One more room gets its reflections. What the title shows is put back afterwards.
+function mirror(){
+ const at=cam.position.clone();if(!lights.more())return false;
+ scenery.only(null);cam.position.copy(at);cam.updateMatrixWorld();lights.settle(at);lights.adjust(opts,0,at);return true
+}
 function start(){
  if(state==='play'||!modal.hidden)return;
+ while(mirror());
  let prevState=state;finale=0;nextDue=0;state='play';if(device.touch){if(device.handheld)immerse()}else lock();pace.reset();snd.start();snd.pause(false);volume();snd.ui(prevState==='pause'?'uiPress':'uiStart');
  document.body.dataset.mode='play';
  if(prevState!=='pause')game.reset(hard,1);
@@ -272,6 +283,7 @@ function loop(now){
  previousDraw=now;
  const dt=Math.min(.065,Math.max(.0001,(now-prev)*.001));
  if(state==='play'&&opts.adaptive)pace.frame(now-prev);
+ if(state!=='play')mirror();
  prev=now;
  frames++;if(now-windowStart>650){fps=Math.round(frames*1000/(now-windowStart));windowStart=now;frames=0}
  const intro=state==='title';
@@ -366,11 +378,13 @@ window.addEventListener('pagehide',e=>{if(!e.persisted){for(const mat of pinned)
  }
 }
 // Reflections: capture each room once, with its own lamps burning and the others closed off.
+// Those of the first stage are taken now. The others follow behind the title, one with each picture.
 // The air of a room lies on that room's own floor.
 sc.userData.lowest=at=>{const k=roomAt(at.x,at.z),o=plan.rooms.get(k);return o?.head?o.y:0};
+sc.userData.bounce=await sc.userData.bounce;
 lights.capture([...plan.rooms.values()].map(o=>({at:o.eye?new V(...o.eye):o.head?new V(o.x,o.y+3.4,o.z):new V(0,5.2,4),prepare(at){
  scenery.only(o.k);cam.position.copy(at);lights.settle(at);map(0);lights.adjust(opts,0,at)
-}})));
+}})),Math.max(...plan.stages[0])+1);
 scenery.only(null);cam.position.set(0,2.35,10.9);cam.rotation.set(.061,0,0);map(0);lights.settle(cam.position);
 ui.clear();releaseEffects();gun.reset();post.invalidate();
 prev=performance.now();

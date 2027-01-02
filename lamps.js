@@ -106,13 +106,13 @@ export function practicals(scene){
 
 // One prefiltered capture per chamber. Metal then reflects the room it stands in: dark walls,
 // the furnace mouth and the few lamps that work, in their real directions.
+// One place per call, so that what nobody can see yet may wait until there is time for it.
 export function probes(renderer,scene,stops){
- const pmrem=new T.PMREMGenerator(renderer),maps=[];
- for(const {at,prepare} of stops){
-   prepare(at);
-   const old=scene.environmentIntensity;
+ const maps=[];let pmrem=new T.PMREMGenerator(renderer);
+ return {maps,next(){
+   if(!pmrem)return false;
+   const {at,prepare}=stops[maps.length],old=scene.environmentIntensity;prepare(at);
    maps.push(pmrem.fromScene(scene,.012,.2,120,{size:128,position:at}).texture);
-   scene.environmentIntensity=old
- }
- pmrem.dispose();return maps
+   scene.environmentIntensity=old;if(maps.length<stops.length)return true;pmrem.dispose();pmrem=null;return false
+ }}
 }
