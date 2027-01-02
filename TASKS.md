@@ -14,7 +14,7 @@ Ponto de partida jogável em [6a7a922](https://github.com/jPerpetuo/cinderfall-b
 | MOB-01 | Claude · `testes` | Em teste | Controles de toque, visor de celular e predefinição Mobile. Falta medir em aparelhos reais. Veja [PERFORMANCE.md](PERFORMANCE.md). |
 | INI-01 | Arte e integração | A fazer | Remodelagem, animação e efeitos dos inimigos, a partir do [feedback registrado](INIMIGOS.md). |
 | FX-01 | Codex · `codex/ramp-effects` | Em teste | Projetar avisos, fogo persistente e luz dos itens nos trechos conectados de piso. Conferir dano, saltos, mezaninos e atração da munição nas oito rampas nos dois builds. |
-| ARC-01 | Claude · `versao-0.2` | Em teste | Versão 0.2: salas maiores, coração duas salas adiante, munição escassa, upgrades revistos, carne e sangue refeitos, portal quase fechado que o personagem tateia, abre com as mãos e atravessa a pé, menos desenho por quadro, Warden com armadura que quebra, segunda fase e golpes novos, bichos que carregam melhorias pequenas, mapa sorteado entre 36 salas, móveis que se movem e quebram, saída pelo portão depois do Warden, salas novas para quem continua, paredes e pisos de fotografia e sombras suaves nas salas. |
+| ARC-01 | Claude · `versao-0.2` | Em teste | Versão 0.2: salas maiores, coração duas salas adiante, munição escassa, upgrades revistos, carne e sangue refeitos, portal quase fechado que o personagem tateia, abre com as mãos e atravessa a pé, menos desenho por quadro, Warden com armadura que quebra, segunda fase e golpes novos, bichos que carregam melhorias pequenas, mapa sorteado entre 36 salas, móveis que se movem e quebram, saída pelo portão depois do Warden, salas novas para quem continua, paredes e pisos de fotografia e sombras suaves nas salas, reboco e azulejo que quebram em lugares diferentes sobre tijolo de verdade, ninho no lugar da carne e abertura mais curta. |
 
 ## Versão 0.2 · para depois
 
@@ -24,7 +24,7 @@ Decidido com quem joga e ainda não começado. Cada item espera um pedido própr
 - Armas novas. O jogador carrega duas e troca durante a partida. Ideias: railgun e um laser que segue o alvo.
 - Upgrades para as armas novas.
 - Mais salas, biomas e objetos, aos poucos. Uma sala sobre a outra exige mais de um piso no mapa de alturas.
-- Carregamento. As seis ilhas de salas são montadas de uma vez, e a entrada ficou mais longa. Dá para adiar os reflexos das salas da segunda volta.
+- Carregamento. O que resta é quase todo a tradução dos shaders pela placa. Cada material a menos conta.
 - Cores dos portadores menos fortes, se ainda incomodar.
 - Otimização depois das mudanças acima.
 
